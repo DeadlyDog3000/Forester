@@ -7,6 +7,16 @@
 
 export const CHANGELOG = [
   {
+    v: "1.99.300", date: "29 November 2026", title: "The old hands",
+    items: [
+      "Your veterans — the men of your regiment who've come through three battles or more, and the sergeants and corporals their service made — can be called out of their arms into a company of their own. Press Veterans apart when you place your company and set them down where you want them: kept back out of the worst of it, or put where it counts. Y gives them their orders in the battle (pressed in the field, it calls them out of the ranks there and then).",
+      "The men about a veteran are the steadier for him: what shakes them shakes them less. Their nerve still wears as a battle goes on, only more slowly.",
+      "When the men about him begin to waver, an old hand shouts to them — \"Steady, lads — steady! Hold your ground!\" — and it gives them back some of their nerve. Six cries, in the sergeant's, the corporal's and the officer's voices.",
+      "Each side's morale shows under the bar at the top in a battle: how steady your men are, and theirs, with a word for it — Steady, Firm, Shaken, Wavering, Breaking.",
+      "Arms you place yourself before a battle now stay where you set them. One you stood close to used to fall back behind you when the battle began.",
+    ],
+  },
+  {
     v: "1.99.299", date: "29 November 2026", title: "Muskets on the shoulder",
     items: [
       "Musketeers in good heart carry their muskets on the left shoulder, as the drill of the day had it: the barrel resting there and sloped up and back, the butt in the left hand, the right arm free. They march into battle that way.",

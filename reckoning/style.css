@@ -1245,6 +1245,14 @@ body:has(#bigmap:not(.hidden)) #mpTop { visibility: hidden; }
 .ph-clock.low { color: #f0a090; }
 .ph-hp { position: absolute; left: 0; right: 0; bottom: -7px; height: 3px; background: rgba(255, 255, 255, 0.12); }
 .ph-hp i { display: block; height: 100%; width: 100%; background: linear-gradient(90deg, #a83a2a, #e06a4a); transition: width 0.2s; }
+/* (each side's morale, under the bar: the nerve of its men still on the field) */
+.ph-mor { position: absolute; top: 100%; left: 50%; transform: translateX(-50%); margin-top: 12px; display: flex; gap: 18px; white-space: nowrap; font: 600 10px var(--sans); letter-spacing: 0.08em; color: var(--ink-dim); text-shadow: 0 1px 4px rgba(0, 0, 0, 0.8); pointer-events: none; }
+.ph-mor.hidden, .ph-mor .hidden { display: none; }
+.pm-s { display: flex; align-items: center; gap: 6px; }
+.pm-s b { text-transform: uppercase; font-weight: 600; }
+.pm-s em { font: italic 12px var(--serif); letter-spacing: 0; color: var(--ink); min-width: 92px; }
+.pm-bar { width: 70px; height: 4px; background: rgba(255, 255, 255, 0.14); border-radius: 2px; overflow: hidden; }
+.pm-bar i { display: block; height: 100%; width: 100%; transition: width 0.3s, background 0.6s; }
 #pvpBanner { position: absolute; top: 30%; left: 0; right: 0; text-align: center; pointer-events: none; z-index: 6; text-shadow: 0 2px 14px rgba(0, 0, 0, 0.85); }
 #pvpBanner.hidden { display: none; }
 #pvpBanner .pb-t { font: 600 54px var(--display); letter-spacing: 0.06em; color: var(--ink); }
@@ -2450,7 +2458,7 @@ img { -webkit-user-drag: none; user-drag: none; -webkit-user-select: none; user-
 .col-note { margin: 6px 0 0; font: italic 12.5px var(--serif); color: var(--ink-dim); }
 
 /* the first battle, taught as it's fought */
-#coach { position: fixed; left: 50%; top: 84px; transform: translateX(-50%); width: min(460px, calc(100vw - 32px)); padding: 12px 16px 12px; background: rgba(14, 10, 6, 0.86); border: 1px solid rgba(224, 178, 90, 0.5); border-radius: 8px; color: var(--ink); text-align: left; pointer-events: auto; box-shadow: 0 6px 24px rgba(0, 0, 0, 0.4); z-index: 20; }
+#coach { position: fixed; left: 50%; top: 112px; transform: translateX(-50%); width: min(460px, calc(100vw - 32px)); padding: 12px 16px 12px; background: rgba(14, 10, 6, 0.86); border: 1px solid rgba(224, 178, 90, 0.5); border-radius: 8px; color: var(--ink); text-align: left; pointer-events: auto; box-shadow: 0 6px 24px rgba(0, 0, 0, 0.4); z-index: 20; }
 #coach .co-k { font: 600 11px var(--sans); letter-spacing: 0.08em; text-transform: uppercase; color: var(--gold); margin-bottom: 4px; }
 #coach b { display: block; font: 600 17px var(--serif); margin-bottom: 3px; }
 #coach span { display: block; font: 13px/1.45 var(--sans); color: var(--ink-dim); }

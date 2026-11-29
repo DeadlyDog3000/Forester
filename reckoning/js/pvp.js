@@ -1010,6 +1010,8 @@ export const GROUPS = [
   { key: "KeyI", id: "shot", name: "Bowmen and crossbowmen", kinds: ["bow", "crossbow"] },
   { key: "KeyU", id: "blade", name: "Swordsmen and axemen", kinds: ["sword", "axe"] },
   { key: "KeyK", id: "horse", name: "Cavalry", kinds: ["cavalry", "hussar", "horsearcher", "cuirassier", "lighthussar"] },
+  // (your regiment's old hands, called out of their arms into a company of their own — to be kept back, or put where it counts)
+  { key: "KeyY", id: "vet", name: "Veterans", kinds: [], plate: "grenadier" },
 ];
 // (a man's arm: his muster says it — or, a company raised without one, what he carries)
 const armOf = u => {
@@ -1017,7 +1019,16 @@ const armOf = u => {
   const lo = u.lo || (u.info && u.info.lo) || {};
   return u.info && u.info.horse ? "cavalry" : lo.long === "musket" ? "musketeer" : lo.long === "crossbow" ? "crossbow" : lo.long === "bow" ? "bow" : lo.blade === "spear" ? "pike" : lo.blade === "battleaxe" || lo.blade === "warclub" ? "axe" : "sword";
 };
-export const groupOf = u => { const k = armOf(u), g = GROUPS.find(g => g.kinds.includes(k)); return g ? g.id : null; };
+export const groupOf = u => { if (u.vetCo) return "vet"; const k = armOf(u), g = GROUPS.find(g => g.kinds.includes(k)); return g ? g.id : null; };
+// (a man of your regiment's fields: how many he's come through; the veterans, the men of three or more — or of two, if
+//  the regiment's young yet — and the sergeants and corporals their service made; never the horse, who can't keep a
+//  foot company's pace, nor a gun's crew or the band)
+const fieldsOf = u => { const v = u.info && u.info.roll && u.info.roll.vet; return v ? v.battles | 0 : 0; };
+const VET_PREF = "reckoning.vetco";
+// (the veterans' rally cries: art/voice/order_rally<i>_NN, said in these words — tools/gen_rally.py makes them)
+const RALLY = ["Steady, lads — steady! Hold your ground!", "Close up! Close up and stand!", "Eyes front! They're no better than you!", "Hold, damn you — hold! I've seen worse than this!", "Make ready! We've done this before, boys!", "Stand fast! Stand with me!"];
+export const vetPref = () => { try { return localStorage.getItem(VET_PREF) === "1"; } catch (e) { return false; } };
+const setVetPref = on => { try { localStorage.setItem(VET_PREF, on ? "1" : "0"); } catch (e) {} };
 // ---- nerve: how much a man can stand before he breaks and runs ----
 // (the drilled and the well-paid steadiest — pikes in their block, grenadiers, troopers; the cheap levies the first to
 //  go: a mob of bowmen and axemen thrown at a line that fires steadily into them comes apart before it gets there)
@@ -1796,6 +1807,8 @@ class Arena {
         //  nerve to stand when the men about him waver)
         // (a veteran: the steadier and the surer for every field he's stood on)
         if (vet) { info.skill = Math.min(0.98, info.skill + vetSkill(vet)); info.rankBrave = (info.rankBrave || 1) * vetBrave(vet); }
+        // (an old hand — three fields or more, or the rank his service made: the men about him the steadier for him)
+        if (vet && ((vet.battles | 0) >= 3 || vet.rank)) info.old = true;
         if (team === 0 && this.roll && tk && tk !== "band") { info.roll = { vet, kind: tk, name: b.name, seed }; }
         // (his company's drill: yours as you chose it; the enemy's, his crown's own)
         if (this.battle && U) { const uk = Object.keys(UNIFORMS).find(k => UNIFORMS[k] === U); info.drill = DRILLS[this.alOf(team) === 0 && !this.remote ? drillOf(this.army, uk) : DRILL_OF[uk] || "ranks"]; }
@@ -1941,7 +1954,8 @@ class Arena {
       const pl = this.placeOrder(O, mates, inRank); i = pl.get(u) ?? i;
     }
     // (an arm following on its own: a few paces further back than the company, each arm its own rows)
-    const S = this.sub && this.sub[u.team], back = O === this.orders[u.team] || !S ? 0 : 3.4 * (1 + Object.keys(S).sort().indexOf(groupOf(u)));
+    // (not an arm you set down yourself where you wanted it: its ground is its own, however near you stand to it)
+    const S = this.sub && this.sub[u.team], back = O === this.orders[u.team] || !S || O.placed ? 0 : 3.4 * (1 + Object.keys(S).sort().indexOf(groupOf(u)));
     const foes = this.enemiesOf(u.team);
     const cx = foes.length ? foes.reduce((a, f) => a + f.pos.x, 0) / foes.length : C.x + (u.team === 0 ? 1 : -1) * 10;
     const cz = foes.length ? foes.reduce((a, f) => a + f.pos.z, 0) / foes.length : C.z;
@@ -2202,6 +2216,9 @@ class Arena {
     const O0 = this.orders[0], O1 = this.orders[1];
     this.sub = null; this.sel = null;
     O0.mode = "follow"; O0.at = null; O1.mode = "hold"; O1.at = { x: theirs.x, z: theirs.z };
+    // (your veterans in their own company from the start, if you had them so last time)
+    for (const u of this.alliesOf(0)) u.vetCo = false;
+    if (this.battle && this.roll && vetPref()) this.formVets(true, false);
     // (holding your fort: your company on its front wall from the start)
     if (this.fortSide === 0 || (this.siege && this.siege.side === 0)) { O0.mode = "hold"; O0.at = { x: mine.x, z: mine.z }; }
     // (in the saddle, if you're riding into it)
@@ -2331,7 +2348,9 @@ class Arena {
     //  middle, the rest out to either side of them — each its own block, to be moved as you like)
     const mid = cen(this.alliesOf(0).filter(u => !u.crewOf)), wide = g => Math.max(6, Math.min(g.men.length, 12) * 1.05 + 3);
     let lft = 0, rgt = 0;
-    const tokens = groups.sort((a, b) => b.men.length - a.men.length).map((g, i) => { let o = 0; if (i === 0) { lft = rgt = wide(g) / 2; } else if (i % 2) { o = -(lft + wide(g) / 2); lft += wide(g); } else { o = rgt + wide(g) / 2; rgt += wide(g); } return { ...g, at: { x: mid.x + r.x * o, z: mid.z + r.z * o }, face: faceTo }; });
+    const reserveAt = () => ({ x: mid.x - f.x * 7, z: mid.z - f.z * 7 });
+    const tokens = groups.filter(g => g.id !== "vet").sort((a, b) => b.men.length - a.men.length).map((g, i) => { let o = 0; if (i === 0) { lft = rgt = wide(g) / 2; } else if (i % 2) { o = -(lft + wide(g) / 2); lft += wide(g); } else { o = rgt + wide(g) / 2; rgt += wide(g); } return { ...g, at: { x: mid.x + r.x * o, z: mid.z + r.z * o }, face: faceTo }; });
+    { const V = groups.find(g => g.id === "vet"); if (V) tokens.push({ ...V, at: reserveAt(), face: faceTo }); }
     // (your guns, each to be run where you like: the model faces down its own -z, so its front is turned half round)
     const guns = this.field ? this.field.guns.filter(g => g.side === 0 && !g.dead) : [];
     guns.forEach((g, i) => tokens.push({ id: "gun" + i, name: guns.length > 1 ? `Gun ${i + 1}` : "Gun", gun: g, men: [], at: { x: g.x, z: g.z }, face: g.ry + Math.PI }));
@@ -2339,10 +2358,14 @@ class Arena {
     const subOf = T => T.id === "you" ? "your own place" : T.gun ? `gun, ${T.gun.crew.filter(u => u && u.alive).length} crew` : `${T.men.length} men`;
     // (each one's ring, with an arrow on it out to its front: which way the arm will face when the battle begins)
     const arrowGeo = (() => { const sh = new THREE.Shape(); sh.moveTo(-0.9, 2.25); sh.lineTo(0.9, 2.25); sh.lineTo(0, 3.9); sh.closePath(); return new THREE.ShapeGeometry(sh).rotateX(Math.PI / 2); })();
-    for (const T of tokens) { T.sp = label(T.name, subOf(T)); root.add(T.sp);
-      const mat = new THREE.MeshBasicMaterial({ color: T.id === "you" ? 0xffffff : T.gun ? 0xe8a060 : 0xffd27a, transparent: true, opacity: 0.9, depthTest: false, side: THREE.DoubleSide });
+    const dress = T => { T.sp = label(T.name, subOf(T)); root.add(T.sp);
+      const mat = new THREE.MeshBasicMaterial({ color: T.id === "you" ? 0xffffff : T.gun ? 0xe8a060 : T.id === "vet" ? 0xa8d0ff : 0xffd27a, transparent: true, opacity: 0.9, depthTest: false, side: THREE.DoubleSide });
       T.ring = new THREE.Group(); const ring = new THREE.Mesh(new THREE.RingGeometry(1.6, 2.1, 32).rotateX(-Math.PI / 2), mat), arrow = new THREE.Mesh(arrowGeo, mat);
-      ring.renderOrder = arrow.renderOrder = 5; T.ring.add(ring, arrow); T.ring.material = mat; root.add(T.ring); }
+      ring.renderOrder = arrow.renderOrder = 5; T.ring.add(ring, arrow); T.ring.material = mat; root.add(T.ring); };
+    const undress = T => { for (const o of [T.sp, T.ring]) { root.remove(o); o.traverse(q => { if (q.material) { if (q.material.map) q.material.map.dispose(); q.material.dispose(); } if (q.geometry && q.geometry !== arrowGeo) q.geometry.dispose(); }); } };
+    // (a label's count kept true as men move between it and the veterans)
+    const relabel = T => { if (!T.sp) return; const p = T.sp.position.clone(); root.remove(T.sp); T.sp.material.map.dispose(); T.sp.material.dispose(); T.sp = label(T.name, subOf(T)); T.sp.position.copy(p); root.add(T.sp); };
+    for (const T of tokens) dress(T);
     const O0 = this.orders[0];
     // a group stood at a place, in line, facing the way it's turned
     const stand = T => {
@@ -2464,14 +2487,33 @@ class Arena {
       // (the works: wherever supplies could be bought — not a campaign's battle that came without any, where they'd only be a row of greyed buttons)
       const works = !!(this.field && A0 && A0.battle && ((A0.supplies | 0) > 0 || !(lastMode === "campaign" || this.cmpEnd || A0.cmpEnd)));
       bar.innerHTML = `<div class="dp-t"><b>Place your company</b><span>Click an arm or a gun to pick it up, click again to set it down · the arrow on its ring is its front: the wheel, right-click or R turns it${works ? " · works are built from the supplies bought in the muster: pick one, click to set it down, turn it the same way" : ""} · WASD or the arrows move the view, Q and E turn it · their lines are hidden until the battle begins</span></div>
-        <div class="dp-g">${tokens.map(T => `<div class="dp-tk${T === held ? " on" : ""}"><button data-dp="${T.id}" class="${T === held ? "on" : ""}">${esc(T.name)}<small>${T.id === "you" ? "your place" : T.gun ? "gun" : this.bandFor(0, T.id) ? "men · band" : "men"}</small></button>${T.id !== "you" && !T.gun ? `<input class="dp-n" data-dpn="${T.id}" value="${T.men.length}" inputmode="numeric" maxlength="2" title="Type how many men">` : ""}</div>`).join("")}</div>
+        <div class="dp-g">${tokens.map(T => `<div class="dp-tk${T === held ? " on" : ""}"><button data-dp="${T.id}" class="${T === held ? "on" : ""}">${esc(T.name)}<small>${T.id === "you" ? "your place" : T.gun ? "gun" : this.bandFor(0, T.id) ? "men · band" : "men"}</small></button>${T.id !== "you" && !T.gun && T.id !== "vet" ? `<input class="dp-n" data-dpn="${T.id}" value="${T.men.length}" inputmode="numeric" maxlength="2" title="Type how many men">` : ""}</div>`).join("")}</div>
         ${works ? `<div class="dp-w"><span class="dp-wl">Works <b>${supLeft()} loads</b> of supplies left</span>${Object.entries(WK).map(([k, W]) => `<button data-dp="wk:${k}" class="${work && work.k === k ? "on" : ""}"${supLeft() < loadsOf(W) ? " disabled" : ""}>${esc(W.name)}<small>${loadsOf(W)} loads · ${esc(W.sub)}</small></button>`).join("")}${built.length ? `<button data-dp="undo" class="ghost">Undo</button>` : ""}</div>` : ""}
-        <div class="dp-a">${held ? `<button data-dp="tl" class="ghost">Turn left</button><button data-dp="tr" class="ghost">Turn right</button>` : ""}<button data-dp="auto" class="ghost">Officer's choice</button><button data-dp="go" class="go">Begin the battle</button></div>`;
+        <div class="dp-a">${held ? `<button data-dp="tl" class="ghost">Turn left</button><button data-dp="tr" class="ghost">Turn right</button>` : ""}${vetsCan() ? `<button data-dp="vets" class="ghost" title="${this.vetsApart() ? "Send the veterans back into the ranks of their own arms" : "Call the men of three fields or more out of their arms, into a company of their own: place it where you want it — back out of harm's way, or where it counts. Y in the battle gives them their orders"}">${this.vetsApart() ? "Veterans back to their arms" : `Veterans apart (${this.vetsOf().length})`}</button>` : ""}<button data-dp="auto" class="ghost">Officer's choice</button><button data-dp="go" class="go">Begin the battle</button></div>`;
+    };
+    // (the veterans out of their arms into a company of their own, or back again: the arms' markers given or let go of
+    //  the men, and the veterans' own marker behind the middle of the line)
+    const vetsCan = () => !!this.roll && (this.vetsApart() > 0 || this.vetsOf().length >= 2);
+    const toggleVets = () => {
+      const on = !this.vetsApart();
+      if (on) { if (!this.formVets(true)) return; } else this.formVets(false);
+      setVetPref(on);
+      let V = tokens.find(T => T.id === "vet");
+      if (V) { if (held === V) held = null; undress(V); tokens.splice(tokens.indexOf(V), 1); V = null; }
+      for (const T of tokens) if (T.men && !T.gun && T.id !== "you") T.men = this.alliesOf(0).filter(u => !u.crewOf && !u.musician && groupOf(u) === T.id);
+      // (an arm there was no marker for — every man of it a veteran a moment ago — given one again, beside the line)
+      if (!on) for (const g of this.groupsHere()) if (g.id !== "vet" && !tokens.some(T => T.id === g.id)) { const men = this.alliesOf(0).filter(u => !u.crewOf && !u.musician && groupOf(u) === g.id); const T = { id: g.id, key: g.key, name: g.name, men, at: reserveAt(), face: faceTo }; tokens.splice(tokens.findIndex(t => t.gun || t.id === "you"), 0, T); dress(T); stand(T); }
+      if (on) { const g = GROUPS.find(g => g.id === "vet"); V = { id: "vet", key: g.key, name: g.name, men: this.alliesOf(0).filter(u => u.vetCo), at: reserveAt(), face: faceTo }; tokens.splice(tokens.findIndex(t => t.gun || t.id === "you"), 0, V); dress(V); }
+      // (an arm left with nobody in it — all its men veterans — set aside till they come back to it)
+      for (let i = tokens.length - 1; i >= 0; i--) { const T = tokens[i]; if (T.id !== "you" && !T.gun && T.id !== "vet" && !T.men.length) { if (held === T) held = null; undress(T); tokens.splice(i, 1); } }
+      for (const T of tokens) if (T.men && T.men.length) { relabel(T); stand(T); }
+      UI.hint(on ? `Your veterans (${V.men.length}) form apart: set them down where you want them.` : "The veterans fall back in with their own arms.", 2.6);
+      drawBar(); sfx(on ? "muster" : "halt");
     };
     drawBar(); document.getElementById("hud").parentElement.appendChild(bar);
     bar.addEventListener("change", e => { const i = e.target.closest("[data-dpn]"); if (!i) return; const T = tokens.find(t => t.id === i.dataset.dpn); if (T) setCount(T, parseInt(i.value, 10) || 0); });
     bar.addEventListener("focusin", e => { const i = e.target.closest("[data-dpn]"); if (i) i.select(); });
-    const officer = () => { this.autoDeploy(); const by = {}; for (const T of tokens) { if (T.id === "you") T.at = { x: pl.pos.x, z: pl.pos.z }; else if (T.gun) { T.at = { x: T.gun.x, z: T.gun.z }; continue; } else T.at = cen(T.men); T.face = faceTo; T.want = null; stand(T); void by; } };
+    const officer = () => { this.autoDeploy(); const by = {}; for (const T of tokens) { if (T.id === "you") T.at = { x: pl.pos.x, z: pl.pos.z }; else if (T.gun) { T.at = { x: T.gun.x, z: T.gun.z }; continue; } else T.at = T.id === "vet" ? reserveAt() : cen(T.men); T.face = faceTo; T.want = null; stand(T); void by; } };
     const finish = () => {
       if (!G.deploying) return;
       G.deploying = false; G.deathCam = null; G.forceThird = false; UI.show("hud", true);
@@ -2484,7 +2526,7 @@ class Arena {
       this.sub = [{}, this.ghostSub || {}];
       // (the field as you left it, for the recording: the guns where you set them, and the works you threw up)
       if (this.stageSetup && this.field) { this.stageSetup.gunsAt = this.field.guns.map(g => [+g.x.toFixed(2), +g.z.toFixed(2), +g.ry.toFixed(3)]); this.stageSetup.works = built.map(b => [b.k, +b.x.toFixed(2), +b.z.toFixed(2), +b.ry.toFixed(3), b.side, b.in]); }
-      for (const T of tokens) if (T.id !== "you" && T.men.length) { const O = Object.assign(new Orders(0), O0, { target: null }); O.mode = "hold"; O.at = { ...T.at }; O.form = "line"; this.sub[0][T.id] = O; }
+      for (const T of tokens) if (T.id !== "you" && T.men.length) { const O = Object.assign(new Orders(0), O0, { target: null }); O.mode = "hold"; O.at = { ...T.at }; O.form = "line"; O.placed = true; this.sub[0][T.id] = O; }
       O0.mode = "hold"; O0.at = { x: pl.pos.x, z: pl.pos.z };
       this.spawns[0] = { x: pl.pos.x, z: pl.pos.z };
       done();
@@ -2495,7 +2537,7 @@ class Arena {
     const onBar = e => { const b = e.target.closest && e.target.closest("[data-dp]"); if (!b) return false; const id = b.dataset.dp;
       if (id.startsWith("wk:")) { const k = id.slice(3); held = null; work = work && work.k === k ? null : { k, ry: Math.atan2(-r.z, r.x) }; drawBar(); sfx(work ? "smith" : "halt"); }
       else if (id === "undo") { const b = built.pop(); if (b) { this.field.unbuild(b.rec); worksSpent -= b.cost; sfx("purse", 2); drawBar(); } }
-      else if (id === "go") { sfx("roll"); finish(); } else if (id === "tl" || id === "tr") { if (held) { const d = id === "tl" ? 1 : -1; turn(held, d * Math.PI / 8); spin = { d, t0: performance.now() }; } } else if (id === "auto") { held = null; officer(); drawBar(); sfx("halt"); } else { const T = tokens.find(t => t.id === id); held = held === T ? null : T; work = null; drawBar(); sfx(held ? "muster" : "halt"); }
+      else if (id === "go") { sfx("roll"); finish(); } else if (id === "tl" || id === "tr") { if (held) { const d = id === "tl" ? 1 : -1; turn(held, d * Math.PI / 8); spin = { d, t0: performance.now() }; } } else if (id === "auto") { held = null; officer(); drawBar(); sfx("halt"); } else if (id === "vets") { toggleVets(); } else { const T = tokens.find(t => t.id === id); held = held === T ? null : T; work = null; drawBar(); sfx(held ? "muster" : "halt"); }
       return true; };
     // (a press, pointer's or mouse's — whichever the browser sends, once)
     let lastPress = 0;
@@ -3151,9 +3193,30 @@ class Arena {
     return B;
   }
   dropBand(B) { for (const u of B.men) { u.quiet = true; u.hp = 0; u.a.root.visible = false; u.a.remove && u.a.remove(); const j = this.units.indexOf(u); if (j >= 0) this.units.splice(j, 1); } this.bands = (this.bands || []).filter(b => b !== B); }
+  // ---- the veterans' company: the men of your regiment who've stood on the most fields, out of their arms and in a
+  //  company of their own — so they can be kept out of the worst of it, or put where it counts ----
+  vetsOf() {
+    const L = this.roll ? this.alliesOf(0).filter(u => !u.crewOf && !u.musician && !(u.info && u.info.horse) && u.info && u.info.roll && u.info.roll.vet) : [];
+    let V = L.filter(u => fieldsOf(u) >= 3 || u.info.rank); if (V.length < 4) V = L.filter(u => fieldsOf(u) >= 2 || u.info.rank);
+    return V;
+  }
+  vetsApart() { return this.alliesOf(0).filter(u => u.vetCo).length; }
+  // (on: out of their arms, under orders of their own — at first the ones they were under; off: back in their arms)
+  formVets(on, say = true) {
+    if (!on) { const was = this.alliesOf(0).filter(u => u.vetCo); for (const u of was) { u.vetCo = false; u.stepT = 0; if (u.a) u.a.path = []; } if (this.sub && this.sub[0]) delete this.sub[0].vet; if (this.sel === "vet") this.sel = null; if (this.book) this.book.update(this.bookState()); return was.length; }
+    const V = this.vetsOf();
+    if (V.length < 2) { if (say) UI.hint(this.roll ? "Your regiment has no veterans here yet: the men who come through a battle march in the next, and the old hands of three fields can be formed apart." : "No veterans here: only your own regiment, against bots, keeps its men from battle to battle.", 4); return 0; }
+    const from = this.orderOf(V[0]);
+    for (const u of V) { u.vetCo = true; u.stepT = 0; if (u.a) u.a.path = []; }
+    const S = (this.sub ||= [{}, {}])[0] ||= {};
+    S.vet = Object.assign(new Orders(0), from, { target: null, _po: null, placed: false });
+    if (this.book) this.book.update(this.bookState());
+    return V.length;
+  }
   groupsHere() { const have = new Set(this.alliesOf(0).filter(u => !u.crewOf).map(groupOf)); return GROUPS.filter(g => have.has(g.id)); }
   // a letter: that arm picked out, to take the orders by itself — the same letter again, the whole company
   pickGroup(g) {
+    if (g.id === "vet" && !this.vetsApart()) { if (!this.formVets(true)) return; UI.hint(`Veterans — out of the ranks, form apart! (${this.vetsApart()}) ${g.key.slice(3)} gives them their orders; ${g.key.slice(3)} again, the whole company.`, 3.6); AUDIO.order && AUDIO.order("follow", { high: G.who === "sister" }); }
     if (this.coach) this.coach.sel = true;
     if (this.sel === g.id) { this.sel = null; UI.hint("The whole company — your orders go to every man.", 2.2); }
     else {
@@ -3169,9 +3232,9 @@ class Arena {
   applyOrder(team, O, id, at, pos, tgt) {
     if (id.startsWith("form:")) { if (FORMATIONS[id.slice(5)]) O.form = id.slice(5); return; }
     switch (id) {
-      case "follow": O.mode = "follow"; O.at = null; O.cover = false; O.charge = false; O.givenAt = G.time; break;
-      case "hold": O.mode = "hold"; O.at = pos; O.cover = false; O.charge = false; O.givenAt = G.time; break;
-      case "advance": O.mode = "advance"; O.at = at; O.cover = false; O.charge = false; O.givenAt = G.time; break;
+      case "follow": O.mode = "follow"; O.at = null; O.cover = false; O.charge = false; O.givenAt = G.time; O.placed = false; break;
+      case "hold": O.mode = "hold"; O.at = pos; O.cover = false; O.charge = false; O.givenAt = G.time; O.placed = false; break;
+      case "advance": O.mode = "advance"; O.at = at; O.cover = false; O.charge = false; O.givenAt = G.time; O.placed = false; break;
       case "cover": O.cover = true; O.charge = false; if (O.mode === "follow") { O.mode = "hold"; O.at = pos; } break;
       case "fire": O.fire = !O.fire; break;
       case "volley": O.volleyAt = G.time + 1.1; O.fire = true; break;
@@ -3822,7 +3885,7 @@ class Arena {
     let h = $("pvpHud");
     if (!h) {
       h = document.createElement("div"); h.id = "pvpHud";
-      h.innerHTML = `<div class="ph-side ph-me"><span class="ph-name"></span><span class="ph-pips"></span></div><div class="ph-mid"><div class="ph-round"></div><div class="ph-clock"></div></div><div class="ph-side ph-foe"><span class="ph-pips"></span><span class="ph-name"></span><div class="ph-hp"><i></i></div></div>`;
+      h.innerHTML = `<div class="ph-side ph-me"><span class="ph-name"></span><span class="ph-pips"></span></div><div class="ph-mid"><div class="ph-round"></div><div class="ph-clock"></div></div><div class="ph-side ph-foe"><span class="ph-pips"></span><span class="ph-name"></span><div class="ph-hp"><i></i></div></div><div class="ph-mor hidden"><span class="pm-s pm-me"><b>Your men</b><span class="pm-bar"><i></i></span><em></em></span><span class="pm-s pm-foe"><b>Theirs</b><span class="pm-bar"><i></i></span><em></em></span></div>`;
       $("hud").appendChild(h);
       const b = document.createElement("div"); b.id = "pvpBanner"; b.className = "hidden"; b.innerHTML = `<div class="pb-t"></div><div class="pb-s"></div>`; $("hud").appendChild(b);
     }
@@ -3857,6 +3920,17 @@ class Arena {
     if (c !== this._c) { this._c = c; h.querySelector(".ph-clock").textContent = c; h.querySelector(".ph-clock").classList.toggle("low", !this.multi && s <= 20); }
     const k = this.multi ? clamp((this.custom ? this.enemiesOf(0).length : this.alliesOf(1).length) / Math.max(1, this.army.enemies), 0, 1) : clamp(this.foe.hp / HP, 0, 1);
     if (Math.abs(k - (this._k ?? -1)) > 0.004) { this._k = k; h.querySelector(".ph-hp i").style.width = `${k * 100}%`; }
+    // (the morale of each side: the nerve of its men still on the field, the running counted as none — and a word for it)
+    const M = h.querySelector(".ph-mor"); if (!M) return;
+    const on = !!(this.multi && this.battle && this.live); M.classList.toggle("hidden", !on); if (!on) return;
+    if (G.time - (this._morT ?? -9) < 0.25) return; this._morT = G.time;
+    const mor = mine => { const L = this.units.filter(u => u.alive && !u.fled && !u.musician && !u.isNet && u.nerve != null && (this.alOf(u.team) === 0) === mine); return L.length ? L.reduce((t, u) => t + (u.routing ? 0 : u.nerve), 0) / L.length : null; };
+    const word = v => v > 0.78 ? "Steady" : v > 0.6 ? "Firm" : v > 0.45 ? "Shaken" : v > 0.3 ? "Wavering" : "Breaking";
+    for (const [sel, mine] of [[".pm-me", true], [".pm-foe", false]]) {
+      const v = mor(mine), el = M.querySelector(sel); el.classList.toggle("hidden", v == null); if (v == null) continue;
+      el.querySelector("i").style.width = `${Math.round(v * 100)}%`; el.querySelector("i").style.background = v > 0.6 ? "#c8b060" : v > 0.45 ? "#d89048" : "#c8503a";
+      const t = `${word(v)} · ${Math.round(v * 100)}%`; if (el.querySelector("em").textContent !== t) el.querySelector("em").textContent = t;
+    }
   }
   banner(t, sub) {
     const b = $("pvpBanner"); if (!b) return;
@@ -4165,10 +4239,27 @@ class Bot extends Fighter {
   // his blade as he uses it: from the saddle, longer in the reach, and heavier at the gallop; a man winded from a long
   // run at the enemy hits weakly and slowly
   blade() { const B = BLADE[this.steel()], w = 1 - (this.blown || 0) * 0.45; return this.mounted ? { ...B, reach: B.reach + 0.8, dmg: B.dmg * chargeK(this.a.speed, 5.5, this.steel()) * w, rate: B.rate * (0.6 + w * 0.4) } : { ...B, dmg: B.dmg * w * (this.info.drill ? this.info.drill.steel : 1), rate: B.rate * (0.6 + w * 0.4) }; }
+  // an old hand's shout to the men about him when their nerve is going — "Steady, lads!" — and it steadies them: a
+  //  little of it back, for the ones that hear him (not every time: once in a while, and only when they need it)
+  rallyCry() {
+    if (G.time - (this.shoutChk ?? -9) < 1) return; this.shoutChk = G.time;
+    const a = this.a, low = this.arena.alliesOf(this.team).filter(m => m !== this && m.nerve != null && m.nerve < 0.6 && Math.hypot(m.pos.x - a.pos.x, m.pos.z - a.pos.z) < 11);
+    if (!low.length) return;
+    this.shoutT = G.time + Math.random() * 3;
+    for (const m of low) m.nerve = Math.min(1, m.nerve + (m.routing ? 0.12 : 0.16));
+    // (one of the old hands' lines, recorded — the words in the hint the same as the voice's)
+    const li = Math.floor(Math.random() * RALLY.length);
+    AUDIO.order && AUDIO.order(`rally${li}`, { at: a.pos, vol: 0.85 });
+    if (this.al === 0 && this.arena.youCanSee(this) && Math.hypot(a.pos.x - G.player.pos.x, a.pos.z - G.player.pos.z) < 25 && G.time - (this.arena.cryHintT ?? -99) > 14) {
+      this.arena.cryHintT = G.time;
+      UI.hint(`${this.info.name.split(" — ").pop()}${this.info.rank ? `, ${this.info.rank}` : ""}: "${RALLY[li]}"`, 2.6);
+    }
+  }
   // shaken — by a comrade falling by him, a ball in him, a volley into his line: steadier men less
   shaken(k) {
     if (!this.alive || this.nerve == null || !this.arena.battle) return;
-    this.nerve = Math.max(0, this.nerve - k / ((this.brave || 1) * (G.time - (this.bandT ?? -9) < 1.5 ? 1.25 : 1) * (G.time - (this.colT ?? -9) < 1.5 ? 1.2 : 1))); this.quietT = 0;
+    // (a veteran by him, standing: what shakes him shakes him less — it still wears him down, only the slower)
+    this.nerve = Math.max(0, this.nerve - k / ((this.brave || 1) * (G.time - (this.bandT ?? -9) < 1.5 ? 1.25 : 1) * (G.time - (this.colT ?? -9) < 1.5 ? 1.2 : 1) * (G.time - (this.vetT ?? -9) < 1.5 ? 1.35 : 1))); this.quietT = 0;
     if (!this.routing && this.nerve < 0.22) this.rout();
   }
   // a musician: behind his arm, a few paces back, keeping its step; the band playing while the arm marches, and its men
@@ -4462,6 +4553,9 @@ class Bot extends Fighter {
       const mates = this.arena.alliesOf(this.team).length, was = (this.arena.musters && this.arena.musters[this.team] ? this.arena.musters[this.team].length : mates) || 1;
       const band = G.time - (this.bandT ?? -9) < 1.5;
       const colours = G.time - (this.colT ?? -9) < 1.5;
+      // (an old hand within a few paces of him, on his feet and not running: looked to, twice a second)
+      if (this.info.old && !this.routing && G.time - (this.shoutT ?? -9) > 9) this.rallyCry();
+      if (this.arena.roll && this.al === 0 && G.time - (this.vetChk ?? -9) > 0.5) { this.vetChk = G.time; const m = this.arena.alliesOf(this.team).find(m => m !== this && m.info && m.info.old && !m.routing && Math.hypot(m.pos.x - a.pos.x, m.pos.z - a.pos.z) < 8); if (m) this.vetT = G.time; }
       this.nerve = clamp(this.nerve + dt * ((this.quietT > 4 && !near ? 0.035 : 0) + (byYou ? 0.02 : 0) + (band ? 0.025 : 0) + (colours ? 0.02 : 0) - (mates / was < 0.45 ? 0.012 : 0)), 0, 1);
       if (!this.routing && this.nerve < 0.22) this.rout();
       if (this.fled) return;
