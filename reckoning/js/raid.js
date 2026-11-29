@@ -68,7 +68,7 @@ class Raider {
     // his own weapon, and a torch in the other hand (the first few throw real light); soldiers carry swords
     this.arm = boss ? "sword" : enemy ? ["sword", "sword", "axe"][n % 3] : ["club", "axe", "knife", "sword", "axe", "club"][n % 6];
     this.a.hold(makeArm(this.arm));
-    if (!boss) this.a.hold(makeTorch(n < 3), true);
+    if (!boss) { this.a.hold(makeTorch(n < 3), true); this.a.person.torchUp = true; }   // (held high, over the head)
     this.a.heavy = true;
     if (boss) this.a.root.scale.setScalar(1.08);
     this.hp = boss ? BOSS_HP : HP; this.state = "come"; this.loot = null; this.cool = 1; this.stun = 0; this.wind = 0; this.t = 0;

@@ -77,7 +77,7 @@ module.exports = function makeShop({ dataDir, envFile, log = () => {} }) {
   // ---- the book of keys: on disk, written whole and swapped in, so a crash never leaves half of it ----
   const file = dataDir ? path.join(dataDir, "shop.json") : null;
   let book = { keys: {}, sessions: {}, claims: {} };
-  try { if (file && fs.existsSync(file)) book = { keys: {}, sessions: {}, claims: {}, ...JSON.parse(fs.readFileSync(file, "utf8")) }; } catch (e) { log("shop: the book of keys is unreadable:", e.message); }
+  try { if (file && fs.existsSync(file)) book = { keys: {}, sessions: {}, claims: {}, ...JSON.parse(fs.readFileSync(file, "utf8")) }; } catch (e) { log("shop: THE BOOK OF KEYS IS UNREADABLE, set aside to be mended by hand:", e.message); try { fs.renameSync(file, file + ".corrupt-" + Date.now()); } catch (e2) {} }
   const save = () => { if (!file) return; try { fs.mkdirSync(dataDir, { recursive: true }); fs.writeFileSync(file + ".tmp", JSON.stringify(book)); fs.renameSync(file + ".tmp", file); } catch (e) { log("shop: couldn't save the book of keys:", e.message); } };
 
   // a key: FR- and four groups of five, from letters and digits that can't be mistaken for one another

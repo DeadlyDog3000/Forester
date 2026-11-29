@@ -4,7 +4,7 @@
 // A NEW SETTLEMENT: after forty minutes of play, you are asked whether to found another. Say yes, and a road
 // is cut out through the forest to a new clearing, with a fire ring and a signpost with its name. You build
 // there as you do at home; it keeps its own stores, and its own people, who you send for.
-import { THREE, mat, Builder, MAT } from "./core.js";
+import { THREE, mat, Builder, MAT, addDetail } from "./core.js";
 import { G } from "./engine.js";
 import { UI } from "./ui.js";
 import { CLEARING, HUNT, POND } from "./woods.js";
@@ -76,31 +76,46 @@ function pick(town) {
 const segDist = (x, z, [ax, az], [bx, bz]) => { const dx = bx - ax, dz = bz - az, l = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / l)); return Math.hypot(x - ax - dx * t, z - az - dz * t); };
 export const onRoad = (c, x, z, w = 3.2) => c.road.some((p, i) => i < c.road.length - 1 && segDist(x, z, p, c.road[i + 1]) < w);
 
+// (one material for every colony's road: the old woods road's, the ground's own photographs faintly in it)
+let _roadMat = null;
+const ROAD_MAT = () => _roadMat ??= addDetail(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }), { scale: 2, amount: 0.12, grain: 0.4, surface: "ground" });
 // the clearing and the road, made in the world (again, on every load)
 export function lay(town, c) {
   const w = town.w;
   w.clearScenery && w.clearScenery(c.x, c.z, c.r + 4, (x, z) => onRoad(c, x, z));
   const g = new THREE.Group();
-  // the road: a strip of trodden earth, laid over the ground as it lies
-  // (its edges take the colour of the ground they run over, so the road fades into the forest floor)
-  const dirt = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, flatShading: true });
-  const DUST = new THREE.Color(0x8a6e4e), RUT = new THREE.Color(0x6a5438), gc = new THREE.Color(), tc = new THREE.Color();
-  for (let i = 0; i < c.road.length - 1; i++) {
-    const [ax, az] = c.road[i], [bx, bz] = c.road[i + 1], len = Math.hypot(bx - ax, bz - az);
-    const geo = new THREE.PlaneGeometry(5.4, len + 1.2, 6, Math.ceil(len / 1.5)); geo.rotateX(-Math.PI / 2);
-    const ry = Math.atan2(bx - ax, bz - az), cx = (ax + bx) / 2, cz = (az + bz) / 2, co = Math.cos(ry), si = Math.sin(ry);
-    const p = geo.attributes.position, col = new Float32Array(p.count * 3);
-    for (let k = 0; k < p.count; k++) {
-      const lx = p.getX(k), lz = p.getZ(k), x = cx + lx * co + lz * si, z = cz - lx * si + lz * co, a = Math.abs(lx) / 2.7;
-      p.setY(k, w.heightAt(x, z) + 0.05 - Math.max(0, a - 0.6) * 0.1);
-      w.groundColour ? w.groundColour(x, z, gc) : gc.copy(DUST);
-      tc.copy(a > 0.25 && a < 0.5 ? RUT : DUST).lerp(gc, Math.min(1, Math.max(0, (a - 0.45) / 0.55)) + 0.12);
-      col[k * 3] = tc.r; col[k * 3 + 1] = tc.g; col[k * 3 + 2] = tc.b;
+  // the road: one strip of trodden earth along the whole way, bent smoothly round its corners and laid over the ground
+  // as it lies: worn ruts, a grassy hump up the middle, and edges that fade into whatever the ground is there — the way
+  // the old road through the woods is made (woods.js), so the new one doesn't look painted on
+  const C = h => new THREE.Color(h);
+  const EDGE = C(0x8a7a5a), DIRT = C(0x7a6848), RUT = C(0x4e4232), MID = C(0x6c7448), gc = new THREE.Color(), tc = new THREE.Color();
+  const XS = [[-1.85, EDGE, 0.006, 1], [-1.4, EDGE, 0.016, 0.7], [-1.0, EDGE, 0.03, 0.35], [-0.66, RUT, 0.0, 0.12], [-0.4, DIRT, 0.03, 0.15], [0, MID, 0.05, 0.6],
+    [0.4, DIRT, 0.03, 0.15], [0.66, RUT, 0.0, 0.12], [1.0, EDGE, 0.03, 0.35], [1.4, EDGE, 0.016, 0.7], [1.85, EDGE, 0.006, 1]];
+  let sd = (Math.abs(Math.floor(c.x * 31 + c.z * 17)) % 2147483646) + 1; const r = () => (sd = sd * 16807 % 2147483647) / 2147483647;
+  // (through the road's points on a smooth curve, a step every metre or so)
+  const R = c.road.map(([x, z]) => new THREE.Vector3(x, 0, z)), curve = new THREE.CatmullRomCurve3(R, false, "centripetal");
+  const pts = curve.getSpacedPoints(Math.max(8, Math.ceil(curve.getLength() / 1.1)));
+  const rPos = [], rCol = [], rIdx = [], nX = XS.length;
+  for (let i = 0; i < pts.length; i++) {
+    const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)];
+    const dx = b.x - a.x, dz = b.z - a.z, l = Math.hypot(dx, dz) || 1, nx = -dz / l, nz = dx / l;
+    const W = 1.35 * (1 + 0.18 * Math.sin(i * 0.31 + c.x) + 0.08 * Math.sin(i * 1.7 + c.z));
+    for (let j = 0; j < nX; j++) {
+      const [o, col, h, mix] = XS[j], edge = Math.abs(o) >= 1, jit = edge ? (r() - 0.5) * 0.3 : (r() - 0.5) * 0.06;
+      const x = pts[i].x + nx * (o * W + jit), z = pts[i].z + nz * (o * W + jit);
+      rPos.push(x, w.heightAt(x, z) + 0.04 + h + (mix >= 1 ? 0 : (r() - 0.5) * 0.02), z);
+      if (w.groundColour) w.groundColour(x, z, gc); else gc.copy(DIRT);
+      tc.copy(col).offsetHSL(0, 0, (r() - 0.5) * 0.06).lerp(gc, mix);
+      rCol.push(tc.r, tc.g, tc.b);
     }
-    geo.setAttribute("color", new THREE.BufferAttribute(col, 3));
-    geo.computeVertexNormals();
-    const m = new THREE.Mesh(geo, dirt); m.position.set(cx, 0, cz); m.rotation.y = ry; m.receiveShadow = true; g.add(m);
+    if (i > 0) for (let j = 0; j < nX - 1; j++) { const p0 = (i - 1) * nX + j, p1 = p0 + 1, q0 = i * nX + j, q1 = q0 + 1; rIdx.push(p0, q0, p1, p1, q0, q1); }
   }
+  const rg = new THREE.BufferGeometry();
+  rg.setAttribute("position", new THREE.Float32BufferAttribute(rPos, 3)); rg.setAttribute("color", new THREE.Float32BufferAttribute(rCol, 3)); rg.setIndex(rIdx);
+  rg.computeVertexNormals();
+  if (rg.attributes.normal.getY(0) < 0) { const ix = rg.index.array; for (let i = 0; i < ix.length; i += 3) { const t = ix[i + 1]; ix[i + 1] = ix[i + 2]; ix[i + 2] = t; } rg.computeVertexNormals(); }
+  const roadM = new THREE.Mesh(rg, ROAD_MAT());
+  roadM.receiveShadow = true; g.add(roadM);
   // a ring of stones for a fire, and a signpost with the name on it
   const y = w.heightAt(c.x, c.z), b = new Builder();
   for (let k = 0; k < 9; k++) { const a = k / 9 * Math.PI * 2; b.box(0.35, 0.22, 0.3, c.x + Math.cos(a) * 0.9, y + 0.1, c.z + Math.sin(a) * 0.9, 0x6a665e, a); }

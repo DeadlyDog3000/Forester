@@ -31,7 +31,7 @@ module.exports = function makeList({ dataDir, envFile, tokenOk = () => false, lo
   const file = dataDir ? path.join(dataDir, "list.json") : null;
   const adminFile = dataDir ? path.join(dataDir, "reviews.admin") : null;
   let db = { people: {} };
-  try { if (file && fs.existsSync(file)) db = { ...db, ...JSON.parse(fs.readFileSync(file, "utf8")) }; } catch (e) { log("list: couldn't read", e.message); }
+  try { if (file && fs.existsSync(file)) db = { ...db, ...JSON.parse(fs.readFileSync(file, "utf8")) }; } catch (e) { log("list: couldn't read, set aside:", e.message); try { fs.renameSync(file, file + ".corrupt-" + Date.now()); } catch (e2) {} }
   const save = () => {
     if (!file) return;
     try { fs.mkdirSync(dataDir, { recursive: true }); fs.writeFileSync(file + ".tmp", JSON.stringify(db)); fs.renameSync(file + ".tmp", file); }

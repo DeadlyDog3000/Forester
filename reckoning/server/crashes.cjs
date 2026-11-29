@@ -18,7 +18,7 @@ const KEEP = 300;
 module.exports = function makeCrashes({ dataDir, tokenOk, log = () => {} }) {
   const file = dataDir ? path.join(dataDir, "crashes.json") : null;
   let groups = {};
-  try { if (file && fs.existsSync(file)) groups = JSON.parse(fs.readFileSync(file, "utf8")) || {}; } catch (e) { log("crashes: unreadable:", e.message); }
+  try { if (file && fs.existsSync(file)) groups = JSON.parse(fs.readFileSync(file, "utf8")) || {}; } catch (e) { log("crashes: unreadable, set aside:", e.message); try { fs.renameSync(file, file + ".corrupt-" + Date.now()); } catch (e2) {} }
   let T = null;
   const save = () => { if (!file || T) return; T = setTimeout(() => { T = null; try { fs.writeFileSync(file + ".tmp", JSON.stringify(groups)); fs.renameSync(file + ".tmp", file); } catch (e) { log("crashes: couldn't save:", e.message); } }, 3000); };
   const asks = new Map();

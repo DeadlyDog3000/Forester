@@ -22,7 +22,7 @@ const KEEP_DAYS = 90;
 module.exports = function makeStats({ dataDir, tokenOk, log = () => {} }) {
   const file = dataDir ? path.join(dataDir, "stats.json") : null;
   let S = { salt: "", seen: {}, days: {}, web: {}, play: {} };
-  try { if (file && fs.existsSync(file)) S = { salt: "", seen: {}, days: {}, web: {}, play: {}, ...JSON.parse(fs.readFileSync(file, "utf8")) }; } catch (e) { log("stats: unreadable:", e.message); }
+  try { if (file && fs.existsSync(file)) S = { salt: "", seen: {}, days: {}, web: {}, play: {}, ...JSON.parse(fs.readFileSync(file, "utf8")) }; } catch (e) { log("stats: unreadable, set aside:", e.message); try { fs.renameSync(file, file + ".corrupt-" + Date.now()); } catch (e2) {} }
   if (!S.salt) S.salt = crypto.randomBytes(24).toString("hex");
   let dirty = true;
   const save = () => {

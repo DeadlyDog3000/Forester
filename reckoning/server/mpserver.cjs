@@ -32,32 +32,45 @@ const LAN_PORT = 47811;
 const GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
 class Sock {
   constructor(socket) {
-    this.s = socket; this.buf = Buffer.alloc(0); this.frag = null; this.open = true;
+    this.s = socket; this.buf = Buffer.alloc(0); this.frag = null; this.fragN = 0; this.open = true;
     this.onmessage = null; this.onclose = null;
+    // (how much one message may be: a little until they've said hello, then up to a colony's whole state. What comes in
+    //  is kept as pieces and joined only once a whole frame is there — joining on every piece made a big message cost
+    //  the square of its size, which one stranger could use to tie the server up)
+    this.max = 64 * 1024; this.parts = []; this.have = 0; this.need = 2;
     socket.setNoDelay(true);
-    socket.on("data", d => { this.buf = Buffer.concat([this.buf, d]); try { this.parse(); } catch (e) { this.close(); } });
+    socket.on("data", d => {
+      this.parts.push(d); this.have += d.length;
+      if (this.have > this.max + 16) return this.close();
+      if (this.have < this.need) return;
+      this.buf = this.parts.length === 1 ? this.parts[0] : Buffer.concat(this.parts); this.parts = [];
+      try { this.parse(); } catch (e) { return this.close(); }
+      if (this.buf.length) this.parts = [this.buf]; this.have = this.buf.length;
+    });
     socket.on("close", () => this.gone());
     socket.on("error", () => this.gone());
   }
   gone() { if (!this.open) return; this.open = false; if (this.onclose) this.onclose(); }
   parse() {
     for (;;) {
-      const b = this.buf; if (b.length < 2) return;
+      const b = this.buf; if (b.length < 2) { this.need = 2; return; }
       const fin = b[0] & 0x80, op = b[0] & 0x0f, masked = b[1] & 0x80;
       let len = b[1] & 0x7f, o = 2;
       if (len === 126) { if (b.length < 4) return; len = b.readUInt16BE(2); o = 4; }
       else if (len === 127) { if (b.length < 10) return; const big = b.readBigUInt64BE(2); if (big > 1n << 25n) throw new Error("too big"); len = Number(big); o = 10; }
-      if (len > 1 << 25) throw new Error("too big");     // (a colony's whole state, sent to someone joining, can run to megabytes)
+      if (len > 1 << 25 || len > this.max) throw new Error("too big");     // (a colony's whole state, sent to someone joining, can run to megabytes)
       const mo = o; if (masked) o += 4;
-      if (b.length < o + len) return;
+      if (b.length < o + len) { this.need = o + len; return; }
+      this.need = 2;
       let data = b.subarray(o, o + len);
       if (masked) { const m = b.subarray(mo, mo + 4); data = Buffer.from(data); for (let i = 0; i < data.length; i++) data[i] ^= m[i & 3]; }
       this.buf = b.subarray(o + len);
       if (op === 8) { this.raw(0x88, Buffer.alloc(0)); this.s.end(); this.gone(); return; }
       if (op === 9) { this.raw(0x8a, data); continue; }
       if (op === 10) continue;
-      if (op === 1 || op === 2) { if (fin) this.deliver(data); else this.frag = [data]; continue; }
-      if (op === 0 && this.frag) { this.frag.push(data); if (fin) { const all = Buffer.concat(this.frag); this.frag = null; this.deliver(all); } }
+      if (op === 1 || op === 2) { if (fin) this.deliver(data); else { this.frag = [data]; this.fragN = data.length; } continue; }
+      // (a message sent in pieces may come to no more than one sent whole)
+      if (op === 0 && this.frag) { this.fragN += data.length; if (this.fragN > this.max) throw new Error("too big"); this.frag.push(data); if (fin) { const all = Buffer.concat(this.frag); this.frag = null; this.fragN = 0; this.deliver(all); } }
     }
   }
   // (a fault in handling one message is the server's, not the player's: it's written down, and they stay connected —
@@ -66,7 +79,7 @@ class Sock {
     if (process.env.MP_DEBUG && data.length > 100000) console.log(`big message ${data.length}`);
     if (!this.onmessage) return;
     try { this.onmessage(data.toString("utf8")); }
-    catch (e) { console.error(`[${new Date().toISOString()}] a message went wrong: ${String(data).slice(0, 120)}\n${e.stack}`); }
+    catch (e) { console.error(`[${new Date().toISOString()}] a message went wrong: ${String(data).slice(0, 120).replace(/"token"\s*:\s*"[^"]*"/, '"token":"…"')}\n${e.stack}`); }
   }
   raw(head, data) {
     if (!this.open) return;
@@ -1427,7 +1440,7 @@ async function start(opts = {}) {
   let world = null;
   if (opts.world) {
     const f = dataDir && path.join(dataDir, "world.json");
-    try { if (f && fs.existsSync(f)) world = Room.from(JSON.parse(fs.readFileSync(f, "utf8"))); } catch (e) { log("world file unreadable:", e.message); }
+    try { if (f && fs.existsSync(f)) world = Room.from(JSON.parse(fs.readFileSync(f, "utf8"))); } catch (e) { log("world file unreadable, set aside:", e.message); try { fs.renameSync(f, f + ".corrupt-" + Date.now()); } catch (e2) {} }
     // (a new world saved at once, so it's this world from now on — not a fresh seed every time the server starts while
     //  no one has yet built in it)
     if (!world) { world = new Room({ id: "world", name: "The Wide World", mode: "pvp", kind: "earth", max: 500, persistent: true, half: R.WORLD_HALF, seed: opts.seed }); world.dirty = true; }
@@ -1456,7 +1469,12 @@ async function start(opts = {}) {
   const stats = () => ({ ok: true, name, protocol: R.PROTOCOL, world: !!world, games: rooms.size - (world ? 1 : 0), players: [...rooms.values()].reduce((a, r) => a + r.online.size, 0) });
 
   const server = http.createServer((req, res) => {
-    const u = new URL(req.url, "http://x");
+    // (an address no URL can be made of is turned away, not the end of the server: "//a:99999" brought it down)
+    let u; try { u = new URL(req.url, "http://x"); } catch (e) { res.statusCode = 400; return res.end(); }
+    // (the studio's own key may come in a header rather than the address — so it isn't kept in logs and histories — and
+    //  the pages that check ?t= see it there all the same)
+    if (req.headers["x-studio-token"] && !u.searchParams.has("t")) u.searchParams.set("t", String(req.headers["x-studio-token"]).slice(0, 200));
+    res.setHeader("X-Content-Type-Options", "nosniff");
     res.setHeader("Access-Control-Allow-Origin", "*");
     res.setHeader("Content-Type", "application/json");
     if (u.pathname === "/rooms") { const who = u.searchParams.get("pid") || u.searchParams.get("name") || u.searchParams.get("user") ? { pid: String(u.searchParams.get("pid") || ""), name: String(u.searchParams.get("name") || ""), user: userOf(u.searchParams.get("user")) } : null; return res.end(JSON.stringify({ ...stats(), rooms: list(who) })); }
@@ -1490,9 +1508,11 @@ async function start(opts = {}) {
   //  memory otherwise, fewer)
   const zlib = require("zlib");
   const repDir = dataDir ? path.join(dataDir, "replays") : null, repIndexFile = repDir && path.join(repDir, "index.json");
-  let repIndex = []; try { if (repIndexFile && fs.existsSync(repIndexFile)) repIndex = JSON.parse(fs.readFileSync(repIndexFile, "utf8")) || []; } catch (e) { repIndex = []; }
+  let repIndex = []; try { if (repIndexFile && fs.existsSync(repIndexFile)) repIndex = JSON.parse(fs.readFileSync(repIndexFile, "utf8")) || []; } catch (e) { repIndex = []; try { fs.renameSync(repIndexFile, repIndexFile + ".corrupt-" + Date.now()); } catch (e2) {} }
   const repMem = new Map(), repAsks = new Map();
-  const REP_KEEP = repDir ? 400 : 40, REP_EACH = 3, REP_MAX = 6 * 1024 * 1024, REP_RAW = 48 * 1024 * 1024;
+  // (and never more than REP_BYTES on the disk all told, the oldest that aren't anyone's best let go first: the per-player
+  //  keepers were outside the cap, and a new token each time kept six more forever)
+  const REP_KEEP = repDir ? 400 : 40, REP_EACH = 3, REP_MAX = 6 * 1024 * 1024, REP_RAW = 16 * 1024 * 1024, REP_BYTES = 1.5 * 1024 * 1024 * 1024;
   const repFile = id => path.join(repDir, id + ".json.gz");
   let repSaveT = null;
   const repSave = () => { if (!repIndexFile || repSaveT) return; repSaveT = setTimeout(() => { repSaveT = null; try { fs.writeFileSync(repIndexFile + ".tmp", JSON.stringify(repIndex)); fs.renameSync(repIndexFile + ".tmp", repIndexFile); } catch (e) { log("couldn't save the replay index:", e.message); } }, 2000); };
@@ -1501,6 +1521,8 @@ async function start(opts = {}) {
     const keep = new Set(repIndex.slice().sort((a, b) => b.at - a.at).slice(0, REP_KEEP).map(r => r.id)), by = {};
     for (const r of repIndex) if (r.pid) (by[r.pid] ||= []).push(r);
     for (const l of Object.values(by)) { for (const r of l.slice().sort((a, b) => b.score - a.score).slice(0, REP_EACH)) keep.add(r.id); for (const r of l.slice().sort((a, b) => b.at - a.at).slice(0, REP_EACH)) keep.add(r.id); }
+    let bytes = 0;
+    for (const r of repIndex.slice().sort((a, b) => b.at - a.at)) { if (!keep.has(r.id)) continue; bytes += r.size || REP_MAX / 4; if (bytes > REP_BYTES) keep.delete(r.id); }
     for (const r of repIndex) if (!keep.has(r.id)) { repMem.delete(r.id); if (repDir) try { fs.unlinkSync(repFile(r.id)); } catch (e) {} }
     repIndex = repIndex.filter(r => keep.has(r.id));
   };
@@ -1552,7 +1574,7 @@ async function start(opts = {}) {
         const M = R0 && R0.meta;
         if (!M || R0.v !== 1 || !Array.isArray(R0.frames) || !Array.isArray(R0.ev) || !Array.isArray(R0.roster) || !R0.setup) { res.statusCode = 400; return res.end(JSON.stringify({ error: "not a replay" })); }
         const token = String(req.headers["x-token"] || ""), id = crypto.randomBytes(6).toString("hex");
-        const r = { id, at: now(), pid: token.length >= 16 ? pidOf(token) : "", name: clean(M.name, 24) || "Stranger", foe: clean(M.foe, 48), title: clean(M.title, 60), kind: ["battle", "skirmish", "duel"].includes(M.kind) ? M.kind : "battle", vs: M.vs === "player" ? "player" : "bots",
+        const r = { id, at: now(), size: buf.length, pid: token.length >= 16 ? pidOf(token) : "", name: clean(M.name, 24) || "Stranger", foe: clean(M.foe, 48), title: clean(M.title, 60), kind: ["battle", "skirmish", "duel"].includes(M.kind) ? M.kind : "battle", vs: M.vs === "player" ? "player" : "bots",
           place: clean(M.place, 48), hour: clean(M.hour, 12), won: !!M.won, k: Math.max(0, num(M.k) | 0), l: Math.max(0, num(M.l) | 0), secs: Math.max(0, Math.min(7200, Math.round(num(M.secs)))), score: Math.max(0, Math.min(999, Math.round(num(M.score)))),
           uni: Array.isArray(M.uni) ? M.uni.slice(0, 2).map(x => clean(x, 20)) : [], men: Array.isArray(M.men) ? M.men.slice(0, 2).map(x => Math.max(0, num(x) | 0)) : [], hl: Math.max(0, Math.min(40, num(M.hl) | 0)) };
         const done = () => { repIndex.push(r); repPrune(); repSave(); log(`replay ${id}: ${r.name} vs ${r.foe || "?"} (${r.kind}, ${r.secs}s, ${(buf.length / 1024).toFixed(0)} KB)`); res.end(JSON.stringify({ ok: true, id })); };
@@ -1650,12 +1672,12 @@ async function start(opts = {}) {
   // (the second season's board: every rating begun again — the first's board.json left as it was, unread; and a game
   //  from before the new season, still counting its battles against bots, kept off it)
   const boardFile = dataDir ? path.join(dataDir, "board-2.json") : null;
-  let boardMap = {}; try { if (boardFile && fs.existsSync(boardFile)) boardMap = JSON.parse(fs.readFileSync(boardFile, "utf8")) || {}; } catch (e) { boardMap = {}; }
+  let boardMap = {}; try { if (boardFile && fs.existsSync(boardFile)) boardMap = JSON.parse(fs.readFileSync(boardFile, "utf8")) || {}; } catch (e) { boardMap = {}; try { fs.renameSync(boardFile, boardFile + ".corrupt-" + Date.now()); } catch (e2) {} }
   let boardSaveT = null;
   const boardSeen = c => {
     const k = c.user || c.pid; if (!k) return;
     boardMap[k] = { name: c.name, user: c.user, pid: c.pid, rating: c.rating, rank: c.rank, w: c.w, l: c.l, at: now() };
-    if (boardFile && !boardSaveT) boardSaveT = setTimeout(() => { boardSaveT = null; try { fs.writeFileSync(boardFile, JSON.stringify(boardMap)); } catch (e) {} }, 5000);
+    if (boardFile && !boardSaveT) boardSaveT = setTimeout(() => { boardSaveT = null; try { fs.writeFileSync(boardFile + ".tmp", JSON.stringify(boardMap)); fs.renameSync(boardFile + ".tmp", boardFile); } catch (e) {} }, 5000);
   };
   // (with how many of each one's battles there are to watch)
   const boardTop = () => Object.values(boardMap).filter(b => (b.w + b.l) > 0).sort((a, b) => b.rating - a.rating).slice(0, 15).map(b => ({ ...b, reps: b.pid ? repIndex.filter(r => r.pid === b.pid).length : 0 }));
@@ -1724,11 +1746,18 @@ async function start(opts = {}) {
     for (let i = pvpQ.length - 1; i >= 0; i--) if (!pvpQ[i].ws.open) pvpQ.splice(i, 1);
   }, 1000);
   const socks = new Set();
+  // (no more than a household's worth of connections from one address, and each must say who it is within ten seconds:
+  //  otherwise one stranger could hold the server's every connection open, saying nothing)
+  const perIp = new Map();
   server.on("upgrade", (req, socket) => {
+    const ip = ipOf(req);
+    if ((perIp.get(ip) || 0) >= 12) { socket.destroy(); return; }
     const ws = upgrade(req, socket); if (!ws) return;
+    perIp.set(ip, (perIp.get(ip) || 0) + 1);
     socks.add(ws);
     let who = null;
-    ws.onclose = () => { socks.delete(ws); unqueue(ws); if (ws.camp) { ws.camp = null; campChanged(); } if (ws.duel) { const d = ws.duel; duelEnd(d, 1 - ws.side, true); } if (ws.player) ws.player.room.leave(ws.player); };
+    const helloBy = setTimeout(() => { if (!who) ws.close(); }, 10000);
+    ws.onclose = () => { clearTimeout(helloBy); const n = (perIp.get(ip) || 1) - 1; if (n > 0) perIp.set(ip, n); else perIp.delete(ip); socks.delete(ws); unqueue(ws); if (ws.camp) { ws.camp = null; campChanged(); } if (ws.duel) { const d = ws.duel; duelEnd(d, 1 - ws.side, true); } if (ws.player) ws.player.room.leave(ws.player); };
     ws.onmessage = text => {
       let m; try { m = JSON.parse(text); } catch (e) { return; }
       if (!m || typeof m.t !== "string") return;
@@ -1736,7 +1765,7 @@ async function start(opts = {}) {
         if ((m.v | 0) !== R.PROTOCOL) return ws.send({ t: "err", fatal: true, text: "A newer version of the game is out, and online play needs it. Close the game and open it again to update (or choose Help, then Check for updates)." });
         const token = String(m.token || ""); if (token.length < 16) return ws.close();
         // (the username is who you are, and stays; the name is who you play this time — invitations go by the username)
-        who = { pid: pidOf(token), user: userOf(m.user), name: clean(m.name, 24) || "Stranger", look: sanitizeLook(m.look) }; ws.who = who;
+        who = { pid: pidOf(token), user: userOf(m.user), name: clean(m.name, 24) || "Stranger", look: sanitizeLook(m.look) }; ws.who = who; ws.max = 1 << 25;
         return ws.send({ t: "hi", pid: who.pid, server: stats() });
       }
       if (!who) return;
@@ -1889,6 +1918,8 @@ module.exports = { start, discover, lanAddresses };
 if (require.main === module) {
   // (a fault in an answer that slipped through is written down, not the end of every game on the server)
   process.on("unhandledRejection", e => console.error(`[${new Date().toISOString()}] unhandled: ${e && (e.stack || e.message || e)}`));
+  // (and a throw that nothing caught: written down, and the games go on)
+  process.on("uncaughtException", e => console.error(`[${new Date().toISOString()}] uncaught: ${e && (e.stack || e.message || e)}`));
   const arg = (k, d) => { const i = process.argv.indexOf("--" + k); return i < 0 ? d : (process.argv[i + 1] && !process.argv[i + 1].startsWith("--") ? process.argv[i + 1] : true); };
   start({ port: +(arg("port", process.env.PORT || 8080)), world: !!arg("world", false), data: arg("data", "./world-data"), name: arg("name", ""), lan: !!arg("lan", false), seed: arg("seed") ? +arg("seed") : undefined, stock: arg("stock") ? +arg("stock") : 0, hour: arg("hour") ? +arg("hour") : undefined })
     .then(s => { const bye = () => s.stop().then(() => process.exit(0)); process.on("SIGINT", bye); process.on("SIGTERM", bye); })

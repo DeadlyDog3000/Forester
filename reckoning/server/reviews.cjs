@@ -41,7 +41,7 @@ module.exports = function makeReviews({ dataDir, log = () => {} }) {
   const file = dataDir ? path.join(dataDir, "reviews.json") : null;
   const adminFile = dataDir ? path.join(dataDir, "reviews.admin") : null;
   let db = { accounts: {}, sessions: {}, reviews: [], comments: [] };
-  try { if (file && fs.existsSync(file)) db = { ...db, ...JSON.parse(fs.readFileSync(file, "utf8")) }; } catch (e) { log("reviews: couldn't read", e.message); }
+  try { if (file && fs.existsSync(file)) db = { ...db, ...JSON.parse(fs.readFileSync(file, "utf8")) }; } catch (e) { log("reviews: couldn't read, set aside:", e.message); try { fs.renameSync(file, file + ".corrupt-" + Date.now()); } catch (e2) {} }
   const save = () => {
     if (!file) return;
     try { fs.mkdirSync(dataDir, { recursive: true }); fs.writeFileSync(file + ".tmp", JSON.stringify(db)); fs.renameSync(file + ".tmp", file); }
@@ -50,7 +50,8 @@ module.exports = function makeReviews({ dataDir, log = () => {} }) {
 
   const now = () => Date.now();
   const sha = t => crypto.createHash("sha256").update(String(t)).digest("hex");
-  const hashPw = (pw, salt) => crypto.scryptSync(String(pw), salt, 64).toString("hex");
+  // (worked out off the main thread: done in line, each sign-in held up every game on the server for its tenth of a second)
+  const hashPw = (pw, salt) => new Promise((ok, no) => crypto.scrypt(String(pw), salt, 64, (e, k) => (e ? no(e) : ok(k.toString("hex")))));
   const same = (a, b) => { const x = Buffer.from(a, "hex"), y = Buffer.from(b, "hex"); return x.length === y.length && crypto.timingSafeEqual(x, y); };
   const clean = (s, n) => String(s == null ? "" : s).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, "").trim().slice(0, n);
 
@@ -153,17 +154,19 @@ module.exports = function makeReviews({ dataDir, log = () => {} }) {
       const key = name.toLowerCase();
       if (db.accounts[key]) return send(res, 409, { error: "That username is taken." });
       const salt = crypto.randomBytes(16).toString("hex");
-      db.accounts[key] = { name, salt, hash: hashPw(pw, salt), at: now() };
+      db.accounts[key] = { name, salt, hash: await hashPw(pw, salt), at: now() };
       tried("signup:" + ip);
       log("reviews: new account", name);
       return send(res, 200, { token: newSession(name), user: name });
     }
     if (route === "login") {
       const name = clean(b.user, 24), key = name.toLowerCase(), pw = String(b.password || "");
-      if (tooMany("login:" + ip, 20) || tooMany("login:" + key, 10)) return send(res, 429, { error: "Too many tries. Wait a while and try again." });
+      // (every sign-in counted from an address, not only the ones that fail: each costs the server a hashing)
+      if (tooMany("login:" + ip, 20) || tooMany("login:" + key, 10) || tooMany("signin:" + ip, 60)) return send(res, 429, { error: "Too many tries. Wait a while and try again." });
+      tried("signin:" + ip);
       const a = db.accounts[key];
       // (the same work done whether or not the account exists, so the answer's time doesn't say which)
-      const h = hashPw(pw, a ? a.salt : "0".repeat(32));
+      const h = await hashPw(pw, a ? a.salt : "0".repeat(32));
       if (!a || !same(h, a.hash)) { tried("login:" + ip); tried("login:" + key); return send(res, 401, { error: "That username and password don't match." }); }
       return send(res, 200, { token: newSession(a.name), user: a.name });
     }

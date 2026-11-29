@@ -1479,8 +1479,10 @@ function useModel(P, key, colors = {}) {
     if (this._swimBack) { for (const [b, q] of this._swimBack) b.quaternion.copy(q); this._swimBack = null; }
     if (this._aimBack) { for (const [b, q] of this._aimBack) b.quaternion.copy(q); this._aimBack = null; }
     if (this._handBack) { for (const [b, q] of this._handBack) b.quaternion.copy(q); this._handBack = null; }
+    if (this._torchBack) { for (const [b, q] of this._torchBack) b.quaternion.copy(q); this._torchBack = null; }
     mixer.update(dt);
     aimPlace(this, dt);
+    torchOverhead(this, dt);
     // swimming: laid along the water (as the code-built body is), the arms and legs in their stroke over the clip
     swimLay(this, dt);
     if (this.swimK > 0.02) swimBones(this, dt);
@@ -1515,6 +1517,45 @@ function relaxHands(P) {
     f.getWorldQuaternion(_rhP);
     h.quaternion.copy(_rhP.invert().multiply(_rhQ.multiply(_rhW)));
     h.updateMatrixWorld(true);
+  }
+}
+
+// a torch carried high: the left arm raised over the head whatever the clip is doing (a raider's, to see by and be
+// seen by), eased up and down, and put back next frame before the clip moves it again
+const _toU = new THREE.Vector3(0, 1, 0), _toA = new THREE.Vector3(), _toB = new THREE.Vector3(), _toL = new THREE.Vector3(), _toF = new THREE.Vector3(), _toD = new THREE.Vector3(), _toQ = new THREE.Quaternion(), _toW = new THREE.Quaternion(), _toP = new THREE.Quaternion();
+function torchOverhead(P, dt) {
+  P.torchK = (P.torchK || 0) + ((P.torchUp && !P.rag && !((P.swimK || 0) > 0.02) ? 1 : 0) - (P.torchK || 0)) * Math.min(1, dt * 4);
+  if (P.torchK < 0.01 || !P.bones) return;
+  const ua = P.bones["upper_arm.L"], fa = P.bones["forearm.L"], ha = P.bones["hand.L"], ur = P.bones["upper_arm.R"];
+  if (!ua || !fa || !ha || !ur) return;
+  ua.getWorldPosition(_toA); ur.getWorldPosition(_toB);
+  _toL.subVectors(_toA, _toB).setY(0).normalize();
+  _toF.crossVectors(_toL, _toU).normalize();
+  const k = P.torchK, back = P._torchBack ||= [];
+  // (each bone runs along its own y: turned so that y goes the way wanted, the turn eased in by k)
+  const aim = (b, dir) => {
+    b.updateWorldMatrix(true, false); b.getWorldQuaternion(_toW);
+    _toD.set(0, 1, 0).applyQuaternion(_toW);
+    _toQ.setFromUnitVectors(_toD, dir); _toQ.slerp(_toP.identity(), 1 - k);
+    back.push([b, b.quaternion.clone()]);
+    b.parent.getWorldQuaternion(_toP);
+    b.quaternion.copy(_toP.invert().multiply(_toQ.multiply(_toW)));
+    b.updateMatrixWorld(true);
+  };
+  aim(ua, _toD.set(0, 0, 0).addScaledVector(_toU, 0.86).addScaledVector(_toL, 0.42).addScaledVector(_toF, 0.12).normalize().clone());
+  aim(fa, _toD.set(0, 0, 0).addScaledVector(_toU, 0.97).addScaledVector(_toL, 0.04).addScaledVector(_toF, 0.2).normalize().clone());
+  // the fist turned so the torch in it stands upright, the flame on top
+  const t = P.heldL.children.find(c => c.userData.flameObj);
+  if (t) {
+    t.updateWorldMatrix(true, false); t.getWorldQuaternion(_toW);
+    _toD.set(0, 1, 0).applyQuaternion(_toW);
+    ha.getWorldQuaternion(_toP);
+    _toQ.setFromUnitVectors(_toD, _toU); _toQ.slerp(new THREE.Quaternion(), 1 - k);
+    back.push([ha, ha.quaternion.clone()]);
+    const want = _toQ.multiply(_toP);
+    fa.getWorldQuaternion(_toW);
+    ha.quaternion.copy(_toW.invert().multiply(want));
+    ha.updateMatrixWorld(true);
   }
 }
 

@@ -229,6 +229,7 @@ const SFX = () => sfxEngine() || QUIET;
 
 // the stuff of a path: trodden earth, then cobbles
 const PATH_MAT = {};
+const PATH_COL = { mid: new THREE.Color(0x6c6448), rut: new THREE.Color(0x4e4232), dirt: new THREE.Color(0x7a6848) };
 // ---- the sign over a building site: what it still needs, in icons and numbers ----
 const SITE_ICON = { store: "../assets/sprites/items/logs.png", stone: "../assets/sprites/items/stone.png", planks: "../assets/sprites/items/planks.png",
   bricks: "../assets/sprites/items/bricks.png", iron: "../assets/sprites/items/iron.png", tools: "../assets/sprites/items/tool_iron.png" };
@@ -829,14 +830,20 @@ export class Town {
       PATH_MAT.dirt ??= addDetail(new THREE.MeshStandardMaterial({ color: 0x8a6e4e, roughness: 1, flatShading: true }), { scale: 1.5, amount: 0.35, surface: "ground", snow: 0.28 });
       PATH_MAT.cob ??= addDetail(new THREE.MeshStandardMaterial({ color: 0x8c8880, roughness: 0.95, flatShading: true }), { scale: 1, amount: 0.2, surface: "stone", snow: 0.22 });
       // (laid on the ground as it is: down a slope it runs with the slope, and the next strip meets it)
-      const pg = new THREE.PlaneGeometry(def.w, def.d + 0.4, 3, 8); pg.rotateX(-Math.PI / 2);
+      // (trodden earth: worn into two ruts with a hump between, its edges fading into whatever the ground is there,
+      //  wider than the way itself so no hard edge shows — not a flat brown board laid on the grass)
+      PATH_MAT.dirtV ??= addDetail(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }), { scale: 2, amount: 0.12, grain: 0.4, surface: "ground", snow: 0.28 });
+      const pw = cob ? def.w : def.w * 1.5;
+      const pg = new THREE.PlaneGeometry(pw, def.d + 0.4, cob ? 3 : 10, 8); pg.rotateX(-Math.PI / 2);
       this.drape(pg, b, 0.035, 0.03);
-      const strip = new THREE.Mesh(pg, cob ? PATH_MAT.cob : PATH_MAT.dirt);
+      if (!cob) this.pathColours(pg, b, pw / 2, false);
+      const strip = new THREE.Mesh(pg, cob ? PATH_MAT.cob : PATH_MAT.dirtV);
       strip.receiveShadow = true; g.add(strip);
       // (a rounded end at each, so strips laid end to end at an angle meet with no notch between them)
       for (const s of [-1, 1]) {
-        const cg = new THREE.CircleGeometry(def.w / 2, 8); cg.rotateX(-Math.PI / 2); cg.translate(0, 0, s * def.d / 2);
-        this.drape(cg, b, 0.05);
+        const cg = new THREE.CircleGeometry(pw / 2, cob ? 8 : 14); cg.rotateX(-Math.PI / 2); cg.translate(0, 0, s * def.d / 2);
+        this.drape(cg, b, cob ? 0.05 : 0.03);
+        if (!cob) this.pathColours(cg, b, pw / 2, true, s * def.d / 2);
         const cap = new THREE.Mesh(cg, strip.material); cap.receiveShadow = true; g.add(cap);
       }
       g.userData.cob = cob;
@@ -988,6 +995,23 @@ export class Town {
     return this.w.heightAt(b.x + lx * c + lz * s, b.z - lx * s + lz * c) - this.baseY(b);
   }
   // lay a flat geometry (in the building's frame) over the ground: each point raised to the ground under it
+  // a dirt path's colours, vertex by vertex across it: ruts, the hump, and the edges going over to the ground's own
+  // colour (round: by the distance from the end's middle, for its rounded end)
+  pathColours(geo, b, half, round = false, cz = 0) {
+    const p = geo.attributes.position, col = new Float32Array(p.count * 3), c = Math.cos(b.ry), s = Math.sin(b.ry);
+    const gc = new THREE.Color(), tc = new THREE.Color();
+    for (let i = 0; i < p.count; i++) {
+      const lx = p.getX(i), lz = p.getZ(i), a = Math.min(1, (round ? Math.hypot(lx, lz - cz) : Math.abs(lx)) / half);
+      const x = b.x + lx * c + lz * s, z = b.z - lx * s + lz * c;
+      if (this.w.groundColour) this.w.groundColour(x, z, gc); else gc.set(0x6c7448);
+      const n = Math.sin(x * 1.7 + z * 2.3) * 0.5 + Math.sin(x * 4.1 - z * 3.7) * 0.5;
+      tc.copy(a < 0.16 ? PATH_COL.mid : a < 0.5 ? PATH_COL.rut : PATH_COL.dirt).offsetHSL(0, 0, n * 0.03);
+      if (a < 0.16) tc.lerp(gc, 0.35);
+      tc.lerp(gc, Math.min(1, Math.max(0, (a - 0.6 + n * 0.06) / 0.4)));
+      col[i * 3] = tc.r; col[i * 3 + 1] = tc.g; col[i * 3 + 2] = tc.b;
+    }
+    geo.setAttribute("color", new THREE.BufferAttribute(col, 3));
+  }
   drape(geo, b, lift = 0.03, jitter = 0, seed = 0) {
     const p = geo.attributes.position, base = this.baseY(b), c = Math.cos(b.ry), s = Math.sin(b.ry), rr = jitter ? rng(seed || Math.floor(b.x * 13 + b.z * 7)) : null;
     for (let i = 0; i < p.count; i++) {
