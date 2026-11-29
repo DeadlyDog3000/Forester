@@ -330,7 +330,29 @@ function aimPlace(P, dt) {
   obj.position.set(sR.x + inw * at[0], sR.y + at[1], sR.z + at[2]);
   // (at the ready the muzzle up and across the body; aimed, level and straight ahead; loading, straight up)
   const xr = -(H.lift ?? 0.95) * (1 - k), zr = -inw * (H.across ?? 0.55) * (1 - k);
-  obj.quaternion.setFromEuler(new THREE.Euler(xr * (1 - up) - 1.45 * up, 0, zr * (1 - up) + inw * 0.6 * pr, "ZYX")).multiply(H.base);
+  let ex = xr * (1 - up) - 1.45 * up, ez = zr * (1 - up) + inw * 0.6 * pr;
+  // SHOULDERED: a man in good heart carries his musket on his left shoulder, as the drill had it — the barrel resting on
+  // the shoulder and sloped up and back, the butt in his left hand before his belly, the right arm free. As his nerve goes
+  // (P.shoulderWant, set by the battle from it) he brings it down into the ready across his chest, and holds it there; to
+  // load or to aim he takes it down whatever his heart (H.shoulder: muskets only)
+  if (H.shoulder) {
+    // (taken off the shoulder briskly to load or to aim, put back on it unhurriedly)
+    const want = P.load || P.aimWant ? 0 : (P.shoulderWant || 0), S0 = P.shoulderS ?? 0;
+    P.shoulderS = S0 + (want - S0) * Math.min(1, dt * (want < S0 ? 6 : 1.6));
+    const s0 = P.shoulderS * P.shoulderS * (3 - 2 * P.shoulderS);
+    P.shoulderK = s0 * (1 - k) * (1 - up) * (1 - pr);
+  } else P.shoulderK = 0;
+  const sk = P.shoulderK;
+  if (sk > 0.001) {
+    // the barrel's line, sloped back over the shoulder (in the man's own frame), and the point of it that rests there
+    const SX = -2.0, SZ = inw * 0.1;
+    const d = new THREE.Vector3(0, Math.sin(-SX), Math.cos(SX));
+    const rest = new THREE.Vector3(sL.x - inw * 0.08, sL.y + 0.09, sL.z - 0.03);
+    const o = rest.addScaledVector(d, -0.36);
+    obj.position.lerp(o, sk);
+    ex += (SX - ex) * sk; ez += (SZ - ez) * sk;
+  }
+  obj.quaternion.setFromEuler(new THREE.Euler(ex, 0, ez, "ZYX")).multiply(H.base);
   obj.updateMatrixWorld(true);
   }
   // (the ramrod, out of its pipes and down the bore)
@@ -356,9 +378,15 @@ function aimPlace(P, dt) {
     const tp = obj.userData.rodTop;
     grips[1] = LP.hand === "lock" ? new THREE.Vector3(0.06, mz.y * 0.05, 0.05) : LP.hand === "muzzle" || !tp ? new THREE.Vector3(mz.x, mz.y + 0.04, mz.z) : new THREE.Vector3(0, tp[0] - 0.05, tp[1]);
   }
+  // (shouldered: the left hand at the butt, below the comb; the right arm let go to hang as the clip has it, eased)
+  const skG = H.shoulder ? (P.shoulderK || 0) : 0;
+  if (skG > 0.001 && grips[1] && !LP) grips[1] = grips[1].clone().lerp(new THREE.Vector3(0, -0.32, -0.06), skG);
+  // (and the right hand, let go of the wrist, hanging at his side by the skirt of his coat)
+  const hangR = skG > 0.001 ? root.localToWorld(new THREE.Vector3(sR.x - inw * 0.06, sR.y - 0.6, sR.z + 0.04)) : null;
   grips.forEach((gp, i) => {
     if (!gp) return;
     const s = i === 0 ? "R" : "L", T = obj.localToWorld(gp.clone());
+    if (i === 0 && hangR) T.lerp(hangR, skG);
     const sh = wPos(i === 0 ? shR : shL, new THREE.Vector3());
     const outw = new THREE.Vector3(i === 0 ? -inw : inw, 0, 0).transformDirection(root.matrixWorld);
     const pole = sh.clone().addScaledVector(down, 0.5).addScaledVector(outw, 0.35);
@@ -500,7 +528,7 @@ export function shoulderArm(P, kind) {
     ? { base: GUN_BASE, grips, aim: [0.08, 0.04, 0.56], ready: [-0.02, -0.42, 0.2], lift: -0.7, across: 0 }
     : kind === "crossbow"
       ? { base: XBOW_BASE, grips, aim: [0.12, 0.04, 0.24], ready: [0.14, -0.3, 0.26], lift: 0.5, across: 0.4 }
-      : { base: GUN_BASE, grips, aim: [0.15, 0.05, 0.22], ready: [0.12, -0.3, 0.24], lift: 0.95, across: 0.55 };
+      : { base: GUN_BASE, grips, aim: [0.15, 0.05, 0.22], ready: [0.12, -0.3, 0.24], lift: 0.95, across: 0.55, shoulder: true };
   P.aimHold(m, how);
   return m;
 }

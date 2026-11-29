@@ -4439,6 +4439,13 @@ class Bot extends Fighter {
     return best;
   }
   tick(dt) {
+    // (his musket on his shoulder while his heart is good — before the battle, and into it — brought down to the ready
+    //  across his chest as his nerve goes, and kept there; off his shoulder at once when he runs or is fought hand to
+    //  hand. Loading and aiming take it down anyway: see aimPlace in models.js)
+    if (this.heldK === "musket" && this.a && this.a.person) {
+      const n = this.nerve ?? 1, pressed = this.routing || (this.meleeBy && G.time - (this.meleeT ?? -9) < 3);
+      this.a.person.shoulderWant = pressed ? 0 : clamp((n - 0.55) / 0.3, 0, 1);
+    }
     if (!this.alive || !this.awake || !this.arena.live || G.mode !== "play") return;
     if (this.musician) return this.bandTick(dt);
     const a = this.a, s = this.s, pl = G.player;

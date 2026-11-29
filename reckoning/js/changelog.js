@@ -7,6 +7,14 @@
 
 export const CHANGELOG = [
   {
+    v: "1.99.299", date: "29 November 2026", title: "Muskets on the shoulder",
+    items: [
+      "Musketeers in good heart carry their muskets on the left shoulder, as the drill of the day had it: the barrel resting there and sloped up and back, the butt in the left hand, the right arm free. They march into battle that way.",
+      "As a battle wears on and their nerve goes, they bring the musket down off the shoulder into the ready across the chest, and hold it there. Win the fight and let things go quiet, and it goes back up.",
+      "To load or to aim they take it down at once, whatever their heart; running, or fought hand to hand, it comes down too.",
+    ],
+  },
+  {
     v: "1.99.298", date: "29 November 2026", title: "Torches held high, and roads worth the name",
     items: [
       "Raiders carry their torches high over their heads as they come for the houses, run and fight — not dangling at their knees.",
