@@ -7,6 +7,23 @@
 
 export const CHANGELOG = [
   {
+    v: "1.99.298", date: "29 November 2026", title: "Torches held high, and roads worth the name",
+    items: [
+      "Raiders carry their torches high over their heads as they come for the houses, run and fight — not dangling at their knees.",
+      "The road cut to a new settlement is a real track now: worn into two ruts with grass up the middle, bending smoothly round its corners and fading into the forest floor at its edges, like the old road through the woods. It was a row of flat brown boards laid end to end.",
+      "The town's dirt paths are trodden earth with ruts and soft edges that run into the grass, instead of flat-shaded strips. Cobbled streets are unchanged.",
+      "The app makes sure every update really comes from DeadlyDog Productions before it installs it: each one is signed, and anything unsigned or altered on the way is refused. It also only asks for what a game needs — no camera, microphone or location — and links out of the game open only web pages.",
+    ],
+  },
+  {
+    v: "1.99.298", date: "29 November 2026", title: "Server: hardened against floods and crafted requests",
+    items: [
+      "A crafted web request could bring the whole server down, dropping every game. It is answered with an error now, and the server goes on.",
+      "Oversized and piecemeal messages are refused before anyone has signed in, connections that never say who they are are closed after ten seconds, and one address can hold no more than twelve at once.",
+      "Shared replays can no longer fill the server's disk; signing in can no longer hold up the games; a data file that can't be read is set aside, never overwritten.",
+    ],
+  },
+  {
     v: "1.99.297", date: "13 November 2026", title: "The battery stays at its guns",
     items: [
       "Gun crews went over the wall with the storming party — up the ladders and into the town — and the battery fell silent. They stay at their guns now.",
