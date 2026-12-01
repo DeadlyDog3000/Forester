@@ -7,6 +7,12 @@
 
 export const CHANGELOG = [
   {
+    v: "1.99.301", date: "1 December 2026", title: "The December sale: half price",
+    items: [
+      "The December sale: the full game is half price, CA$7.49 (from CA$14.99), for all of December, to the end of Thursday 31 December.",
+    ],
+  },
+  {
     v: "1.99.300", date: "29 November 2026", title: "The old hands",
     items: [
       "Your veterans — the men of your regiment who've come through three battles or more, and the sergeants and corporals their service made — can be called out of their arms into a company of their own. Press Veterans apart when you place your company and set them down where you want them: kept back out of the worst of it, or put where it counts. Y gives them their orders in the battle (pressed in the field, it calls them out of the ranks there and then).",

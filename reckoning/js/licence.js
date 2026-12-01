@@ -28,7 +28,7 @@ export const SHOP = {
   price: "CA$14.99",
   // (a sale: the server's checkout charges it while it lasts — this only says so on the Buy page, and stops saying so
   //  when it ends)
-  sale: { name: "Halloween sale", price: "CA$7.99", until: Date.parse("2026-11-11T08:00:00Z"), ends: "Tuesday 10 November" },
+  sale: { name: "December sale", price: "CA$7.49", until: Date.parse("2027-01-01T08:00:00Z"), ends: "Thursday 31 December" },
 };
 export const saleOn = () => !!(SHOP.sale && Date.now() < SHOP.sale.until);
 export const SALES_OPEN = !!SHOP.open;
