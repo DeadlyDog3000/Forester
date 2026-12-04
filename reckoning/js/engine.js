@@ -1004,7 +1004,7 @@ export class Player {
       for (const a of this.arms || []) a.arm.visible = show;
       if (this.bow) this.bow.visible = show;
       if (this.gun) this.gun.visible = show;
-      if (this.model) this.model.setPose(kind === "food" ? "idle" : kind ? "hammer" : "idle");
+      if (this.model) this.model.setPose(kind === "food" ? "idle" : kind === "dig" && this.model.has && this.model.has("dig") ? "dig" : kind ? "hammer" : "idle");
       if (kind) {
         const look = this.model && this.model.colors || {};
         const g = new THREE.Group();
@@ -1028,7 +1028,7 @@ export class Player {
         g.userData.hand = hand; g.userData.arm = { arm, sleeve, cuff };
         vm.add(g); this.workRig = g;
         // and the same tool in the hand of your body, for when the camera is behind you
-        if (this.model && this.model.held && kind !== "eat" && kind !== "food" && kind !== "sow" && kind !== "pick") { this.workBody = kind === "reap" ? makeSickle() : kind === "dig" ? makeSpade() : kind === "saw" ? makeSaw() : kind === "craft" ? makeKnife() : kind === "stir" ? makeLadle() : kind === "toss" ? makeSpatula() : makeHammer(); this.workBody.rotation.x = Math.PI / 2; this.model.held.add(this.workBody); }
+        if (this.model && this.model.held && kind !== "eat" && kind !== "food" && kind !== "sow" && kind !== "pick") { this.workBody = kind === "reap" ? makeSickle() : kind === "dig" ? makeSpade() : kind === "saw" ? makeSaw() : kind === "craft" ? makeKnife() : kind === "stir" ? makeLadle() : kind === "toss" ? makeSpatula() : makeHammer(); if (kind === "dig") this.workBody.rotation.set(0, 0, Math.PI); else this.workBody.rotation.x = Math.PI / 2; this.model.held.add(this.workBody); }
       }
     }
     if (!this.workRig) return;

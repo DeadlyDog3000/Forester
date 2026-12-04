@@ -42,12 +42,16 @@ export function startRevolt(town) {
   AUDIO.voice && AUDIO.voice("war", { at: G.player && G.player.pos });
 }
 
-// a red rag tied round the upper arm
+// a red rag tied round the upper arm: on the arm's bone, so it goes where the arm goes (until the model has loaded, at the shoulder)
 function armband(a, on) {
-  if (a.band) { a.root.remove(a.band); a.band = null; }
+  if (a.band) { a.band.parent && a.band.parent.remove(a.band); a.band = null; }
   if (!on) return;
-  const m = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.08, 0.13), mat(0xb01e14, { roughness: 0.9 }));
-  m.position.set(0.24, 1.28, 0); a.root.add(m); a.band = m;
+  let arm = null; a.root.traverse(o => { if (!arm && o.isBone && /^upper_?arm[._]?L$/i.test(o.name)) arm = o; });
+  const m = new THREE.Mesh(new THREE.CylinderGeometry(0.062, 0.062, 0.075, 12, 1, true), mat(0xb01e14, { roughness: 0.9, side: THREE.DoubleSide }));
+  if (!arm) { m.scale.set(1.6, 0.9, 1.6); m.position.set(0.24, 1.28, 0); a.root.add(m); a.band = m; return; }
+  arm.updateWorldMatrix(true, false); const ws = new THREE.Vector3(), rs = new THREE.Vector3(); arm.getWorldScale(ws); a.root.getWorldScale(rs);
+  const k = rs.x / ws.x, kid = arm.children.find(c => c.isBone), len = kid ? kid.position.length() : 0.28 / k;
+  m.scale.setScalar(k); m.position.set(0, len * 0.42, 0); arm.add(m); a.band = m;
 }
 
 // a shift in the fighting, for one settler; true if they fought (or hid)
@@ -55,7 +59,7 @@ export async function revoltShift(town, a, sleep, alive) {
   const S = town.S; if (!(S.revolt && S.revolt.active) || a.settler.child) return false;
   if (a.knocked) { a.doing = "beaten down in the rising"; a.lying = true; await sleep(1); alive(); return true; }
   const rebel = !!a.settler.rebel;
-  if (a.settler.rebel && !a.band) armband(a, true);
+  if (a.settler.rebel && !(a.band && a.band.parent && a.band.parent.isBone)) armband(a, true);
   const foes = town.actors.filter(o => o.settler && !o.settler.child && !o.knocked && !o.gone && !!o.settler.rebel !== rebel);
   const pl = G.player;
   // a rebel may go for you, if you are near

@@ -2649,7 +2649,7 @@ export class Town {
         a.doing = `digging the new field — strip ${(f.dug || 0) + 1} of 3`;
         const strip = (f.dug || 0) % 3, o = (strip - 1) * 2.2;
         const c = Math.cos(f.ry), sn = Math.sin(f.ry), at = lz => [f.x + o * c + lz * sn, f.z - o * sn + lz * c];
-        const sp = a.hold(makeSpade());
+        const sp = a.hold(makeSpade()); sp.rotation.z = Math.PI;
         try {
           for (const lz of [-2.8, -1, 0.9, 2.7]) {
             const [x, z] = at(lz);
@@ -2751,7 +2751,7 @@ export class Town {
         if (Math.hypot(a.pos.x - stump.x, a.pos.z - stump.z) > 2.6) { stump.claimed = null; stump.noReach = (stump.noReach || 0) + 1; a.path = []; continue; }
         if (!this.stumps.has(stump)) { stump.claimed = null; continue; }
         a.faceTo(stump.x, stump.z); a.person.setPose("dig");
-        const sp = a.hold(makeSpade());
+        const sp = a.hold(makeSpade()); sp.rotation.z = Math.PI;
         for (let i = 0; i < 5; i++) { await sleep(1.1 * this.pace(a, "building")); alive(); this.sfxAt(a, "dig"); }
         a.person.held.remove(sp); a.person.setPose("idle");
         const m = this.stumps.get(stump);
