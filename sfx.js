@@ -533,417 +533,224 @@ function sendToRoom(a, node, amount) {
   } catch (e) {}
 }
 
-// The three music beds each have their own resting level — the menu loop at 1,
-// the battle theme at 0.9, a march at 1 — so a single volume has to scale them
-// rather than replace them, or turning it up would flatten the balance between
-// them that was chosen by ear.
-const MUSIC_BASE = { menu: 1, battle: 0.9, march: 1 };
+// ===== the music: real recordings, every one in its turn =====
+// The tunes used to be written out as note numbers and played on square waves:
+// one menu theme, one battle riff and four marches. They are recordings now,
+// sixty-odd pieces of the colony's century and the one after it, played by real
+// players on real instruments and given away under the licences in
+// music/CREDITS.md (tools/music_list.cjs writes this list from that library).
+//
+// Each row: file, name, performers, licence, which beds it plays in, and the
+// gain in dB that brings it to one loudness with the rest.
+const MUSIC_TRACKS = [
+  // (written by tools/music_list.cjs)
+  ["w_presidents", "The President's March (fifes and drums)", "The United States Army Old Guard Fife and Drum Corps", "CC0", "battle march", -0.5],
+  ["w_soldiers", "Soldier's Farewell, Montezuma, Windsor Park (fifes and drums)", "The United States Army Old Guard Fife and Drum Corps", "CC0", "battle march", -0.6],
+  ["w_reveille", "Reveille, the Scotch Duty (fifes and drums)", "The United States Army Old Guard Fife and Drum Corps", "CC0", "battle march", -1],
+  ["w_cornwallis", "The Rage of Cornwallis (drums)", "The United States Army Old Guard Fife and Drum Corps", "CC0", "battle march", 0],
+  ["w_brandywine", "Brandywine Quickstep (fifes and drums)", "The United States Army Old Guard Fife and Drum Corps", "CC0", "battle march", 0],
+  ["w_bachmarch", "Bach, March (fifes and drums)", "The United States Army Old Guard Fife and Drum Corps", "CC0", "battle march", 0],
+  ["w_grenadiers", "The British Grenadiers", "United States Army Strings", "Public domain", "battle march", -1.2],
+  ["w_cockade", "The White Cockade", "Fifes and drums of the United States Marine Band", "Public domain", "battle march", -1.3],
+  ["w_boru", "Brian Boru's March", "Fifes and drums of the United States Marine Band", "Public domain", "battle march", -1.7],
+  ["w_haydn100", "Haydn, the \"Military\" Symphony, Allegretto", "Salzburg Mozarteum Orchestra, Fritz Weidlich", "Public domain", "battle", -0.3],
+  ["winter_allegro", "Vivaldi, Winter, I. Allegro non molto", "John Harrison (violin)", "CC BY-SA 4.0", "battle", -1.3],
+  ["summer_presto", "Vivaldi, Summer, III. Presto", "John Harrison (violin)", "CC BY-SA 4.0", "battle", 0.8],
+  ["s_fishers", "Fisher's Hornpipe (fifes)", "The United States Army Old Guard Fife and Drum Corps", "CC0", "march menu", -0.7],
+  ["l_queenmary", "Purcell, March for the Funeral of Queen Mary", "Bablung Music", "CC BY 3.0", "over", -2.3],
+  ["l_letmeweep", "Purcell, The Fairy Queen, O Let Me Weep", "Escola Superior de Música de Catalunya (ESMUC)", "CC BY-SA 4.0", "over", -0.1],
+  ["l_paix", "Handel, Royal Fireworks, La Paix", "Paul Ayres", "CC0", "over", -0.3],
+  ["winter_largo", "Vivaldi, Winter, II. Largo", "John Harrison (violin)", "CC BY-SA 4.0", "over", 0.7],
+  ["spring_largo", "Vivaldi, Spring, II. Largo", "John Harrison (violin)", "CC BY-SA 4.0", "over", -0.4],
+  ["goldberg_capo", "Bach, Goldberg Variations, Aria da capo", "Kimiko Ishizaka", "CC0", "over", -0.3],
+  ["air", "Bach, Air, from the Orchestral Suite No. 3, BWV 1068", "United States Air Force Band, Air Force Strings", "Public domain", "over", -0.6],
+  ["innomine6", "Purcell, In Nomine à 6, Z. 746", "Phillip W", "Serna. CC BY-SA 4.0", "over", -1],
+  ["c_gavotte", "Rameau, Gavotte and Variations", "From the Al Goldstein collection", "CC BY-SA 2.0", "menu", 0.2],
+  ["c_gavotte4", "Rameau, Gavotte, a variation", "From the Al Goldstein collection", "CC BY-SA 2.0", "menu", -0.2],
+  ["c_romance", "Mozart, Eine kleine Nachtmusik, Romance", "Via Musopen", "Public domain", "menu", -0.1],
+  ["c_minuet525", "Mozart, Eine kleine Nachtmusik, Minuet", "Via Musopen", "Public domain", "menu", 1.4],
+  ["c_rondeau", "Purcell, The Fairy Queen, Rondeau", "Escola Superior de Música de Catalunya (ESMUC)", "CC BY-SA 4.0", "menu", -0.4],
+  ["c_aire", "Purcell, The Fairy Queen, Air", "Escola Superior de Música de Catalunya (ESMUC)", "CC BY-SA 4.0", "menu", -0.5],
+  ["c_barricades", "Couperin, Les Barricades Mysterieuses", "Pracchia-78", "Public domain", "menu", 0.1],
+  ["c_scarlatti", "Scarlatti, Sonata K. 159", "Veronica van der Knaap", "Public domain", "menu", -0.7],
+  ["c_telemann", "Telemann, Minuet", "Hannes Grobe", "CC BY-SA 3.0", "menu", 0.5],
+  ["c_fwminuet", "Handel, Royal Fireworks, Minuet", "Paul Ayres", "CC0", "menu", -0.1],
+  ["c_boismortier", "Boismortier, Concerto for Five Flutes", "The United States Army Old Guard Fife and Drum Corps", "CC0", "menu", -0.1],
+  ["f_peascods", "Gathering Peascods (Playford, 1651)", "Valéry Sauvage (lute)", "CC BY 4.0", "menu", 0.1],
+  ["f_begger", "The Begger Boy (Playford, 1651)", "Milena Cord-to-Krax, Elena Escartín, Gonzalo Llao (recorders), David Ruiz (percussion)", "CC BY 4.0", "menu", -1],
+  ["f_greensleeves", "Greensleeves", "Emilio Villalba (La Juglaresa)", "CC BY 3.0", "menu", -1.1],
+  ["f_aston", "Aston, Hornpipe", "Steamboat Electric (Zwergelstern)", "Public domain", "menu", 0],
+  ["f_haymakers", "Purcell, Dance of the Haymakers", "Escola Superior de Música de Catalunya (ESMUC)", "CC BY-SA 4.0", "menu", 0.2],
+  ["f_jig", "Purcell, The Fairy Queen, Jig", "Escola Superior de Música de Catalunya (ESMUC)", "CC BY-SA 4.0", "menu", -0.5],
+  ["s_hornpipe", "Handel, Water Music, Bourree and Hornpipe", "An orchestra, from a 78 rpm record", "CC BY-SA 3.0", "menu", -3.1],
+  ["s_overture", "Handel, Water Music, Overture", "An orchestra, from a 78 rpm record", "CC BY-SA 3.0", "menu", 0.5],
+  ["s_air", "Handel, Water Music, Air", "An orchestra, from a 78 rpm record", "CC BY-SA 3.0", "menu", -0.8],
+  ["s_allegro", "Handel, Water Music, Allegro", "An orchestra, from a 78 rpm record", "CC BY-SA 3.0", "menu", -2],
+  ["s_fqhornpipe", "Purcell, The Fairy Queen, Hornpipe", "Escola Superior de Música de Catalunya (ESMUC)", "CC BY-SA 4.0", "menu", 0.8],
+  ["s_lowlands", "Lowlands Away (fifes)", "The United States Army Old Guard Fife and Drum Corps", "CC0", "menu", -1.5],
+  ["t_fwoverture", "Handel, Royal Fireworks, Overture", "Paul Ayres", "CC0", "menu", -0.8],
+  ["t_rejouissance", "Handel, Royal Fireworks, La Rejouissance", "Paul Ayres", "CC0", "menu", -0.5],
+  ["t_zadok", "Handel, Zadok the Priest", "St Matthew's Concert Choir, Damien Giromella", "Public domain", "menu", -0.6],
+  ["t_trumpet", "Clarke, The Prince of Denmark's March", "Orgelputzer (organ)", "CC BY-SA 4.0", "menu", 0],
+  ["t_bourree", "Handel, Royal Fireworks, Bourree", "Paul Ayres", "CC0", "menu", 0],
+  ["r_flute1", "A cedar flute of the Americas", "Guy Simard (flute), music by Marc Lautenbacher", "CC BY-SA 4.0", "menu", -1.6],
+  ["r_flute2", "A flute of the Americas", "Jossi Fresco", "CC BY 2.5", "menu", -0.7],
+  ["brandenburg3", "Bach, Brandenburg Concerto No. 3, I. Allegro", "Advent Chamber Orchestra", "CC BY-SA 2.0", "menu", 0],
+  ["canon_guitar", "Pachelbel, Canon in D (guitar)", "Aitua", "CC BY-SA 4.0", "menu", -0.2],
+  ["cello_prelude", "Bach, Prelude, Cello Suite No. 1, BWV 1007", "Chris (Fopseh)", "CC0", "menu", -0.3],
+  ["corelli_1", "Corelli, Concerto Grosso Op. 6 No. 8, \"Christmas\" (part 1)", "Advent Chamber Orchestra", "CC BY-SA 2.0", "menu", -0.7],
+  ["goldberg_aria", "Bach, Goldberg Variations, Aria", "Kimiko Ishizaka", "CC0", "menu", 0.5],
+  ["innomine7", "Purcell, In Nomine à 7, Z. 747", "Phillip W", "Serna. CC BY-SA 4.0", "menu", -0.8],
+  ["lully_turcs", "Lully, Marche pour la cérémonie des Turcs", "Advent Chamber Orchestra", "CC BY-SA 2.0", "menu", 1],
+  ["spring_allegro", "Vivaldi, Spring, I. Allegro", "John Harrison (violin)", "CC BY-SA 4.0", "menu", 1.1],
+  ["te_deum", "Charpentier, Te Deum, Prelude", "Ian Dollins (via Musopen)", "CC0", "menu", -0.1],
+  ["toccata", "Bach, Toccata and Fugue in D minor, BWV 565", "Norbert Schenk", "CC BY 4.0", "menu", 1.6],
+];
+
+// The beds' resting levels, scaled by the Music slider rather than replaced by
+// it. Set by metering against the synthesised tunes they replace (menu -23,
+// raid -29, march -29 dB RMS before the master), a little under the menu one,
+// since a recording carries further than a square wave at the same reading.
+const MUSIC_BASE = { menu: 0.8, battle: 0.6, march: 0.4 };
 let musicVol = 1;
 
 const MUSIC = (() => {
-  let wanted = false, nextLoopAt = 0, timer = null, mg = null;
-  const BPM = 92, STEP = 60 / BPM / 2;   // 8th notes
-  const N = n => n === 0 ? 0 : 440 * Math.pow(2, (n - 69) / 12);
-  // ===== the menu theme, and why it is longer than it looks =====
-  // It used to be two four-bar phrases alternating: twenty-one seconds, then
-  // the exact same twenty-one seconds, for as long as anyone sat on the front
-  // door. Two phrases is not a tune, it is a loop, and the ear finds the seam
-  // in under a minute and then cannot stop hearing it.
-  //
-  // Four lead phrases now, and — the part that actually does the work — a bass
-  // that turns over on a cycle of THREE while the lead turns over on four, and
-  // an arrangement that turns over on eight. Nothing lines up with anything
-  // else until all three come round together, which is once every twenty-four
-  // phrases: four minutes and ten seconds before a bar is heard exactly as it
-  // was heard before, out of barely more material than the twenty-one seconds
-  // it used to have. The same melody keeps returning over a different bass and
-  // a different arrangement, which is what a tune does and a loop does not.
-  //
-  // The arrangement says where the pad comes in, where the hats drop away, and
-  // which phrase has no melody in it at all — a tune needs somewhere to breathe.
-  //
-  // A minor throughout, wistful and steady, which is the colony's own key.
-  const LEAD = [69,0,72,0,71,69,0,0, 64,0,67,0,69,0,0,0, 65,0,69,0,67,65,0,0, 64,0,62,0,64,0,0,0];
-  const LEAD2= [76,0,74,72,71,0,72,0, 69,0,0,0,64,0,67,0, 65,0,67,69,71,0,69,0, 67,0,64,0,62,0,64,0];
-  // the lift: it reaches up a fourth and comes back down the way it went
-  const LEAD3= [72,0,74,0,76,0,74,72, 71,0,69,0,71,0,0,0, 69,0,71,72,74,0,72,0, 71,0,69,0,67,0,0,0];
-  // and the settling: sparser, lower, half the notes, letting the bass speak
-  const LEAD4= [64,0,0,0,67,0,69,0, 0,0,71,0,69,0,67,0, 65,0,0,0,64,0,62,0, 60,0,0,0,64,0,0,0];
-  const LEADS = [LEAD, LEAD2, LEAD3, LEAD4];
-  const BASS = [45,0,0,0,45,0,52,0, 40,0,0,0,40,0,47,0, 41,0,0,0,41,0,48,0, 43,0,0,0,40,0,43,0];
-  // the same harmony walked rather than pushed
-  const BASS2= [45,0,45,0,48,0,52,0, 40,0,40,0,43,0,47,0, 41,0,41,0,45,0,48,0, 43,0,45,0,40,0,0,0];
-  // and one that mostly stays out of the way
-  const BASS3= [45,0,0,0,0,0,0,0, 40,0,0,0,0,0,47,0, 41,0,0,0,0,0,0,0, 43,0,0,0,43,0,0,0];
-  const BASSES = [BASS, BASS2, BASS3];
-  const HAT  = [0,1,0,1,0,1,0,2, 0,1,0,1,0,1,0,1, 0,1,0,1,0,1,0,2, 0,1,0,1,0,1,1,1];
-  const HAT2 = [0,0,0,1,0,0,0,2, 0,0,0,1,0,0,0,1, 0,0,0,1,0,0,0,2, 0,0,0,1,0,0,0,1];
-  // one chord to the bar, held under everything, on the phrases that want warmth
-  const PAD  = [57,0,0,0,0,0,0,0, 52,0,0,0,0,0,0,0, 53,0,0,0,0,0,0,0, 55,0,0,0,0,0,0,0];
-  // per phrase: which hats, whether the pad is in, and whether the melody rests
-  const ARRANGE = [
-    { hat: HAT,  pad: false, rest: false },
-    { hat: HAT,  pad: false, rest: false },
-    { hat: HAT,  pad: true,  rest: false },
-    { hat: HAT2, pad: true,  rest: false },
-    { hat: null, pad: false, rest: false },   // the hats step out
-    { hat: HAT,  pad: true,  rest: false },
-    { hat: HAT,  pad: false, rest: false },
-    { hat: HAT2, pad: true,  rest: true },    // and once round with no tune at all
-  ];
-  // nothing played from an exact number twice: a few percent either way on every
-  // note, which is the difference between a player and a piano roll
-  const hum = (v, amt = 0.09) => v * (1 + (Math.random() * 2 - 1) * amt);
-
-  function getCtx() {
-    // reuse the SFX context lazily via a played-silent call
-    SFX.click; // noop reference
-    return (function () { return window.__foresterAC; })();
+  // ===== evenly, not at random =====
+  // A shuffle that picks at random plays some pieces three times before others
+  // once. So every piece keeps a count of how often it has been played on this
+  // browser, and the next is always one of the least played (a random one of
+  // those, and never the one just heard). Over an evening everything comes
+  // round once before anything comes round twice, and the counts carry over to
+  // the next evening instead of starting the same few pieces again.
+  const PLAYS_KEY = "forester.musicPlays";
+  let plays = {};
+  try { plays = JSON.parse(localStorage.getItem(PLAYS_KEY) || "{}") || {}; } catch (e) { plays = {}; }
+  const savePlays = () => { try { localStorage.setItem(PLAYS_KEY, JSON.stringify(plays)); } catch (e) {} };
+  const BY = {};
+  for (const t of MUSIC_TRACKS) BY[t[0]] = t;
+  // (the game asks for the raid and march beds every frame, so the lists are made once)
+  const POOLS = {};
+  const pool = name => POOLS[name] || (POOLS[name] = MUSIC_TRACKS.filter(t => t[4].split(" ").includes(name)).map(t => t[0]));
+  let lastHeard = null;
+  function pick(list) {
+    if (!list.length) return null;
+    let cand = list.length > 1 ? list.filter(k => k !== lastHeard) : list;
+    const least = Math.min(...cand.map(k => plays[k] || 0));
+    cand = cand.filter(k => (plays[k] || 0) === least);
+    return cand[Math.floor(Math.random() * cand.length)];
   }
 
-  function scheduleLoop(a, t0, phrase) {
-    // four against three: the melody turns over every fourth phrase, the bass
-    // every third, and the pair only come round together every twelfth
-    const arr = ARRANGE[phrase % ARRANGE.length];
-    const lead = arr.rest ? null : LEADS[phrase % LEADS.length];
-    const bass = BASSES[phrase % BASSES.length];
-    const hat = arr.hat;
-    for (let i = 0; i < 32; i++) {
-      const t = t0 + i * STEP;
-      if (lead && lead[i]) {
-        const o = a.createOscillator(), g = a.createGain();
-        o.type = "square"; o.frequency.value = N(lead[i]);
-        g.gain.setValueAtTime(hum(0.16), t);
-        g.gain.exponentialRampToValueAtTime(0.001, t + STEP * hum(1.8, 0.14));
-        o.connect(g); g.connect(mg);
-        o.start(t); o.stop(t + STEP * 2);
+  // ===== a bed: one <audio> playing a list, through its own gain =====
+  // The element goes through the game's own audio graph, so the master and
+  // Music sliders, the mute and the room all apply to it as they did to the
+  // synthesised tunes.
+  function makeBed(base, room) {
+    const bed = { on: false, list: [], key: null, el: null, gain: null, trim: null, retry: null };
+    function wire() {
+      const a = window.__foresterAC;
+      if (!a || a.state !== "running") return false;
+      if (!bed.el) {
+        bed.el = new Audio();
+        bed.el.preload = "auto";
+        bed.el.addEventListener("ended", () => { if (bed.on) next(); });
+        bed.el.addEventListener("error", () => { if (bed.on) setTimeout(() => bed.on && next(), 1500); });
+        bed.trim = a.createGain();
+        a.createMediaElementSource(bed.el).connect(bed.trim);
       }
-      if (bass[i]) {
-        const o = a.createOscillator(), g = a.createGain();
-        o.type = "triangle"; o.frequency.value = N(bass[i]);
-        g.gain.setValueAtTime(hum(0.26), t);
-        g.gain.exponentialRampToValueAtTime(0.003, t + STEP * 3.6);
-        o.connect(g); g.connect(mg);
-        o.start(t); o.stop(t + STEP * 4);
+      if (!bed.gain) {
+        bed.gain = a.createGain();
+        bed.gain.gain.value = 0.0001;
+        bed.trim.connect(bed.gain);
+        bed.gain.connect(window.__foresterMaster);
+        sendToRoom(a, bed.gain, room);
       }
-      // the pad: one soft chord a bar, swelling in rather than struck
-      if (arr.pad && PAD[i]) {
-        const o = a.createOscillator(), g = a.createGain();
-        o.type = "triangle"; o.frequency.value = N(PAD[i]);
-        g.gain.setValueAtTime(0.0001, t);
-        g.gain.exponentialRampToValueAtTime(0.055, t + STEP * 1.6);
-        g.gain.exponentialRampToValueAtTime(0.0001, t + STEP * 7.4);
-        o.connect(g); g.connect(mg);
-        o.start(t); o.stop(t + STEP * 8);
-      }
-      if (hat && hat[i]) {
-        const s2 = a.createBufferSource(), f = a.createBiquadFilter(), g = a.createGain();
-        s2.buffer = window.__foresterNoise; s2.loop = true;
-        f.type = "highpass"; f.frequency.value = hat[i] === 2 ? 4500 : 7000;
-        g.gain.setValueAtTime(hum(hat[i] === 2 ? 0.09 : 0.05, 0.16), t);
-        g.gain.exponentialRampToValueAtTime(0.001, t + 0.05);
-        s2.connect(f); f.connect(g); g.connect(mg);
-        s2.start(t); s2.stop(t + 0.08);
-      }
+      return true;
     }
-    return 32 * STEP;
-  }
-
-  let phrase = 0;
-  function pump() {
-    if (!wanted) return;
-    const a = window.__foresterAC;
-    if (!a || a.state !== "running") { timer = setTimeout(pump, 300); return; }
-    if (!mg) { mg = a.createGain(); mg.gain.value = MUSIC_BASE.menu * musicVol; mg.connect(window.__foresterMaster); sendToRoom(a, mg, 0.22); }
-    const now = a.currentTime;
-    if (nextLoopAt < now + 0.15) {
-      const start = Math.max(nextLoopAt, now + 0.1);
-      const dur = scheduleLoop(a, start, phrase++);
-      nextLoopAt = start + dur;
+    function next(force) {
+      if (!wire()) { clearTimeout(bed.retry); bed.retry = setTimeout(() => bed.on && next(force), 300); return; }
+      const k = force && BY[force] ? force : pick(bed.list);
+      if (!k) return;
+      const t = BY[k], a = window.__foresterAC;
+      bed.key = k; lastHeard = k;
+      bed.trim.gain.value = Math.pow(10, t[5] / 20);
+      bed.el.src = "music/" + k + ".m4a";
+      bed.el.currentTime = 0;
+      const p = bed.el.play();
+      const counted = () => { plays[k] = (plays[k] || 0) + 1; savePlays(); };
+      if (p && p.then) p.then(counted, () => { clearTimeout(bed.retry); bed.retry = setTimeout(() => bed.on && next(k), 800); });
+      else counted();
+      bed.gain.gain.cancelScheduledValues(a.currentTime);
+      bed.gain.gain.setTargetAtTime(base() * musicVol, a.currentTime, 0.6);
     }
-    timer = setTimeout(pump, 250);   // loops forever until stop()
+    bed.start = (list, force) => {
+      bed.list = list;
+      if (bed.on && !force) return;
+      bed.on = true;
+      next(force);
+    };
+    bed.stop = (fade = 0.4) => {
+      if (!bed.on) return;
+      bed.on = false;
+      clearTimeout(bed.retry);
+      const a = window.__foresterAC;
+      if (bed.gain && a) bed.gain.gain.setTargetAtTime(0.0001, a.currentTime, fade);
+      const g = bed.gain;
+      setTimeout(() => {
+        if (bed.on) return;
+        if (bed.el) bed.el.pause();
+        if (g === bed.gain && g) { try { g.disconnect(); bed.trim.disconnect(); } catch (e) {} bed.gain = null; }
+      }, fade * 4000);
+    };
+    bed.level = () => { const a = window.__foresterAC; if (bed.gain && a && bed.on) bed.gain.gain.setTargetAtTime(base() * musicVol, a.currentTime, 0.05); };
+    return bed;
   }
-
-  // battle theme: driving minor riff, plays while raiders threaten the town
-  let bWanted = false, bNext = 0, bTimer = null, bg = null;
-  const BSTEP = 60 / 150 / 2;
-  // One six-second riff, repeated for as long as the raiders were in the street
-  // — and a raid can run for minutes. Three riffs now, over two bass figures, so
-  // the fight develops instead of stuttering: the theme, then a tighter answer
-  // that climbs, then a bar of hammering on the one where it gets serious.
-  const BLEAD = [57,0,57,60, 57,0,55,0, 57,0,57,60, 62,0,60,0, 57,0,57,60, 63,62,60,58, 57,0,60,0, 55,0,52,0];
-  const BLEAD2= [64,0,63,0, 62,0,60,0, 58,0,57,0, 60,62,63,0, 64,0,63,0, 65,0,64,0, 63,0,60,0, 58,0,57,0];
-  const BLEAD3= [57,57,0,57, 57,0,60,0, 58,58,0,58, 58,0,57,0, 55,55,0,55, 57,0,58,0, 60,0,63,0, 64,0,0,0];
-  const BLEADS = [BLEAD, BLEAD2, BLEAD, BLEAD3];
-  const BBASS = [33,33,0,33, 33,33,0,33, 33,33,0,33, 36,0,34,0, 33,33,0,33, 33,33,0,33, 31,31,0,31, 28,0,31,0];
-  const BBASS2= [33,0,33,33, 0,33,33,0, 33,0,33,33, 0,36,0,34, 33,0,33,33, 0,33,33,0, 31,0,31,31, 28,28,0,0];
-  const BBASSES = [BBASS, BBASS, BBASS2];
-  let bPhrase = 0;
-  function bSchedule(a, t0) {
-    // four riffs against three bass figures, the same trick the menu theme uses
-    const BLEAD = BLEADS[bPhrase % BLEADS.length];
-    const BBASS = BBASSES[bPhrase % BBASSES.length];
-    bPhrase++;
-    for (let i = 0; i < 32; i++) {
-      const t = t0 + i * BSTEP;
-      if (BLEAD[i]) {
-        const o = a.createOscillator(), g = a.createGain();
-        o.type = "square"; o.frequency.value = N(BLEAD[i]);
-        g.gain.setValueAtTime(hum(0.11), t);
-        g.gain.exponentialRampToValueAtTime(0.001, t + BSTEP * 1.6);
-        o.connect(g); g.connect(bg); o.start(t); o.stop(t + BSTEP * 2);
-      }
-      if (BBASS[i]) {
-        const o = a.createOscillator(), g = a.createGain();
-        o.type = "sawtooth"; o.frequency.value = N(BBASS[i]);
-        g.gain.setValueAtTime(hum(0.14), t);
-        g.gain.exponentialRampToValueAtTime(0.003, t + BSTEP * 1.8);
-        o.connect(g); g.connect(bg); o.start(t); o.stop(t + BSTEP * 2);
-      }
-      if (i % 4 === 0) {
-        const s2 = a.createBufferSource(), f = a.createBiquadFilter(), g = a.createGain();
-        s2.buffer = window.__foresterNoise; s2.loop = true;
-        f.type = "highpass"; f.frequency.value = 6000;
-        g.gain.setValueAtTime(0.05, t);
-        g.gain.exponentialRampToValueAtTime(0.001, t + 0.05);
-        s2.connect(f); f.connect(g); g.connect(bg); s2.start(t); s2.stop(t + 0.07);
-      }
-    }
-    return 32 * BSTEP;
-  }
-  function bPump() {
-    if (!bWanted) return;
-    const a = window.__foresterAC;
-    if (!a || a.state !== "running") { bTimer = setTimeout(bPump, 300); return; }
-    if (!bg) { bg = a.createGain(); bg.gain.value = MUSIC_BASE.battle * musicVol; bg.connect(window.__foresterMaster); sendToRoom(a, bg, 0.16); }
-    const now = a.currentTime;
-    if (bNext < now + 0.15) {
-      const start = Math.max(bNext, now + 0.08);
-      bNext = start + bSchedule(a, start);
-    }
-    bTimer = setTimeout(bPump, 200);
-  }
-
-  // ===== marches: a column on the road deserves a band =====
-  // Three tunes in the old style, written out as note numbers — nothing sampled.
-  const MARCHES = {
-    grenadier: {
-      name: "The Grenadier's March", bpm: 108,
-      lead: [72,0,72,72, 76,0,74,72, 79,0,0,0, 76,0,74,72,
-             77,0,77,76, 74,0,72,74, 76,0,0,0, 72,0,0,0],
-      bass: [48,0,55,0, 48,0,55,0, 53,0,60,0, 53,0,60,0,
-             50,0,57,0, 50,0,57,0, 48,0,55,0, 48,0,0,0],
-      snare:[2,0,1,1, 2,0,1,0, 2,0,1,1, 2,0,1,0,
-             2,0,1,1, 2,0,1,0, 2,0,1,1, 2,1,1,1],
-    },
-    hussar: {
-      name: "Hussars of the Line", bpm: 122,
-      lead: [69,0,71,72, 74,0,72,71, 69,0,67,0, 65,0,67,69,
-             71,0,72,74, 76,0,74,72, 71,0,69,0, 69,0,0,0],
-      bass: [45,0,52,0, 45,0,52,0, 41,0,48,0, 41,0,48,0,
-             43,0,50,0, 43,0,50,0, 45,0,52,0, 45,0,0,0],
-      snare:[2,0,1,0, 1,0,1,0, 2,0,1,0, 1,0,1,1,
-             2,0,1,0, 1,0,1,0, 2,0,1,1, 2,1,1,1],
-    },
-    oldguard: {
-      name: "March of the Old Guard", bpm: 96,
-      lead: [64,0,0,64, 67,0,0,69, 71,0,0,0, 69,0,67,0,
-             64,0,0,64, 67,0,0,71, 72,0,0,0, 71,0,0,0],
-      bass: [40,0,47,0, 40,0,47,0, 45,0,52,0, 45,0,52,0,
-             40,0,47,0, 40,0,47,0, 43,0,50,0, 43,0,0,0],
-      snare:[2,0,0,1, 2,0,0,1, 2,0,1,1, 2,0,0,0,
-             2,0,0,1, 2,0,0,1, 2,0,1,1, 2,1,1,1],
-    },
-    // ===== The British Grenadiers =====
-    // The one real tune here, and the only thing in the game not written for it.
-    // Traditional English, in print by the middle of the eighteenth century and
-    // long out of copyright. Transcribed from the ABC in Paul Hardy's Session
-    // Tunebook (Creative Commons, www.paulhardy.net): G major, four-four, played
-    // here as two eight-bar strains — "Some talk of Alexander" and the chorus —
-    // and converted from quarter-notes into this engine's eighth-note steps.
-    // The anacrusis rides in the tail of the closing bar, so the loop comes back
-    // round onto its own pickup without a seam.
-    british: {
-      name: "The British Grenadiers", bpm: 116, hold: true,
-      lead: [
-        // Some talk of Alexander, and some of Hercules
-        67,0, 62,0, 67,0, 69,0,      71,0,0,0, 69,0, 71,72,
-        74,0, 67,0, 71,69, 67,66,    67,0,0,0,0,0, 62,0,
-        // Of Hector and Lysander, and such great names as these
-        67,0, 62,0, 67,0, 69,0,      71,0,0,0, 69,0, 71,72,
-        74,0, 67,0, 71,69, 67,66,    67,0,0,0,0,0, 71,72,
-        // But of all the world's brave heroes there's none that can compare
-        74,0,0,76, 74,0, 72,0,       71,0, 72,0, 74,0, 74,0,
-        76,0, 76,0, 74,72, 71,69,    67,0,0,0, 66,0, 62,62,
-        // With a tow, row, row, row, row, row, to the British Grenadiers
-        67,0, 66,67, 69,0, 67,69,    71,0, 69,71, 72,0, 71,72,
-        74,0, 67,0, 71,69, 67,66,    67,0,0,0,0,0, 62,0,
-      ],
-      bass: [
-        43,0,0,0, 50,0,0,0,   43,0,0,0, 50,0,0,0,
-        43,0,0,0, 50,0,0,0,   43,0,0,0, 43,0,50,0,
-        43,0,0,0, 50,0,0,0,   43,0,0,0, 50,0,0,0,
-        43,0,0,0, 50,0,0,0,   43,0,0,0, 43,0,50,0,
-        43,0,0,0, 50,0,0,0,   43,0,0,0, 50,0,0,0,
-        48,0,0,0, 45,0,0,0,   43,0,0,0, 50,0,0,0,
-        43,0,0,0, 50,0,0,0,   43,0,0,0, 48,0,0,0,
-        43,0,0,0, 50,0,0,0,   43,0,0,0, 43,0,50,0,
-      ],
-      snare: [
-        2,0,1,1, 2,0,1,0,   2,0,1,1, 2,0,1,0,
-        2,0,1,1, 2,0,1,0,   2,0,1,1, 2,0,1,0,
-        2,0,1,1, 2,0,1,0,   2,0,1,1, 2,0,1,0,
-        2,0,1,1, 2,0,1,0,   2,0,1,1, 2,0,1,0,
-        2,0,1,1, 2,0,1,0,   2,0,1,1, 2,0,1,0,
-        2,0,1,1, 2,0,1,0,   2,0,1,1, 2,0,1,0,
-        2,0,1,1, 2,0,1,0,   2,0,1,1, 2,0,1,0,
-        2,0,1,1, 2,0,1,0,   2,0,1,1, 2,1,1,1,
-      ],
-    },
-  };
-  let mWanted = false, mNext = 0, mTimer = null, mGain = null, mTune = "grenadier";
-
-  // A phrase was assumed to be thirty-two eighth-notes because all three tunes
-  // were. A real march is longer than that, so the loop follows the tune.
-  function marchLoop(a, t0, tune) {
-    const step = 60 / tune.bpm / 2, len = tune.lead.length;
-    for (let i = 0; i < len; i++) {
-      const t = t0 + i * step;
-      if (tune.lead[i]) {                                   // fifes, doubled an octave up
-        // How long the note may ring. In a tune marked `hold`, the zeros after
-        // a note sustain it instead of cutting it off — without that a dotted
-        // half note sounds like a quaver followed by a second of silence. The
-        // older tunes are all short notes, so they keep the flat 1.7 steps.
-        let ring = step * 1.7;
-        if (tune.hold) {
-          let n = 1;
-          while (i + n < len && !tune.lead[i + n]) n++;
-          ring = step * (n - 0.1);
-        }
-        for (const [mul, vol, type] of [[1, 0.075, "square"], [2, 0.032, "triangle"]]) {
-          const o = a.createOscillator(), g = a.createGain();
-          o.type = type; o.frequency.setValueAtTime(N(tune.lead[i]) * mul, t);
-          g.gain.setValueAtTime(0.0001, t);
-          g.gain.exponentialRampToValueAtTime(vol, t + 0.02);
-          g.gain.exponentialRampToValueAtTime(0.0001, t + ring);
-          o.connect(g); g.connect(mGain); o.start(t); o.stop(t + ring * 1.12);
-        }
-      }
-      if (tune.bass[i]) {                                   // the bass drum walking underneath
-        const o = a.createOscillator(), g = a.createGain();
-        o.type = "triangle"; o.frequency.setValueAtTime(N(tune.bass[i]), t);
-        g.gain.setValueAtTime(0.0001, t);
-        g.gain.exponentialRampToValueAtTime(0.10, t + 0.02);
-        g.gain.exponentialRampToValueAtTime(0.0001, t + step * 1.4);
-        o.connect(g); g.connect(mGain); o.start(t); o.stop(t + step * 1.6);
-      }
-      // the side drum: crack of the head plus the knock of the shell, so it
-      // reads as a field drum and not as hiss
-      const rap = (tt, vol, hp) => {
-        const s = a.createBufferSource(), f = a.createBiquadFilter(), g = a.createGain();
-        s.buffer = window.__foresterNoise; s.loop = true;
-        f.type = "highpass"; f.frequency.value = hp;
-        g.gain.setValueAtTime(vol, tt);
-        g.gain.exponentialRampToValueAtTime(0.0001, tt + 0.09);
-        s.connect(f); f.connect(g); g.connect(mGain);
-        s.start(tt); s.stop(tt + 0.12);
-        const k = a.createBufferSource(), kf = a.createBiquadFilter(), kg = a.createGain();
-        k.buffer = window.__foresterNoise; k.loop = true;
-        kf.type = "bandpass"; kf.frequency.value = 330; kf.Q.value = 1.6;
-        kg.gain.setValueAtTime(vol * 0.8, tt);
-        kg.gain.exponentialRampToValueAtTime(0.0001, tt + 0.07);
-        k.connect(kf); kf.connect(kg); kg.connect(mGain);
-        k.start(tt); k.stop(tt + 0.1);
-      };
-      if (tune.snare[i]) {
-        const hard = tune.snare[i] === 2;
-        if (hard) { rap(t - 0.052, 0.024, 2400); rap(t - 0.026, 0.034, 2400); }   // the ruff rolling into the beat
-        rap(t, hard ? 0.10 : 0.045, hard ? 1700 : 2500);
-      }
-      if (i % 4 === 0) {                                    // the regiment's great drum
-        const o = a.createOscillator(), g = a.createGain();
-        o.type = "sine";
-        o.frequency.setValueAtTime(88, t);
-        o.frequency.exponentialRampToValueAtTime(46, t + 0.11);
-        g.gain.setValueAtTime(0.0001, t);
-        g.gain.exponentialRampToValueAtTime(i % 8 === 0 ? 0.24 : 0.15, t + 0.012);
-        g.gain.exponentialRampToValueAtTime(0.0001, t + 0.24);
-        o.connect(g); g.connect(mGain); o.start(t); o.stop(t + 0.27);
-      }
-      if (i % 8 === 6) {                                    // the war-tom answering off the beat
-        const o = a.createOscillator(), g = a.createGain();
-        o.type = "sine";
-        o.frequency.setValueAtTime(150, t);
-        o.frequency.exponentialRampToValueAtTime(96, t + 0.08);
-        g.gain.setValueAtTime(0.0001, t);
-        g.gain.exponentialRampToValueAtTime(0.11, t + 0.01);
-        g.gain.exponentialRampToValueAtTime(0.0001, t + 0.16);
-        o.connect(g); g.connect(mGain); o.start(t); o.stop(t + 0.19);
-      }
-    }
-    return t0 + len * step;
-  }
-  function marchPump() {
-    if (!mWanted) return;
-    const a = window.__foresterAC;
-    if (!a || a.state !== "running") { mTimer = setTimeout(marchPump, 300); return; }
-    // The music deliberately skips sfxBus, so it needs its own handle if the
-    // march is ever to be metered with the master silenced.
-    if (!mGain) { mGain = a.createGain(); mGain.gain.value = MUSIC_BASE.march * musicVol; mGain.connect(window.__foresterMaster); window.__foresterMusic = mGain;
-                  // a march is played in the open air and on the move: the least of the three
-                  sendToRoom(a, mGain, 0.11); }
-    if (mNext < a.currentTime + 0.15) mNext = a.currentTime + 0.15;
-    while (mNext < a.currentTime + 2.2) mNext = marchLoop(a, mNext, MARCHES[mTune] || MARCHES.grenadier);
-    mTimer = setTimeout(marchPump, 220);
-  }
+  // the menu and the end of a colony share a bed, so one never plays over the other
+  const menu = makeBed(() => MUSIC_BASE.menu, 0.08);
+  const battle = makeBed(() => MUSIC_BASE.battle, 0.05);
+  const march = makeBed(() => MUSIC_BASE.march, 0.04);
+  // handles for metering the beds from the console with the master silenced
+  window.__foresterBeds = { menu, battle, march };
+  const MARCH_ANY = "any";
+  let mTune = MARCH_ANY;
 
   return {
     // 0..1, applied live to whichever beds are currently playing
     setVolume: (v) => {
       musicVol = Math.max(0, Math.min(1, v));
-      const a = window.__foresterAC;
-      const now = a ? a.currentTime : 0;
-      for (const [node, base] of [[mg, MUSIC_BASE.menu], [bg, MUSIC_BASE.battle], [mGain, MUSIC_BASE.march]])
-        if (node && a) node.gain.setTargetAtTime(base * musicVol, now, 0.05);
+      menu.level(); battle.level(); march.level();
     },
-    marches: () => Object.entries(MARCHES).map(([id, m]) => ({ id, name: m.name })),
-    setMarch(id) { if (MARCHES[id]) mTune = id; },
+    marches: () => [{ id: MARCH_ANY, name: "Every march in turn" }]
+      .concat(pool("march").map(k => ({ id: k, name: BY[k][1] }))),
+    setMarch(id) { if (id === MARCH_ANY || pool("march").includes(id)) mTune = id; },
     currentMarch: () => mTune,
+    // what is playing now, for the Settings line and the tests
+    nowPlaying: () => [battle, march, menu].filter(b => b.on && b.key).map(b => BY[b.key][1] + " — " + BY[b.key][2])[0] || "",
+    tracks: () => MUSIC_TRACKS.map(t => ({ file: t[0], name: t[1], by: t[2], licence: t[3], beds: t[4], plays: plays[t[0]] || 0 })),
     march(on) {
       if ((window.FSET || {}).march === false) on = false;
-      if (on && !mWanted) { mWanted = true; mNext = 0; if (mGain) mGain.gain.value = 1; marchPump(); }
-      else if (!on && mWanted) {
-        mWanted = false;
-        clearTimeout(mTimer);
-        const a = window.__foresterAC;
-        if (mGain && a) mGain.gain.setTargetAtTime(0.0001, a.currentTime, 0.4);
-        setTimeout(() => { if (mGain) { try { mGain.disconnect(); } catch (e) {} mGain = null; } }, 1600);
-      }
+      if (on) {
+        if (march.on && march.tune === mTune) return;
+        march.tune = mTune;
+        const list = mTune === MARCH_ANY ? pool("march") : [mTune];
+        // choosing a different march while the band plays starts that one
+        march.start(list, march.on && mTune !== MARCH_ANY && march.key !== mTune ? mTune : undefined);
+        window.__foresterMusic = march.gain;
+      } else { march.tune = null; march.stop(0.4); }
     },
     battle(on) {
       if ((window.FSET || {}).battle === false) on = false;
-      if (on && !bWanted) { bWanted = true; bNext = 0; if (bg) bg.gain.value = 0.9; bPump(); }
-      else if (!on && bWanted) {
-        bWanted = false;
-        clearTimeout(bTimer);
-        const a = window.__foresterAC;
-        if (bg && a) bg.gain.setTargetAtTime(0.0001, a.currentTime, 0.5);
-        setTimeout(() => { if (bg) { try { bg.disconnect(); } catch (e) {} bg = null; } }, 1800);
-      }
+      if (on) { if (!battle.on) battle.start(pool("battle")); } else battle.stop(0.5);
     },
-    play() {
+    // mood: "menu" by default, "over" for the end of a colony
+    play(mood) {
       if ((window.FSET || {}).music === false) return;
-      if (wanted) return;
-      wanted = true; nextLoopAt = 0;
-      if (mg) mg.gain.setValueAtTime(1, window.__foresterAC ? window.__foresterAC.currentTime : 0);
-      pump();
+      mood = mood === "over" ? "over" : "menu";
+      const list = pool(mood);
+      if (menu.on && menu.mood === mood) return;
+      const switching = menu.on;
+      menu.mood = mood;
+      menu.start(list, switching ? pick(list) : undefined);
     },
-    stop() {
-      wanted = false;
-      clearTimeout(timer);
-      const a = window.__foresterAC;
-      if (mg && a) mg.gain.setTargetAtTime(0.0001, a.currentTime, 0.4);
-      setTimeout(() => { if (mg) { try { mg.disconnect(); } catch (e) {} mg = null; } }, 1500);
-    },
+    stop() { menu.stop(0.4); },
   };
 })();

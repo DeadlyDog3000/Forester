@@ -6192,8 +6192,34 @@ $("kingdomBtn").addEventListener("click", () => {
 $("kingdomInput").addEventListener("keydown", e => { if (e.key === "Enter") $("kingdomBtn").click(); e.stopPropagation(); });
 function openSettings() {
   syncSettings();
+  renderMusicList();
   $("settingsPanel").style.display = "flex";
 }
+// The music section: what is playing now, and the list of every recording with
+// who plays it and under what licence, which their licences ask us to show.
+const BEDS_SAID = { menu: "the front door", over: "the end of a colony", battle: "a raid", march: "a column on the road" };
+function renderMusicList() {
+  const rows = $("setMusicRows");
+  if (rows && !rows.childElementCount) {
+    for (const t of MUSIC.tracks()) {
+      const d = document.createElement("div");
+      d.className = "musRow";
+      d.textContent = t.name;
+      const i = document.createElement("i");
+      i.textContent = `${t.by} \u00b7 ${t.licence} \u00b7 for ${t.beds.split(" ").map(b => BEDS_SAID[b] || b).join(", ")}`;
+      d.appendChild(i);
+      rows.appendChild(d);
+    }
+  }
+  sayNowPlaying();
+}
+function sayNowPlaying() {
+  const el = $("setNowPlaying");
+  if (!el) return;
+  const now = MUSIC.nowPlaying();
+  el.textContent = now ? "Playing: " + now : "";
+}
+setInterval(() => { if ($("settingsPanel").style.display === "flex") sayNowPlaying(); }, 1000);
 // Every switch and slider in one table, so adding a setting is one line here and
 // one line of markup rather than four places that have to be kept in step.
 const SET_SLIDERS = [["setMaster", "master", 100], ["setMusicVol", "musicVol", 100],
@@ -6257,7 +6283,7 @@ for (const [id, key] of SET_TOGGLES)
     settings[key] = e.target.checked;
     applySetting(key);
     if (key === "music" && !settings.music) MUSIC.stop();
-    if (key === "music" && settings.music && (gameState === "menu" || gameState === "over")) MUSIC.play();
+    if (key === "music" && settings.music && (gameState === "menu" || gameState === "over")) MUSIC.play(gameState === "over" ? "over" : "menu");
     if (key === "battle" && !settings.battle) MUSIC.battle(false);
     if (key === "ambient" && !settings.ambient) { SFX.windLoop(false); SFX.fireLoop(false); }
     saveSettings();
@@ -9987,6 +10013,13 @@ function renderFolk() {
 // is marked new. Bump it for a change worth a mark on the button and leave it
 // alone for a typo. Dates are the real ones these things landed on.
 const CHANGELOG = [
+  { v: 43, date: "4 December 2026", title: "Real music, and all of it in turn",
+    lines: [
+      "The tunes played on the old square waves are gone. Every piece of music is now a real recording: Purcell, Handel, Bach, Vivaldi, Rameau, Couperin and Corelli, Playford's country dances, Greensleeves, and fifes and drums. Sixty-one pieces in all, where there used to be one menu tune, one battle riff and four marches.",
+      "Nothing plays twice until everything has played once. The game keeps count of what you have heard, so the next piece is always one of the least heard, and the count carries over to your next evening.",
+      "Laments play when a colony ends. Fife-and-drum marches and fast Vivaldi play when raiders come. The band on the road plays real marches; pick one in Military, or let it play every march in turn.",
+      "They are levelled to one loudness, so no piece jumps out over the rest. Settings shows what is playing and lists every piece with its players and licence.",
+    ] },
   { v: 42, date: "3 December 2026", title: "No shadows underfoot",
     lines: [
       "The dark ovals under people, trees and buildings are gone, and so is the setting that switched them. The beaten yards before doors went with them: they read as shadows too.",
@@ -11774,7 +11807,7 @@ function gameOver(chosen) {
   MUSIC.battle(false);
   SFX.fireLoop(false);
   SFX.gameOver();
-  setTimeout(() => { if (gameState === "over") MUSIC.play(); }, 4200);
+  setTimeout(() => { if (gameState === "over") MUSIC.play("over"); }, 4200);
   const go = $("gameover");
   go.style.display = "block";
   go.getBoundingClientRect();          // force reflow so the transition runs

@@ -534,6 +534,14 @@ body.noMotion .chip:active { transform: none; }
 .setVal input[type=range] { width: 118px; accent-color: var(--fx-spruce); }
 /* the reading is monospace and fixed-width so the row does not twitch as it moves */
 .setVal b { font-weight: normal; color: var(--fx-gold); min-width: 26px; text-align: right; }
+/* the music: what is playing, and every piece with who plays it */
+.setNote { font-size: 10.5px; color: var(--fx-ink-4); margin: 4px 0 6px; line-height: 1.4; }
+.setNote a { color: var(--fx-gold); }
+#setMusicList { margin: 4px 0 8px; font-size: 11px; }
+#setMusicList summary { cursor: pointer; color: var(--fx-gold); margin: 4px 0; }
+#setMusicRows { max-height: 220px; overflow-y: auto; margin: 6px 0; padding-right: 4px; }
+.musRow { margin: 0 0 6px; line-height: 1.35; }
+.musRow i { color: var(--fx-ink-4); font-style: normal; display: block; font-size: 10px; }
 #setFoot { margin-top: 10px; padding-top: 10px; border-top: var(--fx-hair) solid var(--fx-line-inner); }
 #setReset { width: 100%; }
 @media (max-width: 820px) {
