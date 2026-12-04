@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Draw the ground of the colony: meadow, winter, lanes and trodden yards.
+"""Draw the ground of the colony: meadow, winter and lanes.
 
 Everything here is drawn from code, so it is ours to use and can be drawn again
 the same way. One palette for all of it, and one pixel size: an art pixel is
@@ -10,7 +10,6 @@ two world pixels, as the people, the trees and the spruce woods already are.
 Writes into assets/sprites/env/:
   meadow.png, meadow_w.png      256 px seamless ground, drawn at 512 world px
   lane_0..15.png, lane_w_*.png  16 px road tiles (bitmask 1=N 2=E 4=S 8=W)
-  yard.png, yard_w.png          the trodden ground before a door
   tuft.png, tuft_w.png          a tuft of wild grass (the seed patch)
 
 The old meadow was one dark tile (#0f2f20 on average) hardly lighter than the
@@ -171,28 +170,6 @@ def lane(bits, winter):
     return img
 
 
-# ---- the yard before a door ----
-def yard(winter):
-    W, H = 64, 30
-    img = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    px = img.load()
-    rnd = random.Random(77 + winter)
-    pal = SNOWLANE if winter else DIRT
-    tex = tor_noise(64, 8, 91)
-    for y in range(H):
-        for x in range(W):
-            d = ((x - W / 2 + 0.5) / (W / 2)) ** 2 + ((y - H / 2 + 0.5) / (H / 2)) ** 2
-            edge = 0.55 + tex(x, y) * 0.5
-            if d > edge:
-                continue
-            # thinning toward the rim in a dither, so it wears into the grass
-            if d > edge - 0.28 and ((x + y * 2) % 3 == 0 or rnd.random() < (d - edge + 0.28) * 2.2):
-                continue
-            a = 175 if d < edge - 0.3 else 130
-            px[x, y] = ramp(pal, tex(x * 2 % 64, y * 2 % 64) * 0.6 + 0.4) + (a,)
-    return img
-
-
 # ---- the seed patch: wild grass in the meadow's own greens ----
 def tuft(winter):
     S = 32
@@ -228,8 +205,6 @@ def main():
     for b in range(16):
         lane(b, False).save(OUT / f"lane_{b}.png")
         lane(b, True).save(OUT / f"lane_w_{b}.png")
-    yard(0).save(OUT / "yard.png")
-    yard(1).save(OUT / "yard_w.png")
     tuft(0).save(OUT / "tuft.png")
     tuft(1).save(OUT / "tuft_w.png")
     print("ground drawn")

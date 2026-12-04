@@ -1517,7 +1517,6 @@ const IMAGES = {
   tree_w: "assets/sprites/env/tree_w_32.png",
   stone_w: "assets/sprites/env/stone_w_32.png",
   patch_w: "assets/sprites/env/tuft_w.png",
-  yard: "assets/sprites/env/yard.png", yard_w: "assets/sprites/env/yard_w.png",
   burned_w: "assets/sprites/buildings/burned_w_32.png",
   cabin_w: "assets/sprites/buildings/cabin_w_32.png",
   recruit_w: "assets/sprites/buildings/recruit_w_32.png",
@@ -1655,10 +1654,14 @@ for (let i = 0; i < 4; i++) {
 const img = {};
 let loaded = 0;
 const imageNames = Object.keys(IMAGES);
+// Raise this whenever the art is drawn again. The sprites keep their file
+// names, so without it a browser that had seen the old drawings went on
+// showing them from its cache after the new ones were published.
+const ART_V = 2;
 for (const key of imageNames) {
   img[key] = new Image();
   img[key].onload = img[key].onerror = () => { if (++loaded === imageNames.length) assetsReady(); };
-  img[key].src = IMAGES[key];
+  img[key].src = IMAGES[key] + "?a=" + ART_V;
 }
 
 // --- state ---
@@ -6196,7 +6199,7 @@ function openSettings() {
 const SET_SLIDERS = [["setMaster", "master", 100], ["setMusicVol", "musicVol", 100],
                      ["setSfxVol", "sfxVol", 100], ["setCam", "camSpeed", 100]];
 const SET_TOGGLES = [["setMusic","music"],["setBattle","battle"],["setSfx","sfx"],["setAmbient","ambient"],
-                     ["setShadows","shadows"],["setNight","night"],["setSmoke","smoke"],["setLabels","labels"],
+                     ["setNight","night"],["setSmoke","smoke"],["setLabels","labels"],
                      ["setFloaters","floaters"],["setMotion","motion"],
                      ["setEdgePan","edgePan"],["setHints","hints"],["setMinimap","minimap"],["setHoldDanger","holdOnDanger"]];
 function syncSettings() {
@@ -9984,6 +9987,17 @@ function renderFolk() {
 // is marked new. Bump it for a change worth a mark on the button and leave it
 // alone for a typo. Dates are the real ones these things landed on.
 const CHANGELOG = [
+  { v: 42, date: "3 December 2026", title: "No shadows underfoot",
+    lines: [
+      "The dark ovals under people, trees and buildings are gone, and so is the setting that switched them. The beaten yards before doors went with them: they read as shadows too.",
+    ] },
+  { v: 41, date: "3 December 2026", title: "Snow that falls, and life over the meadow",
+    lines: [
+      "In winter, snow now falls in spells: it comes on for a few hours, then stops and leaves the ground white.",
+      "Now and then by day a few crows flap across the sky over the colony.",
+      "On a summer night, fireflies glow low over the grass.",
+      "All three are quiet, are gone once you look at the map, and stay still for anyone whose system asks for reduced motion.",
+    ] },
   { v: 40, date: "3 December 2026", title: "New ground under the colony",
     lines: [
       "The meadow is new. The old ground was one dark tile, hardly lighter than the spruces, so the woods sank into it and the colony stood on something like carpet. It is a muted summer meadow now, mottled at three sizes so the repeat does not show, with blades, clover, a few flowers and sun-dried patches shaded in hatching. The winter ground is new too.",
@@ -16830,8 +16844,10 @@ $("miRecall").addEventListener("click", () => {
 //
 // The alpha is multiplied into whatever is already set rather than replacing
 // it, so a half-transparent building site casts a half-transparent shadow.
+// The dark ovals under every person, tree and building are gone: the player
+// asked for them out, and the new art carries its own light and shade.
 function groundShadow(wx, wyFeet, w, a = 0.26) {
-  if (!settings.shadows) return;
+  return;
   const prev = ctx.globalAlpha;
   ctx.globalAlpha = prev * a;
   ctx.fillStyle = "#080d0a";
@@ -16951,7 +16967,7 @@ function forestSig(ch) {
   for (const t of ch.trees) if (t.alive) { n++; if (t.growth < 1) g += Math.round(t.growth * 10); }
   for (const q of ch.stones) if (q.alive) sn++;
   for (const q of ch.patches) if (q.alive) pn++;
-  return (season() === "winter" ? "w" : "s") + (settings.shadows ? 1 : 0) + "|" + n + "|" + g + "|" + sn + "|" + pn;
+  return (season() === "winter" ? "w" : "s") + "|" + n + "|" + g + "|" + sn + "|" + pn;
 }
 function forestCanvas(ch, cx, cy) {
   const sig = forestSig(ch);
@@ -16968,7 +16984,7 @@ function forestCanvas(ch, cx, cy) {
   for (const q of ch.stones) if (q.alive) items.push(q);
   for (const q of ch.patches) if (q.alive) items.push(q);
   items.sort((a, b) => a.y - b.y);
-  const stones = new Set(ch.stones), shade = settings.shadows;
+  const stones = new Set(ch.stones), shade = false;
   const put = (im, x, y, size, flip) => {
     if (!im) return;
     if (flip) { g.save(); g.translate(x, y); g.scale(-1, 1); g.drawImage(im, -size / 2, -size, size, size); g.restore(); }
@@ -17017,9 +17033,81 @@ function drawFarWoods() {
 }
 const grassPat = { im: null, p: null };
 const GROUND_PX = 2;                 // world pixels to one pixel of the ground art
-// (nothing goes in and out of these all day: no beaten yard)
-const NO_YARD = new Set(["lamp", "ditch", "moat", "raid_camp", "thief_camp", "watchtower"]);
 let fireAnim = 0;
+// ===== what moves over the colony that nobody ordered =====
+// The colony was still between orders: no snow came down in a winter with snow
+// lying everywhere, nothing crossed the sky over a forest, and a summer night
+// was a dark sheet. Three quiet things, all drawn here and all gone once the
+// map comes up: snow that falls in spells, a few crows crossing by day, and
+// fireflies over the meadow on a summer night. Kept in view space, so their
+// cost does not grow with the size of the world.
+const SKY = { flakes: [], flies: [], crows: [], crowT: 25, snowing: 0, spellT: 0, last: 0 };
+const REDUCED_MOTION = (() => { try { return matchMedia("(prefers-reduced-motion: reduce)").matches; } catch (e) { return false; } })();
+function drawSkyLife(dt, vw, vh, sAmt, night) {
+  if (sAmt > 0.3 || REDUCED_MOTION || gameState !== "playing") return;
+  dt = Math.min(dt, 0.1) * (paused ? 0 : 1);
+  const fade = 1 - sAmt / 0.3, px = 1 / zoom;          // one screen pixel, in world units
+  const winter = season() === "winter";
+  // snow falls in spells: it comes on for a few game hours, then stops
+  if ((SKY.spellT -= dt) <= 0) { SKY.spellT = (2 + Math.random() * 5) * HOUR; SKY.goal = winter && Math.random() < 0.55 ? 0.4 + Math.random() * 0.6 : 0; }
+  SKY.snowing += ((winter ? SKY.goal || 0 : 0) - SKY.snowing) * Math.min(1, dt * 0.3);
+  const want = Math.round(SKY.snowing * 160);
+  while (SKY.flakes.length < want) SKY.flakes.push({ u: Math.random(), v: Math.random(), s: 0.5 + Math.random(), ph: Math.random() * 6.3 });
+  if (SKY.flakes.length > want) SKY.flakes.length = want;
+  if (SKY.flakes.length) {
+    ctx.fillStyle = "#f2f5f7";
+    for (const f of SKY.flakes) {
+      // a near flake falls faster and is bigger; all of them drift on one wind
+      f.v += dt * (0.05 + 0.07 * f.s);
+      f.u += dt * (0.012 + Math.sin(worldT * 0.6 + f.ph) * 0.01);
+      if (f.v > 1) { f.v -= 1; f.u = Math.random(); }
+      f.u -= Math.floor(f.u);
+      ctx.globalAlpha = fade * (0.45 + 0.4 * f.s);
+      const z = (f.s > 1.1 ? 2 : 1.4) * px * (zoom < 0.6 ? 1 : 1.3);
+      ctx.fillRect(cam.x + f.u * vw, cam.y + f.v * vh, z, z);
+    }
+    ctx.globalAlpha = 1;
+  }
+  // crows, by day: a handful flapping across, now and then
+  if (night < 0.3 && (SKY.crowT -= dt) <= 0) {
+    SKY.crowT = 40 + Math.random() * 80;
+    const dir = Math.random() < 0.5 ? 1 : -1, n = 3 + Math.floor(Math.random() * 5);
+    const y0 = cam.y + vh * (0.15 + Math.random() * 0.5);
+    for (let i = 0; i < n; i++)
+      SKY.crows.push({ x: dir > 0 ? cam.x - 40 - i * 26 - Math.random() * 20 : cam.x + vw + 40 + i * 26 + Math.random() * 20,
+                       y: y0 + (Math.random() - 0.5) * 60, vx: dir * (90 + Math.random() * 20), ph: Math.random() * 6.3, life: 40 });
+  }
+  if (SKY.crows.length) {
+    ctx.strokeStyle = "#1b1712"; ctx.lineWidth = 1.6 * px * Math.max(1, zoom * 0.8); ctx.lineCap = "round";
+    for (let i = SKY.crows.length - 1; i >= 0; i--) {
+      const c = SKY.crows[i];
+      c.x += c.vx * dt; c.y += Math.sin(worldT * 1.3 + c.ph) * 6 * dt; c.life -= dt;
+      if (c.life <= 0) { SKY.crows.splice(i, 1); continue; }
+      const flap = Math.sin(worldT * 9 + c.ph), w = 7 * Math.max(1, zoom * 0.9), h = flap * 3.5;
+      ctx.globalAlpha = fade * 0.85;
+      ctx.beginPath(); ctx.moveTo(c.x - w, c.y - h); ctx.lineTo(c.x, c.y + 1); ctx.lineTo(c.x + w, c.y - h); ctx.stroke();
+    }
+    ctx.globalAlpha = 1; ctx.lineCap = "butt";
+  }
+  // fireflies, on a summer night, low over the grass
+  const flyN = !winter && night > 0.5 ? 26 : 0;
+  while (SKY.flies.length < flyN) SKY.flies.push({ u: Math.random(), v: 0.2 + Math.random() * 0.8, ph: Math.random() * 6.3, sp: 0.5 + Math.random() });
+  if (SKY.flies.length > flyN) SKY.flies.length = flyN;
+  if (SKY.flies.length) {
+    ctx.globalCompositeOperation = "lighter";
+    for (const f of SKY.flies) {
+      f.u += Math.sin(worldT * 0.5 * f.sp + f.ph) * dt * 0.01; f.v += Math.cos(worldT * 0.4 * f.sp + f.ph) * dt * 0.008;
+      f.u -= Math.floor(f.u); f.v = Math.max(0.15, Math.min(1, f.v));
+      const glow = Math.max(0, Math.sin(worldT * 1.7 * f.sp + f.ph)) * (night - 0.5) * 2;
+      if (glow < 0.05) continue;
+      const x = cam.x + f.u * vw, y = cam.y + f.v * vh, r = 6 * px * Math.max(1, zoom);
+      const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+      g.addColorStop(0, `rgba(226, 240, 140, ${0.75 * glow * fade})`); g.addColorStop(1, "rgba(226, 240, 140, 0)");
+      ctx.fillStyle = g; ctx.fillRect(x - r, y - r, r * 2, r * 2);
+    }
+    ctx.globalCompositeOperation = "source-over";
+  }
+}
 let labelRects = [];       // the names written over people this frame, so none is written over another
 function render(dt) {
   labelRects = [];
@@ -17058,22 +17146,6 @@ function render(dt) {
     }
   }
 
-  // The ground before every door is trodden bare. Buildings used to stand on
-  // the meadow as if set down on a carpet a moment ago; a house that people go
-  // in and out of all day has a yard of beaten earth in front of it.
-  {
-    const yi = wimg("yard");
-    if (yi && yi.width && sAmt < 0.75) {
-      ctx.globalAlpha = 1 - sAmt;
-      for (const b of buildings) {
-        if (b.site || NO_YARD.has(baseType(b)) || WALLLIKE.has(baseType(b))) continue;
-        const sz = drawSizeOf(baseType(b)), w = sz * 1.5, h = w * 0.42;
-        if (b.x + w < cam.x || b.x - w > cam.x + vw || b.y + h < cam.y || b.y - h > cam.y + vh) continue;
-        ctx.drawImage(yi, b.x - w / 2, b.y - h * 0.62, w, h);
-      }
-      ctx.globalAlpha = 1;
-    }
-  }
   // dirt paths worn into the grass, drawn under everything else
   {
     const r0 = roadCellOf(cam.x - ROAD, cam.y - ROAD), r1 = roadCellOf(cam.x + vw, cam.y + vh);
@@ -17528,6 +17600,7 @@ function render(dt) {
     }
     ctx.globalCompositeOperation = "source-over";
   }
+  drawSkyLife(dt, vw, vh, sAmt, night);
 
   // floating combat text
   ctx.font = "12px monospace"; ctx.textAlign = "center";
