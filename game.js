@@ -1493,13 +1493,13 @@ function costOf(type) {
 
 // --- assets ---
 const IMAGES = {
-  tree: "assets/sprites/env/spruce_tree_32.png", grass: "assets/sprites/env/grass_64.png",
+  tree: "assets/sprites/env/spruce_tree_32.png", grass: "assets/sprites/env/meadow.png",
   // four more trees, so a wood is a wood and not one tree stamped out ten thousand times
   tree_tall: "assets/sprites/env/tree_tall_32.png", tree_squat: "assets/sprites/env/tree_squat_32.png",
   tree_dead: "assets/sprites/env/tree_dead_32.png", tree_birch: "assets/sprites/env/tree_birch_32.png",
   tree_tall_w: "assets/sprites/env/tree_tall_w_32.png", tree_squat_w: "assets/sprites/env/tree_squat_w_32.png",
   tree_dead_w: "assets/sprites/env/tree_dead_w_32.png", tree_birch_w: "assets/sprites/env/tree_birch_w_32.png",
-  stone: "assets/sprites/env/stone_32.png", patch: "assets/sprites/env/grasspatch_32.png",
+  stone: "assets/sprites/env/stone_32.png", patch: "assets/sprites/env/tuft.png",
   burned: "assets/sprites/buildings/burned_house_32.png", cabin: "assets/sprites/buildings/log_cabin_32.png",
   recruit: "assets/sprites/buildings/recruitment_center_32.png", market: "assets/sprites/buildings/market_32.png",
   farm: "assets/sprites/buildings/farm_32.png",
@@ -1513,10 +1513,11 @@ const IMAGES = {
   moat: "assets/sprites/buildings/moat_32.png",
   ditch: "assets/sprites/buildings/ditch_32.png",
   gravestone: "assets/sprites/env/gravestone_32.png",
-  grass_w: "assets/sprites/env/grass_w_64.png",
+  grass_w: "assets/sprites/env/meadow_w.png",
   tree_w: "assets/sprites/env/tree_w_32.png",
   stone_w: "assets/sprites/env/stone_w_32.png",
-  patch_w: "assets/sprites/env/patch_w_32.png",
+  patch_w: "assets/sprites/env/tuft_w.png",
+  yard: "assets/sprites/env/yard.png", yard_w: "assets/sprites/env/yard_w.png",
   burned_w: "assets/sprites/buildings/burned_w_32.png",
   cabin_w: "assets/sprites/buildings/cabin_w_32.png",
   recruit_w: "assets/sprites/buildings/recruit_w_32.png",
@@ -1566,8 +1567,9 @@ for (const k of ["cabin", "market", "bakery", "forge", "townhall",
 }
 // road pieces, indexed by which neighbours they join: 1 north, 2 east, 4 south, 8 west
 for (let i = 0; i < 16; i++) {
-  IMAGES[`road${i}`] = `assets/sprites/env/road_${i}.png`;
-  IMAGES[`road_w${i}`] = `assets/sprites/env/road_w_${i}.png`;
+  // (drawn by tools/ground_art.py: lanes with ruts, at the people's own pixel size)
+  IMAGES[`road${i}`] = `assets/sprites/env/lane_${i}.png`;
+  IMAGES[`road_w${i}`] = `assets/sprites/env/lane_w_${i}.png`;
 }
 for (const who of ["sister", "brother", "hunter"]) for (let i = 0; i < 4; i++) IMAGES[`${who}${i}`] = `assets/sprites/characters/${who}_walk_${i}.png`;
 for (let i = 0; i < 4; i++) IMAGES[`cavalry${i}`] = `assets/sprites/characters/cavalry_walk_${i}.png`;   // 4-frame gallop: stride, gather, and the rise
@@ -5267,7 +5269,7 @@ function runFromTheLaw(c, dt) {
   }
   if (!cop) { if (c.task && c.task.kind === "bolt") { c.task = null; c.state = "idle"; } return false; }
   if (!c.task || c.task.kind !== "bolt") {
-    if (c.task && c.task.kind !== "bolt") toast(`${c.name} bolts — the law is on him.`);
+    if (c.task && c.task.kind !== "bolt") toast(sayFor(`${c.name} bolts — the law is on {him}.`, c.gender));
     c.task = { kind: "bolt" };
   }
   // straight away from the constable, and keep going as he closes
@@ -5560,11 +5562,21 @@ function sendAway(v, text) {
 }
 
 const dlg = { open: false, visitor: null, talk: null };
+// He or she, by the person spoken of. Every wanderer was "him" at the slot, in
+// the offer of bread and in the turning away, whoever had walked up the road.
+// Lines that speak of one person carry {he} {He} {him} {his} {His} and are
+// filled in for that person's sex when they are said.
+const PRONOUNS = {
+  m: { he: "he", He: "He", him: "him", his: "his", His: "His", hunter: "hunter" },
+  f: { he: "she", He: "She", him: "her", his: "her", His: "Her", hunter: "huntress" },
+};
+const pro = g => PRONOUNS[g === "f" ? "f" : "m"];
+const sayFor = (text, g) => text.replace(/\{(he|He|him|his|His|hunter)\}/g, (m, k) => pro(g)[k]);
 const DLG_OPTIONS = [
   { text: "\"We fled Hamburg with nothing. Help us build something honest.\"", d: +14 },
   { text: "\"There is a warm cabin and a certificate with your name on it.\"", d: +12 },
-  { text: "Offer him fresh bread from the town storage. (1 bread)", d: +18, needs: () => res.bread >= 1, use: () => res.bread-- },
-  { text: "Offer him a cut of meat from the town storage. (1 meat)", d: +16, needs: () => res.meat >= 1, use: () => res.meat-- },
+  { text: "Offer {him} fresh bread from the town storage. (1 bread)", d: +18, needs: () => res.bread >= 1, use: () => res.bread-- },
+  { text: "Offer {him} a cut of meat from the town storage. (1 meat)", d: +16, needs: () => res.meat >= 1, use: () => res.meat-- },
   // Graded, not a switch. As a straight +15/-14 this line swung twenty-nine
   // points on a single step of the tax dial, so a colony at tax 3 both lost its
   // best card and carried a landmine — recruiting at tax 3 came out harder than
@@ -5658,10 +5670,11 @@ function openDialogue(v) {
   openTalk({
     face: v.face,
     faith: v.faith || DEFAULT_FAITH,
-    title: `${v.name}, wandering ${v.gender === "f" ? "huntress" : "hunter"}`,
-    opening: freeHome()
-      ? "The hunter eyes the barred window and the little slot beneath it. \"So. What is this place, then?\""
-      : "The hunter counts your cabins through the palings, and every chimney has smoke. \"No bed spare, by the look of it. Talk fast.\"",
+    gender: v.gender,
+    title: `${v.name}, wandering ${pro(v.gender).hunter}`,
+    opening: sayFor(freeHome()
+      ? "The {hunter} eyes the barred window and the little slot beneath it. \"So. What is this place, then?\""
+      : "The {hunter} counts your cabins through the palings, and every chimney has smoke. \"No bed spare, by the look of it. Talk fast.\"", v.gender),
     pool: DLG_OPTIONS,
     used: v.used,
     // A man at a gate does not stand through nine sales pitches. Four lines and
@@ -5688,7 +5701,7 @@ function renderDialogueOptions() {
   for (const o of picks) {
     const b = document.createElement("button");
     b.className = "btn";
-    b.textContent = o.text;
+    b.textContent = sayFor(o.text, talk.gender);
     b.addEventListener("click", () => {
       talk.used.add(o.text);
       talk.lines++;
@@ -5703,7 +5716,7 @@ function renderDialogueOptions() {
         (delta >= 8 ? "A slow nod. You are getting through." :
          delta >= 0 ? "A grunt, noncommittal. But the door stays open." :
          "Eyes narrow. That was the wrong thing to say.") +
-        (left === 1 ? " He is half turned to go — one more word is all you get." : "");
+        (left === 1 ? sayFor(" {He} is half turned to go — one more word is all you get.", talk.gender) : "");
       renderDialogueOptions();
     });
     opts.appendChild(b);
@@ -5741,10 +5754,10 @@ function joinColony(v) {
   if (stateFaith && c.faith !== stateFaith)
     tell("law", `⚠ ${v.name} is ${FAITHS[c.faith].one}, and the colony has professed the ${FAITHS[stateFaith].name} creed. The flock is no longer of one mind.`);
   tell("life", `${v.name} signs on — a civilian certificate slides out through the slot. ` +
-        (housed ? `${v.gender === "f" ? "She" : "He"} moves into a cabin and will pay taxes.` : `Build ${v.gender === "f" ? "her" : "him"} a cabin: no taxes until there is a roof.`));
+        sayFor(housed ? "{He} moves into a cabin and will pay taxes." : "Build {him} a cabin: no taxes until there is a roof.", v.gender));
   syncUI();
 }
-function rejectColony(v) { closeDialogue(); sendAway(v, `${v.name} shakes his head and returns to his hunting grounds.`); }
+function rejectColony(v) { closeDialogue(); sendAway(v, sayFor(`${v.name} shakes {his} head and returns to {his} hunting grounds.`, v.gender)); }
 
 // --- tech research ---
 function techAvailable(t) { return !t.done && t.req.every(r => TECH[r].done) && (!research || research.id !== t.id); }
@@ -9024,7 +9037,7 @@ const BLDG_ABOUT = {
     },
   },
   forge: {
-    what: "A blacksmith's shop. He works the best metal the colony can spare into tools that make every kind of work faster, and weapons for the armoury and for the racks. Once Alloys is known he also keeps a crucible: copper and tin go in, bronze comes out, two bars at a pouring. Any civilian may buy either out of their own pocket — the weapon laws govern only what the government hands out.",
+    what: "A blacksmith's shop. The smith works the best metal the colony can spare into tools that make every kind of work faster, and weapons for the armoury and for the racks. Once Alloys is known the smith also keeps a crucible: copper and tin go in, bronze comes out, two bars at a pouring. Any civilian may buy either out of their own pocket — the weapon laws govern only what the government hands out.",
     stats: b => {
       const onRacks = kind => MATERIALS.map(m => `${m.name.toLowerCase()} ${(b.shop || []).filter(i => i.kind === kind && i.tier === m.id).length}`).join(" · ");
       const rung = (m, kind, effect) => [`${m.name} ${kind}`,
@@ -9971,6 +9984,20 @@ function renderFolk() {
 // is marked new. Bump it for a change worth a mark on the button and leave it
 // alone for a typo. Dates are the real ones these things landed on.
 const CHANGELOG = [
+  { v: 40, date: "3 December 2026", title: "New ground under the colony",
+    lines: [
+      "The meadow is new. The old ground was one dark tile, hardly lighter than the spruces, so the woods sank into it and the colony stood on something like carpet. It is a muted summer meadow now, mottled at three sizes so the repeat does not show, with blades, clover, a few flowers and sun-dried patches shaded in hatching. The winter ground is new too.",
+      "Lanes are drawn at the same pixel size as the people and the trees, with ruts down them and ragged edges where they wear into the grass. In winter they are trodden slush, so they still show in the snow.",
+      "The ground before every door is beaten bare, so a house looks lived in rather than just set down.",
+      "The tufts of wild grass where seed is gathered are drawn in the meadow's own colours, with their seed heads showing.",
+      "The hospital's sign and icon carry a green cross instead of a red one, an apothecary's mark, not an emblem from two centuries later.",
+      "People's names no longer print through one another in a crowd: a name that would land on one already written waits for room. Whoever you have picked, or are pointing at, is always named.",
+    ] },
+  { v: 39, date: "3 December 2026", title: "Orders taken at one-times, and her for a woman",
+    lines: [
+      "On a machine drawing fewer than twenty frames a second, the whole world ran slow at one-times: at ten frames a second it ran at half pace, so your people seemed not to hear an order until the game was put to three-times. A slow frame is now made up in short steps, so one-times is the real pace down to a few frames a second.",
+      "Every wanderer at the slot was \"him\", whoever had walked up the road. A woman is a huntress now, and the offer of bread, the warning that she is half turned to go, her joining and her turning away all say her and she. The same for anyone bolting from the law, and the forge's description speaks of the smith rather than assuming a man.",
+    ] },
   { v: 38, date: "22 November 2026", title: "A list that says what happens next, and a stone that matters",
     lines: [
       "The list of what needs seeing to keeps to four lines, worst first, and counts the rest. In a bad hour it ran to seven and stood over the map in the corner.",
@@ -16989,8 +17016,13 @@ function drawFarWoods() {
   }
 }
 const grassPat = { im: null, p: null };
+const GROUND_PX = 2;                 // world pixels to one pixel of the ground art
+// (nothing goes in and out of these all day: no beaten yard)
+const NO_YARD = new Set(["lamp", "ditch", "moat", "raid_camp", "thief_camp", "watchtower"]);
 let fireAnim = 0;
+let labelRects = [];       // the names written over people this frame, so none is written over another
 function render(dt) {
+  labelRects = [];
   fireAnim += dt * 8;
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.fillStyle = "#17251c";
@@ -17012,18 +17044,36 @@ function render(dt) {
     if (gi && gi.width && gi.height) {
       if (grassPat.im !== gi) {
         grassPat.im = gi; grassPat.p = ctx.createPattern(gi, "repeat");
-        grassPat.p.setTransform(new DOMMatrix().scale(TILE / gi.width, TILE / gi.height));
+        // (two world pixels to an art pixel, as the people and the trees are drawn)
+        grassPat.p.setTransform(new DOMMatrix().scale(GROUND_PX, GROUND_PX));
       }
       ctx.fillStyle = grassPat.p;
       ctx.fillRect(cam.x - 2, cam.y - 2, vw + 4, vh + 4);
     } else {
-      const x0 = Math.floor(cam.x / TILE) * TILE, y0 = Math.floor(cam.y / TILE) * TILE;
-      for (let y = y0; y < cam.y + vh; y += TILE)
-        for (let x = x0; x < cam.x + vw; x += TILE)
-          ctx.drawImage(gi, x, y, TILE, TILE);
+      const T = (gi && gi.width ? gi.width : 64) * GROUND_PX;
+      const x0 = Math.floor(cam.x / T) * T, y0 = Math.floor(cam.y / T) * T;
+      for (let y = y0; y < cam.y + vh; y += T)
+        for (let x = x0; x < cam.x + vw; x += T)
+          if (gi) ctx.drawImage(gi, x, y, T, T);
     }
   }
 
+  // The ground before every door is trodden bare. Buildings used to stand on
+  // the meadow as if set down on a carpet a moment ago; a house that people go
+  // in and out of all day has a yard of beaten earth in front of it.
+  {
+    const yi = wimg("yard");
+    if (yi && yi.width && sAmt < 0.75) {
+      ctx.globalAlpha = 1 - sAmt;
+      for (const b of buildings) {
+        if (b.site || NO_YARD.has(baseType(b)) || WALLLIKE.has(baseType(b))) continue;
+        const sz = drawSizeOf(baseType(b)), w = sz * 1.5, h = w * 0.42;
+        if (b.x + w < cam.x || b.x - w > cam.x + vw || b.y + h < cam.y || b.y - h > cam.y + vh) continue;
+        ctx.drawImage(yi, b.x - w / 2, b.y - h * 0.62, w, h);
+      }
+      ctx.globalAlpha = 1;
+    }
+  }
   // dirt paths worn into the grass, drawn under everything else
   {
     const r0 = roadCellOf(cam.x - ROAD, cam.y - ROAD), r1 = roadCellOf(cam.x + vw, cam.y + vh);
@@ -17132,7 +17182,7 @@ function render(dt) {
       if (s.progress >= 0) bar(s.x, s.y - NODE_SIZE - 10, s.progress, "#c9a86a");
     }});
     for (const p of ch.patches) if (p.alive && inView(p.x, p.y)) drawables.push({ y: p.y, draw: () => {
-      drawSprite(wimg("patch"), p.x, p.y, 40, false);
+      drawSprite(wimg("patch"), p.x, p.y, 52, false);
       if (p.progress >= 0) bar(p.x, p.y - 46, p.progress, "#c9a86a");
     }});
   }
@@ -17412,7 +17462,16 @@ function render(dt) {
                 c.profession === "police" ? "#8aa0c9" : isForce(c) ? "#b58a5a" : "#7da083";
     const tag = c.rebel ? " [REBEL]" : c.feudWith ? ` [feud: ${c.feudWith}]` : c.child ? " (child)" :
                 ["police", "soldier", "musketeer", "cavalry"].includes(c.profession) ? ` [${c.profession}]` : "";
-    if (settings.labels) groundLabel((c.sick > 0 ? "☠ " : "") + c.name + tag, c.x, c.y - CHAR_SIZE - 4, ink);
+    if (settings.labels) {
+      // Six people at a well printed six names through one another, and none
+      // of them could be read. A name that would land on one already written
+      // waits until there is room for it; whoever is picked is always named.
+      const text = (c.sick > 0 ? "☠ " : "") + c.name + tag, ly = c.y - CHAR_SIZE - 4;
+      const lw = text.length * 6 + 4, r = { l: c.x - lw / 2, r: c.x + lw / 2, t: ly - 10, b: ly + 2 };
+      const clash = labelRects.some(q => q.l < r.r && r.l < q.r && q.t < r.b && r.t < q.b);
+      const pointedAt = Math.abs(mouse.wx - c.x) < 18 && mouse.wy < c.y + 4 && mouse.wy > c.y - CHAR_SIZE;
+      if (!clash || c === selected || pointedAt) { groundLabel(text, c.x, ly, ink); labelRects.push(r); }
+    }
     if (c.hp < c.maxHp) bar(c.x, c.y - CHAR_SIZE - 16, c.hp / c.maxHp, hpColour(c.hp / c.maxHp), 38);
     if (c.state === "crafting" || c.state === "buildingFarm" || c.state === "smithing" || c.state === "hunting") {
       const tot = c.state === "crafting" ? craftTime(c) : c.state === "smithing" ? smithTime(c) :
@@ -17691,16 +17750,24 @@ function drawCursorHint() {
 // --- loop ---
 let last = 0, uiT = 0;
 let loopErrs = 0;
+// A frame's time is caught up in steps of at most a twentieth of a second.
+// It used to be cut off there instead, so on a machine drawing ten frames a
+// second the world ran at half its pace: at one-times your people dawdled to an
+// order as if they had not heard it, and only three-times felt like the game.
+// The steps keep every walk and reload as fine-grained as before; a quarter of
+// a second is the most one frame will make up, so a hitch never lurches.
+const STEP_MAX = 0.05, CATCH_UP = 0.25;
 function frame(ts) {
-  const dt = Math.min(0.05, (ts - last) / 1000);
+  const raw = Math.min(CATCH_UP, Math.max(0, (ts - last) / 1000));
   last = ts;
+  const steps = Math.max(1, Math.ceil(raw / STEP_MAX - 1e-9)), dt = raw / steps;
   // One bad frame must never end the world: report it and keep the clock running,
   // or a single slip anywhere freezes the colony until the page is reloaded.
   try {
     if (gameState === "playing") {
-      update(dt);
-      render(dt);
-      uiT += dt;
+      for (let i = 0; i < steps; i++) { update(dt); if (gameState !== "playing") break; }
+      render(raw);
+      uiT += raw;
       if (uiT > 0.25) { uiT = 0; syncUI(); }
     }
   } catch (e) {
