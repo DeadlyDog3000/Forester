@@ -231,6 +231,72 @@ function dressRank(P, scene, o) {
     sk.bind(coat.skeleton, coat.bindMatrix.clone()); sk.castShadow = true; sk.frustumCulled = false;
   }
 }
+// a winged hussar's wings (o.wings: true or 1 for the pair on the back plate, 2 for a single wing up the middle of
+// the back in its stead): a wooden rail rising from the small of the back, up behind the head and curling forward over it,
+// eagle feathers set in a row along its back edge, dark brown and white. Made once for each coat cut and skinned to the
+// chest, one piece in vertex colours, so a battle's crowd merges it with the rest of the man (see mergeRig)
+const WING_GEO = new Map();
+function wingGeo(C, back, pair, far) {
+  const pos = [], col = [], idx = [], dark = new THREE.Color(0x30241a), pale = new THREE.Color(0xd4cab6), brown = new THREE.Color(0x5a4430), wood = new THREE.Color(0x3a2a1c);
+  const V = new THREE.Vector3(), push = (v, c) => { pos.push(v.x, v.y, v.z); col.push(c.r, c.g, c.b); return pos.length / 3 - 1; };
+  const top = C.max.y, xs = pair ? [-1, 1] : [0];
+  for (const s of xs) {
+    const x0 = s * 0.085, lean = s * 0.05;
+    // (the rail: from the back plate below the shoulder blades, up and a little back, then over and forward above the head)
+    const P = [new THREE.Vector3(x0, top - 0.42, back - 0.03), new THREE.Vector3(x0 + lean * 0.4, top + 0.1, back - 0.03),
+      new THREE.Vector3(x0 + lean, top + 0.62, back - 0.1), new THREE.Vector3(x0 + lean, top + 0.66, back + 0.22)];
+    const at = t => { const u = 1 - t; return new THREE.Vector3().addScaledVector(P[0], u * u * u).addScaledVector(P[1], 3 * u * u * t).addScaledVector(P[2], 3 * u * t * t).addScaledVector(P[3], t * t * t); };
+    const tan = t => at(Math.min(1, t + 0.01)).sub(at(Math.max(0, t - 0.01))).normalize();
+    // (the rail itself: a squared batten, leather-covered, five-sided round)
+    const NS = far ? 8 : 18, NR = far ? 3 : 5, r0 = pos.length / 3;
+    for (let i = 0; i <= NS; i++) {
+      const t = i / NS, c = at(t), T = tan(t), n = new THREE.Vector3(0, T.z, -T.y).normalize(), b = new THREE.Vector3().crossVectors(T, n).normalize(), rr = 0.016 - t * 0.006;
+      for (let k = 0; k < NR; k++) { const a = k / NR * TAU; push(V.copy(c).addScaledVector(n, Math.cos(a) * rr).addScaledVector(b, Math.sin(a) * rr * 0.7), wood); }
+    }
+    for (let i = 0; i < NS; i++) for (let k = 0; k < NR; k++) { const a = r0 + i * NR + k, b = r0 + i * NR + (k + 1) % NR, c = a + NR, d = b + NR; idx.push(a, c, b, b, c, d); }
+    // (the feathers: set in the rail's back edge, raked toward its top, longest at the shoulder of the curve)
+    const NF = far ? 16 : 38;
+    for (let f = 0; f < NF; f++) {
+      const t = 0.1 + f / (NF - 1) * 0.86, root = at(t), T = tan(t), n = new THREE.Vector3(0, T.z, -T.y).normalize();
+      const d = n.multiplyScalar(0.55).addScaledVector(T, 0.85).normalize(), w = new THREE.Vector3(1, 0, 0).cross(d).normalize();
+      const L = (0.13 + Math.sin(Math.PI * Math.min(1, t * 1.15)) * 0.12) * (0.92 + ((f * 7) % 5) * 0.04), hk = far ? 1.8 : 1;
+      const C0 = f % 2 ? pale : dark, CT = f % 2 ? brown : dark;
+      const ST = far ? [[0, 0.004], [0.5, 0.017 * hk], [1, 0.003]] : [[0, 0.003], [0.12, 0.012], [0.5, 0.017], [0.82, 0.013], [1, 0.002]], f0 = pos.length / 3;
+      for (const [u, hw] of ST) {
+        // (each a little curved, the tip falling back from the rake)
+        const c = root.clone().addScaledVector(d, u * L).addScaledVector(T, -u * u * L * 0.18), k = u > 0.75 ? (u - 0.75) / 0.25 : 0, cc = C0.clone().lerp(CT, k);
+        push(V.copy(c).addScaledVector(w, -hw), cc); push(V.copy(c).setX(c.x + 0.004), cc); push(V.copy(c).addScaledVector(w, hw), cc); push(V.copy(c).setX(c.x - 0.004), cc);
+      }
+      for (let i = 0; i < ST.length - 1; i++) for (let k = 0; k < 4; k++) { const a = f0 + i * 4 + k, b = f0 + i * 4 + (k + 1) % 4, c = a + 4, e = b + 4; idx.push(a, b, c, b, e, c); }
+      idx.push(f0, f0 + 2, f0 + 1, f0, f0 + 3, f0 + 2);
+    }
+    // (and the socket the rail stands in, strapped to the back plate)
+    const s0 = pos.length / 3, sc = at(0), sx = 0.03, sy = 0.07, sz = 0.025;
+    for (const [dx, dy, dz] of [[-1, -1, -1], [1, -1, -1], [1, 1, -1], [-1, 1, -1], [-1, -1, 1], [1, -1, 1], [1, 1, 1], [-1, 1, 1]]) push(V.set(sc.x + dx * sx, sc.y + dy * sy + 0.04, sc.z + dz * sz + 0.01), wood);
+    for (const q of [[0, 3, 2, 1], [4, 5, 6, 7], [0, 1, 5, 4], [3, 7, 6, 2], [0, 4, 7, 3], [1, 2, 6, 5]]) idx.push(s0 + q[0], s0 + q[1], s0 + q[2], s0 + q[0], s0 + q[2], s0 + q[3]);
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("color", new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx);
+  return g;
+}
+function dressWings(P, scene, o) {
+  let coat = null; scene.traverse(m => { if (m.isSkinnedMesh && /_coat$/i.test(m.name)) coat = m; });
+  if (!coat) return;
+  const bones = coat.skeleton.bones, chest = bones.findIndex(b => b.name === "chest"); if (chest < 0) return;
+  const CG = coat.geometry, pair = o.wings !== 2, key = `${CG.uuid}|wings${pair ? 2 : 1}`; let g = WING_GEO.get(key);
+  if (!g) {
+    if (!CG.boundingBox) CG.computeBoundingBox(); const C = CG.boundingBox, A = CG.attributes.position, y = C.max.y - 0.12;
+    // (the back of the coat at the shoulder blades, where the plate sits)
+    let back = 0; for (let i = 0; i < A.count; i++) if (Math.abs(A.getY(i) - y) < 0.08 && Math.abs(A.getX(i)) < 0.15) back = Math.min(back, A.getZ(i));
+    // (and as seen from far off — past fifteen yards, see rigFar — with fewer and broader feathers)
+    const skin = g => { g.computeVertexNormals(); const n = g.attributes.position.count, si = new Uint16Array(n * 4), sw = new Float32Array(n * 4); for (let i = 0; i < n; i++) { si[i * 4] = chest; sw[i * 4] = 1; }
+      g.setAttribute("skinIndex", new THREE.BufferAttribute(si, 4)); g.setAttribute("skinWeight", new THREE.BufferAttribute(sw, 4)); return g; };
+    g = skin(wingGeo(C, back || C.min.z * 0.5, pair)); WING_GEO.set(key, g); WING_GEO.set(key + "|far", skin(wingGeo(C, back || C.min.z * 0.5, pair, true)));
+  }
+  const m = mat(0xffffff, { vertexColors: true, roughness: 0.82, surface: "none", side: THREE.DoubleSide }); m.userData.part = "wings";
+  const sk = new THREE.SkinnedMesh(g, m); sk.name = "wings"; sk.userData.farGeo = WING_GEO.get(key + "|far");
+  coat.parent.add(sk); sk.position.copy(coat.position); sk.quaternion.copy(coat.quaternion); sk.scale.copy(coat.scale);
+  sk.bind(coat.skeleton, coat.bindMatrix.clone()); sk.castShadow = true; sk.frustumCulled = false;
+}
 // the stroke on a rigged body, over whatever its clip has the bones doing: each bone turned about the body's own axes
 // (taken into the bone's frame), so the rig's own bone rolls don't matter
 const _q = new THREE.Quaternion(), _qi = new THREE.Quaternion(), _ax = new THREE.Vector3();
@@ -799,6 +865,7 @@ export function makePerson(o = {}) {
   if (o.hatStyle && o.hatStyle !== o.model && P.modelScene) borrowHat(P, P.modelScene, o.hatStyle, o.hatColor);
   if (o.trim && o.trim.length && P.modelScene) trimHat(P, P.modelScene, o.trim);
   if ((o.waistSash != null || o.gorget != null || o.cuirass != null) && P.modelScene) dressRank(P, P.modelScene, o);
+  if (o.wings && P.modelScene) dressWings(P, P.modelScene, o);
   if (o.headScale && o.headScale !== 1) P.setHeadScale(o.headScale);
   noSnow(P.root);
   return P;

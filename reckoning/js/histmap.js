@@ -22,13 +22,36 @@ import { THREE, mat, groundTexture, addDetail } from "./core.js";
 import { makeHorse, modelCopy, TREE, FOL } from "./models.js";
 import { WATER } from "./mp/terrain.js";
 import { mergeGeometries } from "../lib/utils/BufferGeometryUtils.js";
+// (the shortest way from a point to a segment)
+const segDist = (px, py, ax, ay, bx, by) => { const dx = bx - ax, dy = by - ay, L = dx * dx + dy * dy || 1e-9; const t = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / L)); return Math.hypot(px - ax - dx * t, py - ay - dy * t); };
 
 const ss = x => { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); };
 const hsh = (x, z) => { const s = Math.sin(x * 12.9898 + z * 78.233) * 43758.5453; return s - Math.floor(s); };
 
 // a town's plan, shared by the ground (its rampart) and what's built on it
-export function townPlan(rank) {
+export function townPlan(rank, style = "") {
+  // (Vienna, 1683: the Emperor's seat behind the highest works in the Empire — a curtain of dressed stone nearly five
+  //  metres over its walk's foot, two great bastions out before it, a dry ditch, a ravelin, the covered way and glacis)
+  if (style === "vienna") return { wallU: 8, Hr: 4.6, top: 7, inner: 8 + 7 + 8, gate: 3.2, W: 74, tower: 40, guns: [-16, 16, -64, 64], vienna: true };
   return { wallU: 8, Hr: rank >= 3 ? 3.4 : 2.9, top: 6, inner: 8 + 6 + 7, gate: 3, W: rank >= 3 ? 66 : rank === 2 ? 58 : 48, tower: 30, guns: [-15, 15, -42, 42] };
+}
+// VIENNA'S WORKS, laid out in the town's own frame (uu in from the field, v along the front): the curtain's face, the
+// Burg and Löbel bastions (pentagons out into the ditch, their gorges on the curtain), the Burg ravelin before the gate,
+// and the ditch's measures. Shared by the ground (shapeField digs the ditch, raises the bastions) and the builder.
+export function viennaWorks(P) {
+  const faceU = P.wallU - 0.8;
+  const bast = [-P.tower, P.tower].map(vb => ({ vb, pts: [[faceU + 0.8, vb - 12], [faceU - 8, vb - 12], [faceU - 21, vb], [faceU - 8, vb + 12], [faceU + 0.8, vb + 12]] }));
+  return { faceU, bast, rav: [[faceU - 12, -14], [faceU - 26, 0], [faceU - 12, 14]], moat: 9, D: 3.2 };
+}
+// signed distance from a point to a closed polygon (negative inside)
+export function polyDist(x, y, pts) {
+  let d = Infinity, inside = false;
+  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+    const [ax, ay] = pts[j], [bx, by] = pts[i];
+    d = Math.min(d, segDist(x, y, ax, ay, bx, by));
+    if ((ay > y) !== (by > y) && x < (bx - ax) * (y - ay) / (by - ay) + ax) inside = !inside;
+  }
+  return inside ? -d : d;
 }
 // AN ORDINARY BATTLE'S FIELD: no two alike, as no two fields were — made from the battle's own seed, so both players of
 // a battle online, and its replay, stand on the same ground. Its lines stand at u = ∓dx.
@@ -105,7 +128,13 @@ export function shapeField(w, C, b, flip) {
   const M = b.map || {}, L = w.land; if (!L.setSculpt) return;
   L.setSculpt(null);
   const sg = flip ? -1 : 1, H0 = L.heightAt(C.x, C.z);
-  const tw = (M.things || []).find(t => t[0] === "town" && t[3]), TW = tw ? { d: tw[1] || 1, L: townPlan(tw[2] || 2) } : null;
+  const tw = (M.things || []).find(t => t[0] === "town" && t[3]), TW = tw ? { d: tw[1] || 1, L: townPlan(tw[2] || 2, tw[6]) } : null;
+  const VW = TW && TW.L.vienna ? viennaWorks(TW.L) : null;
+  // (the ground under the works drawn in fine facets: from the foot of the approaches — or, a plain wall, just before it —
+  //  to the back of the rampart, the town's whole width and a margin)
+  if (TW) { const P = TW.L, ua = VW ? VW.faceU - VW.moat - 72 : P.wallU - 6, ub = P.inner + 4, xa = C.x + sg * TW.d * ua, xb = C.x + sg * TW.d * ub, vw = P.W + 14;
+    w.fineZone = { x0: Math.min(xa, xb), x1: Math.max(xa, xb), z0: C.z - vw, z1: C.z + vw }; }
+  else w.fineZone = null;
   const Hb = M.low ? WATER + Math.max(2.8, M.low === true ? 2.8 : M.low) : H0;
   const wet = (M.rivers && M.rivers.length) || M.marsh;
   const R1 = M.r1 || (wet ? 160 : 110), R2 = M.r2 || (wet ? 330 : 220);
@@ -132,6 +161,11 @@ export function shapeField(w, C, b, flip) {
       const rise = uu < P.wallU + 1 ? ss((uu - P.wallU + 0.3) / 1.3) : uu < P.wallU + P.top ? 1 : 1 - ss((uu - P.wallU - P.top) / (P.inner - P.wallU - P.top));
       const cut = av < P.gate + 0.6 ? 0 : av < P.gate + 1.6 ? ss(av - P.gate - 0.6) : 1, ends = 1 - ss((av - P.W - 3) / 3);
       y += P.Hr * rise * cut * ends; } }
+    // (Vienna: the ditch dug out before the curtain and round the bastions, the bastions' earth raised to the walk, the
+    //  ravelin an island of earth before the gate; beyond the ditch the covered way and the glacis falling away to the
+    //  field — and the Turks' approaches zigzagged up it. A breach made: the rubble of the face slid out into the ditch,
+    //  a slope from its floor to the bastion's top)
+    if (VW) y = viennaGround(y, TW.d * u, v, TW.L, VW, M);
     // (a river: its bed below the water, its banks drawn down to it — on across the whole of the reshaped country)
     for (const R of M.rivers || []) {
       // (never ruled straight: it winds a little, as a river does)
@@ -152,6 +186,49 @@ export function shapeField(w, C, b, flip) {
   if (M.snow) w.snowLine = Hb - 18;
 }
 
+function viennaGround(y, uu, v, P, V, M) {
+  const av = Math.abs(v), ends = 1 - ss((av - P.W - 2) / 10);
+  if (ends <= 0) return y;
+  let dm = V.faceU - uu, inB = Infinity;
+  for (const b of V.bast) { const q = polyDist(uu, v, b.pts); dm = Math.min(dm, q); inB = Math.min(inB, q); }
+  const dr = polyDist(uu, v, V.rav), d = Math.min(dm, dr);
+  // (a bastion's terreplein: level with the walk behind the curtain, its edge hidden under the revetment)
+  if (inB < 0) return y + P.Hr * ss(-inB / 1.0) * ends;
+  if (dm < 0) return y;
+  // (the ravelin: earth three metres over the field, its slopes steep)
+  if (dr < 0) return y + 2.6 * ss(-dr / 3.2) * ends;
+  const m = V.moat, D = V.D;
+  let h = d < m ? -D : d < m + 2.5 ? -D * (1 - ss((d - m) / 2.5)) : d < m + 8.5 ? 0 : d < m + 10.5 ? 1.3 * ss((d - m - 8.5) / 2) : d < m + 28 ? 1.3 * (1 - ss((d - m - 10.5) / 17.5)) : 0;
+  // (the way to the gate: an earth causeway under the bridge, across the ditch to the ravelin)
+  if (Math.abs(v) < P.gate - 0.2 && uu > V.faceU - 13) h = Math.max(h, -0.05);
+  // (the Turks' approaches: trenches zigzagging up the glacis at the bastions' points, the spoil thrown up on the side
+  //  toward the walls)
+  if (M.trenches) for (const L of viennaTrenches(P, V)) for (let i = 1; i < L.length; i++) {
+    const s = segDist(uu, v, L[i - 1][0], L[i - 1][1], L[i][0], L[i][1]);
+    if (s < 1.4) h -= 1.25 * (1 - ss((s - 0.9) / 0.5)); else if (s < 3.4) h += 0.7 * Math.sin((s - 1.4) / 2 * Math.PI);
+  }
+  // (the breach: the bastion's face blown into the ditch — a slope of rubble from the floor up to its top)
+  if (M.breach != null) {
+    const b = V.bast.find(q => q.vb === M.breach); if (b) {
+      const [a, c] = b.vb < 0 ? [b.pts[2], b.pts[3]] : [b.pts[1], b.pts[2]], mx = (a[0] + c[0]) / 2, my = (a[1] + c[1]) / 2, ex = c[0] - a[0], ey = c[1] - a[1], L = Math.hypot(ex, ey);
+      const al = ((uu - mx) * ex + (v - my) * ey) / L, out = -((uu - mx) * ey - (v - my) * ex) / L * Math.sign(-ey || 1);
+      const across = Math.abs(al), o = Math.abs(((uu - mx) * ey - (v - my) * ex) / L);
+      if (across < 8 && o < 13) { const top = P.Hr - 0.4 - o * ((P.Hr - 0.4 + D) / 12), w2 = 1 - ss((across - 5) / 3); h = Math.max(h, top * w2 + h * (1 - w2)); }
+      void out;
+    }
+  }
+  return y + h * ends;
+}
+// (the zigzags, in the town's frame: from the field's far side up to the covered way before each bastion's point)
+export function viennaTrenches(P, V) {
+  const out = [];
+  for (const b of V.bast) { const s = b.pts[2]; const u0 = s[0] - V.moat - 9, vb = b.vb, k = Math.sign(vb) || 1;
+    out.push([[u0 - 44, vb + k * 6], [u0 - 34, vb - k * 5], [u0 - 24, vb + k * 5], [u0 - 14, vb - k * 4], [u0 - 5, vb + k * 2]]); }
+  // (and the third parallel, joining them along the glacis' foot)
+  out.push([[V.bast[0].pts[2][0] - V.moat - 37, V.bast[0].vb - 8], [V.bast[1].pts[2][0] - V.moat - 37, V.bast[1].vb + 8]]);
+  return out;
+}
+
 // what stood on it: built once the ground is, into the world's own scene (and gone with it)
 export function buildThings(w, C, b, flip) {
   const M = b.map || {}; if (!M.things || !M.things.length) return null;
@@ -164,6 +241,11 @@ export function buildThings(w, C, b, flip) {
     brick2: mat(0x84462f, { surface: "brick" }), brick3: mat(0xa8684a, { surface: "brick" }), turf: mat(0x5c6a3a), timbered: mat(0xd8cfb8, { surface: "plaster" }), glass: mat(0x2b3238, { roughness: 0.35, metalness: 0.2 }), sill: mat(0xd2c8b4, { surface: "stone" }),
     ashlar: mat(0xa49a88, { surface: "stone" }), ashlar2: mat(0x938a7a, { surface: "stone" }), dressed: mat(0xcbbf9f, { surface: "stone" }), door: mat(0x4e3a26, { surface: "wood" }), iron: mat(0x26262a, { metalness: 0.4, roughness: 0.6 }), canvas: mat(0xe2d8c0, { surface: "cloth" }), red: mat(0xa8322a, { surface: "cloth" }), green: mat(0x4a7a48, { surface: "cloth" }), sailcloth: mat(0xcfc4a8, { surface: "cloth", side: THREE.DoubleSide }), brass: mat(0xb08a3a, { metalness: 0.7, roughness: 0.4 }), stake: mat(0x6a5238), vine: mat(0x4e6a2e),
   };
+  // (Vienna's own: the pale limestone of its works and its great church, the plastered fronts of its houses in their
+  //  ochres and buffs, the dark red-brown of its tiles, the palace's green copper)
+  Object.assign(M_, { lime: mat(0xc2b79e, { surface: "stone" }), lime2: mat(0xaea38b, { surface: "stone" }), lime3: mat(0xd2c8b0, { surface: "stone" }),
+    vOchre: mat(0xd6b67c, { surface: "plaster" }), vBuff: mat(0xdccfae, { surface: "plaster" }), vWhite: mat(0xe4ddcb, { surface: "plaster" }), vSalmon: mat(0xcf9f86, { surface: "plaster" }), vGrey: mat(0xc4beb0, { surface: "plaster" }),
+    vTile: mat(0x7c3a28, { surface: "tiles" }), vTile2: mat(0x8e4a30, { surface: "tiles" }), gabion: mat(0x6e5c3e, { surface: "wood" }), verdigris: mat(0x6a9a86) });
   const box = (m, x, yy, z, sx, sy, sz, ry = 0) => { const o = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), m); o.position.set(x, yy, z); o.rotation.y = ry; o.castShadow = o.receiveShadow = true; tgt.add(o); return o; };
   const roof = (m, x, yy, z, sx, h, sz, ry = 0) => { const s = new THREE.Shape(); s.moveTo(-sx / 2 - 0.3, 0); s.lineTo(0, h); s.lineTo(sx / 2 + 0.3, 0); s.lineTo(-sx / 2 - 0.3, 0); const geo = new THREE.ExtrudeGeometry(s, { depth: sz + 0.6, bevelEnabled: false }); geo.translate(0, 0, -(sz + 0.6) / 2); const o = new THREE.Mesh(geo, m); o.position.set(x, yy, z); o.rotation.y = ry; o.castShadow = true; tgt.add(o); return o; };
   const cone = (m, x, yy, z, r, h, n = 8) => { const o = new THREE.Mesh(new THREE.ConeGeometry(r, h, n), m); o.position.set(x, yy + h / 2, z); o.castShadow = true; tgt.add(o); return o; };
@@ -461,10 +543,11 @@ export function buildThings(w, C, b, flip) {
       //  along the top and low arrowhead bastions, not a medieval wall with battlements and towers)
       const hh = style === "hamburg";
       let s0 = seed | 0 || 1; const rr = () => (s0 = Math.imul(s0 ^ (s0 >>> 15), 2246822519) + 0x9e3779b9 | 0, ((s0 >>> 0) % 1e6) / 1e6);
-      const T = (uu, v) => at(d * uu, v), L = townPlan(rank), W = L.W, wallU = L.wallU, end = 110;
-      const fronts = hh ? [M_.brick, M_.brick2, M_.brick3, M_.brick, M_.timbered, M_.brick2] : [M_.whitewash, M_.wall, M_.plaster, M_.ochre, M_.brick, M_.whitewash, M_.plaster];
-      const roofs = hh ? [M_.tile, M_.tile2, M_.tile, M_.slate] : rank >= 2 ? [M_.tile, M_.tile, M_.slate, M_.tile2] : [M_.thatch, M_.tile, M_.thatch];
-      const storeys = () => hh ? 3 + Math.floor(rr() * 2) : rank >= 3 ? 2 + Math.floor(rr() * 3) : rank === 2 ? 2 + Math.floor(rr() * 2) : 1 + Math.floor(rr() * 2);
+      const vv = style === "vienna";
+      const T = (uu, v) => at(d * uu, v), L = townPlan(rank, style), W = L.W, wallU = L.wallU, end = vv ? 118 : 110, VW = vv ? viennaWorks(L) : null;
+      const fronts = vv ? [M_.vOchre, M_.vBuff, M_.vWhite, M_.vSalmon, M_.vGrey, M_.vBuff, M_.vWhite] : hh ? [M_.brick, M_.brick2, M_.brick3, M_.brick, M_.timbered, M_.brick2] : [M_.whitewash, M_.wall, M_.plaster, M_.ochre, M_.brick, M_.whitewash, M_.plaster];
+      const roofs = vv ? [M_.vTile, M_.vTile2, M_.vTile, M_.vTile2, M_.slate] : hh ? [M_.tile, M_.tile2, M_.tile, M_.slate] : rank >= 2 ? [M_.tile, M_.tile, M_.slate, M_.tile2] : [M_.thatch, M_.tile, M_.thatch];
+      const storeys = () => vv ? 4 + Math.floor(rr() * 2) : hh ? 3 + Math.floor(rr() * 2) : rank >= 3 ? 2 + Math.floor(rr() * 3) : rank === 2 ? 2 + Math.floor(rr() * 2) : 1 + Math.floor(rr() * 2);
       const house = (uu0, uu1, v0, v1) => {
         const a = T(uu0, v0), b = T(uu1, v1), x = (a.x + b.x) / 2, z = (a.z + b.z) / 2, sx = Math.abs(b.x - a.x), sz = Math.abs(b.z - a.z);
         if (sx < 3 || sz < 3) return;
@@ -480,7 +563,9 @@ export function buildThings(w, C, b, flip) {
           roof(rm, x, y0 + h, z, sx, rh, sz, 0);
           // (the timber-framed ones: posts and a rail dark against the whitewash, front and back)
           if (fm === M_.timbered) { for (const k of [-0.47, -0.16, 0.16, 0.47]) box(M_.dark, x + k * sx, y0 + h / 2, z, 0.22, h, sz + 0.06); for (const fy of [0.34, 0.67]) box(M_.dark, x, y0 + h * fy, z, sx + 0.04, 0.2, sz + 0.06); }
-        } else { rh = Math.min(sx, sz) * (0.45 + rr() * 0.2); if (sx >= sz) roof(rm, x, y0 + h, z, sz, rh, sx, Math.PI / 2); else roof(rm, x, y0 + h, z, sx, rh, sz, 0); }
+        } else { rh = Math.min(sx, sz) * (vv ? 0.72 + rr() * 0.2 : 0.45 + rr() * 0.2);
+          // (a Viennese house: a moulded cornice under the eaves, a band over the ground floor)
+          if (vv) { box(M_.sill, x, y0 + h - 0.5, z, sx + 0.24, 0.32, sz + 0.24); box(M_.sill, x, y0 + 3.6, z, sx + 0.12, 0.2, sz + 0.12); } if (sx >= sz) roof(rm, x, y0 + h, z, sz, rh, sx, Math.PI / 2); else roof(rm, x, y0 + h, z, sx, rh, sz, 0); }
         // (its windows, storey on storey, front and back, each on its pale sill; a door on the street)
         { const st = Math.round((h - 0.6) / 3.1), nw = Math.max(1, Math.floor((sx - 0.8) / 2.1));
           for (const fz of [-1, 1]) {
@@ -497,13 +582,171 @@ export function buildThings(w, C, b, flip) {
       const row = (uu0, uu1, v0, v1) => { let u = uu0; while (u < uu1 - 3) { const wd = Math.min(uu1 - u, 5.5 + rr() * 3.5); house(u, u + wd, v0, v1); u += wd; } };
       const block = (uu0, uu1, v0, v1) => { if (Math.abs(v1 - v0) < 15) row(uu0, uu1, v0, v1); else { const m = v0 + (v1 - v0) / 2; row(uu0, uu1, v0, m); row(uu0, uu1, m, v1); } };
       // inside: the lane behind the rampart (u in, to in + 5), the square behind the gate (to sq), the main street on
+
+      // ---- VIENNA's own, inside its walls: the Hofburg behind the Burg bastion, and St. Stephen's at the end of the
+      //  street — its great roof in a zigzag of glazed tiles and its south tower, the Steffl, over everything for miles ----
+      const viennaCity = (T, inn, sq, end, W) => {
+        // the Hofburg: a long front of five storeys, its ground floor rusticated, rows of tall windows, a green copper roof
+        { const u0 = inn + 6, u1 = sq - 1, v0 = -W + 3, v1 = -19, a = T(u0, v0), b = T(u1, v1), x = (a.x + b.x) / 2, z = (a.z + b.z) / 2, sx = Math.abs(b.x - a.x), sz = Math.abs(b.z - a.z);
+          const y0 = Math.min(y(a.x, a.z), y(b.x, b.z), y(a.x, b.z), y(b.x, a.z)) - 0.3, h = 18.5;
+          box(M_.vBuff, x, y0 + h / 2, z, sx, h, sz); box(M_.lime2, x, y0 + 2.2, z, sx + 0.3, 4.4, sz + 0.3);
+          box(M_.sill, x, y0 + h - 0.6, z, sx + 0.5, 0.6, sz + 0.5); box(M_.sill, x, y0 + 4.5, z, sx + 0.35, 0.3, sz + 0.35);
+          roof(M_.verdigris, x, y0 + h, z, sx, 7.5, sz, 0);
+          // (its windows, on the long fronts — toward the bastion and toward the city — each with its pediment)
+          for (const fx of [-1, 1]) { const xf = x + fx * (sx / 2 + 0.03);
+            for (let k = 0; k < 4; k++) for (let zz = z - sz / 2 + 2.2; zz < z + sz / 2 - 1.5; zz += 3.2) {
+              const wy = y0 + 6.2 + k * 3.2; box(M_.glass, xf, wy, zz, 0.06, 1.9, 1.15); box(M_.sill, xf + fx * 0.05, wy + 1.15, zz, 0.12, 0.18, 1.5);
+            }
+            box(M_.door, xf, y0 + 2.2, z, 0.08, 4.0, 3.4); }
+          // (the pavilions at its ends a storey higher, under domed roofs)
+          for (const e of [-1, 1]) { const pz = z + e * (sz / 2 - 4); box(M_.vBuff, x, y0 + (h + 3) / 2, pz, sx + 1.2, h + 3, 8); cone(M_.verdigris, x, y0 + h + 3, pz, 5.2, 6.5, 4); }
+          solid(x, z, sx / 2 + 0.6, sz / 2, 0, y0 + h + 7); }
+        // St. Stephen's: the nave east-west across the street's end, its roof steep and patterned; the south tower on
+        //  the near side, the unfinished north tower with its little cupola
+        { const p = T(end + 26, 0), y0 = y(p.x, p.z) - 0.5, Ln = 58, Wn = 24, Hn = 24, ry = 0;
+          box(M_.lime, p.x, y0 + Hn / 2, p.z, Wn, Hn, Ln, ry);
+          // (the buttresses down its sides, and the pinnacles on them)
+          for (let k = -Ln / 2 + 4; k < Ln / 2 - 2; k += 6.5) for (const sdx of [-1, 1]) { box(M_.lime2, p.x + sdx * (Wn / 2 + 0.7), y0 + Hn * 0.45, p.z + k, 1.5, Hn * 0.9, 1.3); cone(M_.lime2, p.x + sdx * (Wn / 2 + 0.7), y0 + Hn * 0.9, p.z + k, 0.7, 3.2, 4); }
+          // (the tall pointed windows between them)
+          for (let k = -Ln / 2 + 7.2; k < Ln / 2 - 4; k += 6.5) for (const sdx of [-1, 1]) box(M_.glass, p.x + sdx * (Wn / 2 + 0.05), y0 + Hn * 0.5, p.z + k, 0.08, Hn * 0.6, 2.2);
+          // the roof: steep, in its zigzag of yellow, green and black glazed tiles
+          if (!B.stephanRoof) { const c = document.createElement("canvas"); c.width = 256; c.height = 256; const x2 = c.getContext("2d");
+            x2.fillStyle = "#2a2a28"; x2.fillRect(0, 0, 256, 256);
+            const bands = ["#c8a23e", "#2f5f48", "#e2d6b2", "#c8a23e", "#2f5f48", "#1c1c1a"];
+            for (let r = 0; r < 12; r++) { x2.strokeStyle = bands[r % bands.length]; x2.lineWidth = 11; x2.beginPath(); for (let i = 0; i <= 8; i++) { const xx = i * 32, yy = r * 22 + (i % 2 ? 14 : 0); i ? x2.lineTo(xx, yy) : x2.moveTo(xx, yy); } x2.stroke(); }
+            const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(3, 2); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+            B.stephanRoof = new THREE.MeshStandardMaterial({ map: t, roughness: 0.45, metalness: 0.05 }); }
+          roof(B.stephanRoof, p.x, y0 + Hn, p.z, Wn, 30, Ln, 0);
+          // (the west front and its two Heathen Towers, toward the city)
+          const wf = T(end + 26 - 0, -Ln / 2 - 3); for (const sdx of [-1, 1]) { box(M_.lime2, wf.x + sdx * 7, y0 + 20, wf.z, 5, 40, 6); cone(M_.lime2, wf.x + sdx * 7, y0 + 40, wf.z, 3.2, 9, 8); }
+          box(M_.lime, wf.x, y0 + 15, wf.z, 9, 30, 5);
+          // the south tower: square, stepping in as it rises, then the open octagon and the spire — 136 metres in life,
+          //  here as high as the field can hold it
+          { const t = T(end + 26 - 15, 15), tx = t.x, tz = t.z; let yy = y0, w0 = 13;
+            for (const [hh2, sh] of [[26, 0.86], [20, 0.82], [16, 0.8], [12, 0.78]]) { box(M_.lime, tx, yy + hh2 / 2, tz, w0, hh2, w0); for (const a of [0, 1, 2, 3]) cone(M_.lime2, tx + (a < 2 ? -1 : 1) * w0 / 2, yy + hh2, tz + (a % 2 ? -1 : 1) * w0 / 2, 0.8, 4, 4); yy += hh2; w0 *= sh; }
+            const oc = new THREE.Mesh(new THREE.CylinderGeometry(w0 * 0.55, w0 * 0.62, 12, 8), M_.lime); oc.position.set(tx, yy + 6, tz); oc.castShadow = true; tgt.add(oc); yy += 12;
+            cone(M_.lime2, tx, yy, tz, w0 * 0.6, 34, 8); box(M_.brass, tx, yy + 35, tz, 0.4, 2.6, 0.4);
+            solid(tx, tz, 6.5, 6.5, 0, yy + 30); }
+          // (the north tower, left unfinished, its Renaissance cap)
+          { const t = T(end + 26 - 15, -15); box(M_.lime, t.x, y0 + 24, t.z, 11, 48, 11); const cp = new THREE.Mesh(new THREE.SphereGeometry(5.2, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2), M_.verdigris); cp.position.set(t.x, y0 + 48, t.z); cp.castShadow = true; tgt.add(cp); cone(M_.verdigris, t.x, y0 + 52, t.z, 1.2, 5, 8); solid(t.x, t.z, 5.5, 5.5, 0, y0 + 52); }
+          solid(p.x, p.z, Wn / 2 + 1.4, Ln / 2, 0, y0 + Hn + 30); }
+      };
+
+      // ---- VIENNA's front: the curtain of dressed limestone with its rounded cordon and its talus, the Burg and Löbel
+      //  bastions thrust out into the dry ditch with a sentry box on each point, the Burg gate between them under its
+      //  arms; the counterscarp, the covered way's palisade and the Turks' gabions along their approaches ----
+      const viennaWall = () => {
+        const Th = 1.8, faceU = VW.faceU, gate = L.gate, emb = L.guns, Hr = L.Hr;
+        const walkY = v => { const p = T(wallU + 3, v); return y(p.x, p.z); };
+        const low = (pts) => { let lo = Infinity; for (const [uu, v] of pts) { const p = T(uu, v); lo = Math.min(lo, y(p.x, p.z)); } return lo; };
+        const tops = [];
+        const rubble = (m, n, ptsFn) => { for (let i = 0; i < n; i++) { const p = ptsFn(), y1 = y(p.x, p.z), sz = 0.4 + rr() * 0.9; const st = new THREE.Mesh(new THREE.DodecahedronGeometry(sz, 0), m); st.position.set(p.x, y1 + sz * 0.3, p.z); st.rotation.set(rr() * 3, rr() * 3, rr() * 3); st.castShadow = st.receiveShadow = true; tgt.add(st); } };
+        // a length of the curtain, va to vb
+        const length = (va, vb, isEmb = false) => {
+          const len = vb - va; if (len < 0.4) return;
+          const grp = new THREE.Group(), rub = new THREE.Group(); tgt = grp;
+          const vm = (va + vb) / 2, c = T(faceU, vm), y0 = low([[faceU - 2, va], [faceU - 2, vb], [faceU - 2, vm]]) - 1.2, top = Math.max(walkY(va), walkY(vb), walkY(vm)) + (isEmb ? 0.35 : 1.3);
+          box(M_.lime, c.x, (y0 + top) / 2, c.z, Th, top - y0, len); tops.push({ va, vb, top });
+          const tl = T(faceU - 0.55, vm); box(M_.lime2, tl.x, y0 + 2.2, tl.z, Th + 1.1, 3.2, len + 0.02);
+          const cd = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.26, len + 0.02, 10), M_.lime3); const cp = T(faceU - Th / 2 - 0.05, vm); cd.position.set(cp.x, top - 1.9, cp.z); cd.rotation.x = Math.PI / 2; cd.castShadow = true; tgt.add(cd);
+          if (!isEmb) { const tb = T(faceU + 0.4, vm); box(M_.turf, tb.x, top + 0.2, tb.z, Th, 0.4, len + 0.02); }
+          tgt = rub; rubble(M_.lime, Math.max(4, len * 2.2), () => T(faceU - 1.2 - rr() * 3.5, va + rr() * len));
+          tgt = g; rub.visible = false; g.add(grp, rub);
+          const col = solid(c.x, c.z, Th / 2 + 0.35, len / 2, 0, top);
+          if (col) breaks.push({ kind: "wall", hp: 300 * len / 6, max: 300 * len / 6, col, grp, rub, merl: [], x: c.x, z: c.z, hw: Th / 2 + 0.9, hd: len / 2 + 0.2, top });
+        };
+        // a bastion: its two flanks and two faces, revetted to the top of its earth, a sentry box on its point
+        const bastion = b => {
+          const P0 = b.pts, cen = T(P0[2][0] + 9, b.vb), topY = y(cen.x, cen.z) + 1.3;
+          for (let i = 0; i < 4; i++) {
+            const [ua, va] = P0[i], [ub, vb2] = P0[i + 1], pa = T(ua, va), pb = T(ub, vb2), len = Math.hypot(pb.x - pa.x, pb.z - pa.z) + Th * 0.6, ry = Math.atan2(pb.x - pa.x, pb.z - pa.z);
+            const mx = (pa.x + pb.x) / 2, mz = (pa.z + pb.z) / 2, nx = Math.cos(ry), nz = -Math.sin(ry);
+            let lo = Infinity; for (let k = 0; k <= 6; k++) for (const o of [-2.5, 2.5]) { const qx = pa.x + (pb.x - pa.x) * k / 6 + nx * o, qz = pa.z + (pb.z - pa.z) * k / 6 + nz * o; lo = Math.min(lo, y(qx, qz)); }
+            const y0 = lo - 1.2, face = i === 1 || i === 2;
+            const grp = new THREE.Group(), rub = new THREE.Group(); tgt = grp;
+            box(M_.lime, mx, (y0 + topY) / 2, mz, Th, topY - y0, len, ry);
+            // (the talus at its foot, and the cordon round it under the parapet)
+            const tx = mx + nx * 0, tz = mz + nz * 0; box(M_.lime2, tx, y0 + 2.2, tz, Th + 1.1, 3.2, len, ry);
+            const cd = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.26, len, 10), M_.lime3); cd.position.set(mx, topY - 1.9, mz); cd.rotation.set(Math.PI / 2, 0, 0); const gq = new THREE.Group(); gq.rotation.y = ry; gq.position.set(mx, 0, mz); cd.position.set(0, topY - 1.9, 0); gq.add(cd); tgt.add(gq);
+            box(M_.turf, mx, topY + 0.2, mz, Th, 0.4, len, ry);
+            tgt = rub; if (face) { const sgn = (T(P0[2][0] - 5, b.vb).x - cen.x) * nx + (T(P0[2][0] - 5, b.vb).z - cen.z) * nz > 0 ? 1 : -1; rubble(M_.lime, 30, () => { const k = rr(), o = 1.5 + rr() * 9; return { x: pa.x + (pb.x - pa.x) * k + nx * o * sgn, z: pa.z + (pb.z - pa.z) * k + nz * o * sgn }; }); }
+            tgt = g; rub.visible = false; g.add(grp, rub);
+            const col = solid(mx, mz, Th / 2 + 0.3, len / 2, ry, topY);
+            // (a breach in a face: the way up it from the ditch before it, and in onto the bastion's top behind it)
+            const wo = T((ua + ub) / 2 - 4.5, (va + vb2) / 2 + (i === 1 ? -4.8 : 4.8)), wi = T(P0[2][0] + 13, b.vb);
+            if (col && face) breaks.push({ kind: "bastion", hp: 4200, max: 4200, col, grp, rub, merl: [], x: mx, z: mz, hw: Th / 2 + 0.9, hd: len / 2, top: topY, bastion: b.vb, face: i, out: { x: wo.x, z: wo.z }, inn: { x: wi.x, z: wi.z } });
+          }
+          // the sentry box on its point: a little round turret corbelled out from the angle, its stone cap
+          const sp = T(P0[2][0] - 0.4, b.vb), sy = topY;
+          const sb = new THREE.Mesh(new THREE.CylinderGeometry(1.05, 1.05, 2.4, 14), M_.lime3); sb.position.set(sp.x, sy + 0.6, sp.z); sb.castShadow = true; tgt.add(sb);
+          const cb = new THREE.Mesh(new THREE.ConeGeometry(1.05, 1.6, 14), M_.lime2); cb.rotation.x = Math.PI; cb.position.set(sp.x, sy - 1.4, sp.z); tgt.add(cb);
+          cone(M_.lime2, sp.x, sy + 1.8, sp.z, 1.3, 1.6, 14);
+          for (const a of [0, 1.6, 3.2, 4.7]) box(M_.dark, sp.x + Math.sin(a) * 1.06, sy + 0.9, sp.z + Math.cos(a) * 1.06, 0.12, 0.6, 0.12);
+        };
+        for (const b of VW.bast) bastion(b);
+        // the curtain: between the bastions' gorges, the gate and the embrasures
+        const stops = [...VW.bast.map(b => [b.vb - 12, b.vb + 12]), [-gate, gate], ...emb.map(v => [v - 1.2, v + 1.2])].sort((a, b) => a[0] - b[0]);
+        let v = -(W + 6);
+        for (const [a, b] of stops) { if (a > v) for (let s2 = v; s2 < a - 0.3; s2 += 6.5) length(s2, Math.min(a, s2 + 6.5)); if (emb.some(e => Math.abs(e - (a + b) / 2) < 0.01)) length(a, b, true); v = Math.max(v, b); }
+        for (let s2 = v; s2 < W + 6 - 0.3; s2 += 6.5) length(s2, Math.min(W + 6, s2 + 6.5));
+        // the Burg gate
+        { const c = T(faceU, 0), f0 = walkY(0) - Hr, out = Math.sign(T(faceU - 1, 0).x - c.x) || 1;
+          const G2 = gatehouse({ cx: c.x, cz: c.z, out, f0, y0: low([[faceU - 2, 0]]) - 1.2, top: walkY(0) + 1.3, Th, gate, stoneA: M_.lime, stoneB: M_.lime2 });
+          const dc = T(faceU + 0.2, 0), col = solid(dc.x, dc.z, 0.4, gate, 0, G2.crown);
+          if (col) breaks.push({ kind: "gate", hp: 440, max: 440, col, grp: G2.grp, rub: G2.rub, merl: [], x: dc.x, z: dc.z, hw: 1.2, hd: gate + 0.3, top: G2.crown, gate: true });
+          // (the bridge over the ditch to it: timber, on trestles from the floor)
+          const b0 = T(faceU - VW.moat - 1, 0), b1 = T(faceU - 0.4, 0), by = f0 + 0.15;
+          box(M_.wood, (b0.x + b1.x) / 2, by, (b0.z + b1.z) / 2, Math.abs(b1.x - b0.x), 0.3, gate * 2 - 0.4);
+          for (let k = 0.2; k < 1; k += 0.27) { const q = T(faceU - 0.4 - (VW.moat + 0.6) * k, 0), fy = y(q.x, q.z); for (const sv of [-1, 1]) box(M_.dark, q.x, (fy + by) / 2, q.z + sv * (gate - 0.6), 0.3, by - fy, 0.3); } }
+        // (the flanks back along the town's sides, as the other towns have)
+        for (const sv of [-1, 1]) for (let u0 = wallU; u0 < end + 10; u0 += 8) {
+          const u1 = Math.min(end + 10, u0 + 8.05), a = T(u0, sv * (W + 6)), b = T(u1, sv * (W + 6)), x = (a.x + b.x) / 2, z = (a.z + b.z) / 2, len = Math.abs(b.x - a.x);
+          const gs = []; for (let i = 0; i <= 8; i++) for (const dv of [-1.2, 0, 1.2]) { const q = T(u0 + (u1 - u0) * i / 8, sv * (W + 6 + dv)); gs.push(y(q.x, q.z)); }
+          const y0 = Math.min(...gs) - 1.2, top = Math.max(...gs) + Hr + 1.3;
+          box(M_.lime, x, (y0 + top) / 2, z, len, top - y0, Th); box(M_.turf, x, top + 0.12, z, len + 0.02, 0.24, Th + 0.25); solid(x, z, len / 2, Th / 2 + 0.2, 0, top + 0.24); }
+        // (the counterscarp: the ditch's outer side faced with stone, and on the covered way above it the palisade —
+        //  a line of pointed posts with gaps for the sorties)
+        { const posts = [], cs = [];
+          const dAt = (uu, v) => { let dm = VW.faceU - uu; for (const b of VW.bast) dm = Math.min(dm, polyDist(uu, v, b.pts)); return Math.min(dm, polyDist(uu, v, VW.rav)); };
+          for (let v2 = -W - 4; v2 <= W + 4; v2 += 0.42) {
+            let uu = VW.faceU; while (uu > VW.faceU - 60 && dAt(uu, v2) < VW.moat + 4.2) uu -= 0.3;
+            if (uu <= VW.faceU - 59) continue;
+            if (Math.abs(v2 % 9) < 2.2) continue;
+            posts.push(T(uu, v2));
+            if (Math.round(v2 / 0.42) % 3 === 0) { let u2 = uu; while (u2 < VW.faceU && dAt(u2, v2) > VW.moat + 0.6) u2 += 0.3; cs.push(T(u2, v2)); }
+          }
+          const pg = new THREE.CylinderGeometry(0.08, 0.1, 2.3, 5), im = new THREE.InstancedMesh(pg, M_.stake || M_.wood, posts.length), m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler();
+          posts.forEach((p2, i) => { e.set((hsh(p2.x, p2.z) - 0.5) * 0.12, 0, (hsh(p2.z, p2.x) - 0.5) * 0.12); q.setFromEuler(e); m4.compose(new THREE.Vector3(p2.x, y(p2.x, p2.z) + 0.95, p2.z), q, new THREE.Vector3(1, 0.9 + hsh(i, 2) * 0.2, 1)); im.setMatrixAt(i, m4); });
+          im.castShadow = true; g.add(im);
+          const cg = new THREE.BoxGeometry(1.3, 2.6, 1.3), ic = new THREE.InstancedMesh(cg, M_.lime2, cs.length);
+          cs.forEach((p2, i) => { m4.makeTranslation(p2.x, y(p2.x, p2.z) + 0.9, p2.z); ic.setMatrixAt(i, m4); }); ic.receiveShadow = true; g.add(ic); }
+        // the Turks' approaches: gabions along the lip of their trenches, on the side toward the walls
+        { const gp = [];
+          for (const Ln of viennaTrenches(L, VW)) for (let i = 1; i < Ln.length; i++) { const [a0, a1] = [Ln[i - 1], Ln[i]], len = Math.hypot(a1[0] - a0[0], a1[1] - a0[1]); for (let k = 0.6; k < len; k += 1.25) { const t = k / len, uu = a0[0] + (a1[0] - a0[0]) * t, v2 = a0[1] + (a1[1] - a0[1]) * t, nu = (a1[1] - a0[1]) / len, nv = -(a1[0] - a0[0]) / len, sg2 = nu > 0 ? 1 : -1; gp.push(T(uu + nu * 2.3 * sg2, v2 + nv * 2.3 * sg2)); } }
+          const gg = new THREE.CylinderGeometry(0.55, 0.55, 1.3, 9, 1, true), im = new THREE.InstancedMesh(gg, M_.gabion, gp.length), m4 = new THREE.Matrix4();
+          gp.forEach((p2, i) => { m4.makeTranslation(p2.x, y(p2.x, p2.z) + 0.55, p2.z); im.setMatrixAt(i, m4); }); im.castShadow = im.receiveShadow = true; g.add(im);
+          const tg = new THREE.CircleGeometry(0.52, 9); tg.rotateX(-Math.PI / 2); const it = new THREE.InstancedMesh(tg, mat(0x5a4a30), gp.length);
+          gp.forEach((p2, i) => { m4.makeTranslation(p2.x, y(p2.x, p2.z) + 1.18, p2.z); it.setMatrixAt(i, m4); }); g.add(it); }
+        // (for the field: the defenders on the walk beside the gate, their guns in the embrasures; the ladders' places)
+        const ap = T(wallU + 2.6, -(gate + 9));
+        siege = { d: d * sg, anchor: { x: ap.x, z: ap.z }, guns: emb.map(e => T(wallU + 2.8, e)) };
+        const lv = []; for (const sv of [-1, 1]) for (const v0 of [12, 21, 60, 69]) lv.push(sv * v0);
+        // (each ladder's head on the curtain's outer face — the stone is centred on faceU here — its foot clear of the talus)
+        siege.ladders = lv.map(v1 => { const o = T(faceU - Th / 2 - 2.0, v1), tp = T(faceU - Th / 2 - 0.12, v1), i = T(wallU + 2.8, v1);  return { v: v1, out: { x: o.x, z: o.z }, top: { x: tp.x, z: tp.z }, inn: { x: i.x, z: i.z }, footY: y(o.x, o.z), topY: (tops.find(t => v1 >= t.va && v1 <= t.vb) || { top: walkY(v1) + 1.3 }).top }; });
+        siege.wall = { ox: C.x, ux: d * sg, faceU, wallU, gateZ: T(faceU, 0).z, bast: VW.bast.map(b => b.pts) };
+        // (the bastions, for whoever means to blow one up)
+        siege.bastions = VW.bast.map(b => { const s0 = T(b.pts[2][0], b.vb), top = T(b.pts[2][0] + 10, b.vb); return { vb: b.vb, point: { x: s0.x, z: s0.z }, top: { x: top.x, z: top.z } }; });
+      };
       const inn = L.inner, sq = inn + 30;
       for (const sv of [-1, 1]) {
         const f = (v0, v1) => [sv * v0, sv * v1];
-        block(inn + 5, sq, ...f(21, W)); row(inn + 12, sq, ...f(16, 21));
+        // (in Vienna the Hofburg stands behind the Burg bastion, where the houses would be)
+        if (!(vv && sv < 0)) { block(inn + 5, sq, ...f(21, W)); row(inn + 12, sq, ...f(16, 21)); }
         block(sq, end, ...f(7, 21)); block(sq, end, ...f(27, W));
       }
+      if (vv) viennaCity(T, inn, sq, end, W);
       // the church, down the main street
+      if (!vv)
       { const p = T(end + 10, 0), y0 = y(p.x, p.z) - 0.4, big = rank >= 2, Lc = big ? 18 : 14, Wd = big ? 9 : 7, th = big ? 26 + rank * 4 : 16;
         if (hh) {
           // (a Hamburg church: a tall brick hall, and its tower carrying a green copper needle twice its own height, a
@@ -522,8 +765,8 @@ export function buildThings(w, C, b, flip) {
       { const p = T(sq - 8, -10), y0 = y(p.x, p.z); const wl = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.2, 0.9, 12), M_.stone); wl.position.set(p.x, y0 + 0.45, p.z); wl.castShadow = true; g.add(wl); solid(p.x, p.z, 1.1, 1.1, 0, y0 + 0.9); }
       // (and Hamburg's windmills, standing up behind the roofs as they stood on the city's ramparts)
       if (hh) for (const sv of [-1, 1]) { const mu = d * (end + 30), mv = sv * (W * 0.55); B.mill(mu, mv); w.clearScenery(at(mu, mv).x, at(mu, mv).z, 8); }
-      // (Hamburg's streets cobbled, wall to wall, the stones following the lie of the ground)
-      if (hh) {
+      // (Hamburg's streets cobbled, wall to wall, the stones following the lie of the ground — and Vienna's)
+      if (hh || vv) {
         const u0 = wallU + 1.5, u1 = end + 14, v0 = -(W + 5), v1 = W + 5, du = 2, dv = 2, nu = Math.ceil((u1 - u0) / du), nv = Math.ceil((v1 - v0) / dv);
         const pos = [], uv = [], idx = [];
         for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) { const p = T(u0 + i * du, v0 + j * dv); pos.push(p.x, y(p.x, p.z) + 0.05, p.z); uv.push(p.x / 3.5, p.z / 3.5); }
@@ -535,6 +778,7 @@ export function buildThings(w, C, b, flip) {
         const cob = new THREE.Mesh(cg, cm); cob.receiveShadow = true; g.add(cob);
       }
       if (!walls) return;
+      if (vv) { viennaWall(); return; }
       // ---- the wall: its face a little out from the rampart's foot, the parapet a man's chest over the walk ----
       // (a star fort's low thick bastioned walls: twice the battering to bring down)
       const Hr = L.Hr, Th = 1.6, faceU = wallU - Th / 2, gate = L.gate, hk = walls >= 2 ? 2 : 1;
@@ -628,6 +872,24 @@ export function buildThings(w, C, b, flip) {
       siege.ladders = lv.map(v1 => { const o = T(faceU - 2.1, v1), tp = T(faceU - 0.2, v1), i = T(wallU + 2.6, v1); return { v: v1, out: { x: o.x, z: o.z }, top: { x: tp.x, z: tp.z }, inn: { x: i.x, z: i.z }, footY: foot(v1), topY: (tops.find(t => v1 >= t.va && v1 <= t.vb) || { top: foot(v1) + Hr + 1.25 }).top }; });
       // (and the line of the wall: which side of it a man is)
       siege.wall = { ox: C.x, ux: d * sg, faceU, wallU, gateZ: T(faceU, 0).z };
+    },
+    // ---- Vienna's retrenchments: what the garrison threw up behind the breach — a ring of gabions on the Burg
+    //  bastion's top a few paces in from its torn face, a barricade of carts, casks and beams across the lane behind the
+    //  rampart, and another across the square — gaps left in each for its own men. Fought over in the streets ----
+    retrench(d = -1) {
+      const P = townPlan(3, "vienna"), V = viennaWorks(P), T = (uu, v) => at(d * uu, v), inn = P.inner;
+      const gab = (uu, v) => { const p = T(uu, v), yy = y(p.x, p.z); const o = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.55, 1.3, 9, 1, true), M_.gabion); o.position.set(p.x, yy + 0.6, p.z); o.castShadow = o.receiveShadow = true; tgt.add(o);
+        const t = new THREE.Mesh(new THREE.CircleGeometry(0.53, 9), mat(0x5a4a30)); t.rotation.x = -Math.PI / 2; t.position.set(p.x, yy + 1.25, p.z); tgt.add(t); solid(p.x, p.z, 0.5, 0.5, 0, yy + 1.3); };
+      const cask = (uu, v) => { const p = T(uu, v), yy = y(p.x, p.z); const o = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.38, 0.95, 10), M_.wood); o.position.set(p.x, yy + 0.47, p.z); o.castShadow = true; tgt.add(o); solid(p.x, p.z, 0.36, 0.36, 0, yy + 0.95); };
+      const cart = (uu, v, ry) => { const p = T(uu, v), yy = y(p.x, p.z); box(M_.wood, p.x, yy + 0.75, p.z, 1.6, 1.5, 3.2, ry); const wl = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.6, 0.12, 12), M_.dark); wl.position.set(p.x, yy + 1.6, p.z); wl.rotation.set(0.3, ry, 0.2); tgt.add(wl); solid(p.x, p.z, 0.8, 1.6, ry, yy + 1.5); };
+      const beam = (uu, v, ry) => { const p = T(uu, v), yy = y(p.x, p.z); box(M_.wood, p.x, yy + 0.6, p.z, 0.3, 0.3, 4.2, ry); for (let k = -1.8; k <= 1.8; k += 0.6) for (const a2 of [0.7, -0.7]) { const sp = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.06, 1.6, 4), M_.stake); sp.position.set(p.x + Math.sin(ry) * k, yy + 0.6, p.z + Math.cos(ry) * k); sp.rotation.set(a2, ry, 0); tgt.add(sp); } solid(p.x, p.z, 0.4, 2.1, ry, yy + 1.1); };
+      // (on the bastion: an arc of gabions behind the face the mine tore open)
+      const b = V.bast[0], c = b.pts[2]; for (let k = -6; k <= 6; k++) { if (k === -2 || k === 3) continue; const a2 = k * 0.13, r = 12; gab(c[0] + 2 + Math.cos(a2) * r * 0.9, b.vb + 6 + Math.sin(a2) * r); }
+      // (across the lane behind the rampart, between the Burg and the square)
+      for (let uu = inn + 0.5, i = 0; uu < inn + 6; uu += 1.15, i++) { if (i === 2) continue; i % 2 ? cask(uu, -24) : gab(uu, -24); }
+      // (across the square, carts and casks and a beam with its spikes out, three gaps)
+      const q = inn + 16; for (let v = -15; v <= 15; v += 1.2) { if (Math.abs(v) < 1.3 || Math.abs(Math.abs(v) - 9) < 1.2) continue; Math.abs(v) > 11 ? gab(q, v) : (Math.round(v / 1.2) % 3 === 0 ? cask(q - 0.4, v) : gab(q, v)); }
+      cart(q - 2, -5.5, 0.15); cart(q - 2, 5, -0.2); beam(q - 3.5, 13, 0.1);
     },
     // ---- a supply train on the road to a siege: the dirt road across the field, the wagons along it — covered carts
     //  with their canvas tilts on hoops, the casks and the sacks, two draught horses in each one's shafts — and the

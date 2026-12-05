@@ -402,6 +402,9 @@ export const AUDIO = {
   //  were meant to be
   order(key, { at = null, vol = 1, high = false, delay = 0 } = {}) {
     const a = ctx(); if (!a) return 0;
+    // (the words of command in the men's voices only: the woman's recordings, and a man's pitched up for her, sounded
+    //  more nursery than parade ground — dropped)
+    high = false;
     // (a woman giving the word: her own voice — order_<key>F_NN — where it's in, a man's higher only till then)
     if (high && !oFem) loadOrders(a, true);
     const fem = high && OBUF[key + "F"] && OBUF[key + "F"].length > 0, list = fem ? OBUF[key + "F"] : OBUF[key]; if (!list || !list.length) return 0;
@@ -1361,19 +1364,37 @@ export const AUDIO = {
   // ---- the score: a recording, not the players — for a battle's opening and its highlights only (see replay.js) ----
   // (Purcell's In Nomine à 7, for viols, as Phillip W. Serna plays it — grave, as a field before a battle is: a real
   //  performance, where the Sarabande it replaces was a virtual-instrument arrangement. Credited with the music)
-  async score(at = 0, { vol = 0.85, fade = 1.4 } = {}) {
+  // (any other recording of art/music played the same way, as a film's score: Lully's Turkish march as the Turks come,
+  //  the Ode to Joy as Vienna is relieved)
+  async score(at = 0, { vol = 0.85, fade = 1.4, track = "innomine7" } = {}) {
     this.scoreOff(0.4);
     const a = ctx(), n = this._scoreN; if (!a) return null;
+    const bufs = this._scoreBufs ||= {};
     try {
-      if (!this._scoreBuf) { const r = await fetch(new URL("../art/music/innomine7.ogg", import.meta.url)); this._scoreBuf = await a.decodeAudioData(await r.arrayBuffer()); }
+      if (!bufs[track]) { const r = await fetch(new URL(`../art/music/${track}.ogg`, import.meta.url)); bufs[track] = await a.decodeAudioData(await r.arrayBuffer()); }
     } catch (e) { return null; }
     if (n !== this._scoreN) return null;   // (stopped, or another asked for, while it loaded)
+    this._scoreBuf = bufs[track];
     const s = a.createBufferSource(), g = a.createGain(), t = a.currentTime;
     s.buffer = this._scoreBuf; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + fade);
     s.connect(g); g.connect(musicBus); s.start(t, Math.max(0, Math.min(at, this._scoreBuf.duration - 1)));
     const h = this._score = { s, g, at, t0: t };
     s.onended = () => { if (this._score === h) this._score = null; };
     return h;
+  },
+  async scoreLoad(track) { const a = ctx(); if (!a) return; const bufs = this._scoreBufs ||= {}; if (bufs[track]) return; try { const r = await fetch(new URL(`../art/music/${track}.ogg`, import.meta.url)); bufs[track] = await a.decodeAudioData(await r.arrayBuffer()); } catch (e) {} },
+  // ---- the great moments of a siege: the field's cheer, a mine going up under a bastion, a mass of horse coming on —
+  //  recorded (art/sfx/cheer_*, mineblast_*, charge_*), heard from where they are ----
+  big(kind, at = null, vol = 1) {
+    const a = ctx(); if (!a) return false;
+    const D = shotDistance(at), v = vol * Math.max(0.25, 1 - D / 900), out = shotOut(a, D, kind === "mineblast" ? 2 : 1);
+    return recorded(a, kind, [[out.dry, 1.2 * v], [out.wet, 0.7 * v]], a.currentTime + (kind === "cheer" ? 0 : D / 343), kind === "cheer" ? [0.93, 1.07] : [0.97, 1.03]);
+  },
+  // the score swelling (or sinking) to `vol` over `secs`, evenly to the ear, from wherever it is now
+  scoreSwell(vol, secs) {
+    const h = this._score, a = ctx(); if (!h || !a) return;
+    const t = a.currentTime;
+    try { h.g.gain.cancelScheduledValues(t); h.g.gain.setValueAtTime(Math.max(0.0001, h.g.gain.value), t); h.g.gain.exponentialRampToValueAtTime(Math.max(0.0001, vol), t + secs); } catch (e) {}
   },
   scoreOff(fade = 2) {
     const h = this._score; this._score = null; this._scoreN = (this._scoreN || 0) + 1;

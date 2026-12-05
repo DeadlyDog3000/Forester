@@ -40,6 +40,7 @@ import { wayOfUniform, plateOf } from "./unitart.js";
 import { rekeyText } from "./keys.js";
 import { crateShow, warmCrate } from "./crateshow.js";
 import { standTroop } from "./troopview.js";
+import { siegeScript } from "./wien.js";
 import { initArmoury, unitsOf, setUnits, spend, TEAMS, TEAM_KEYS, ownsTeam, teamOpen, owns, fitTo, skinOf, skinArm, earn, grant, nextGoal, ducats, welcome, inKit, WEAPON_PRICE, NOT_IN_1683, buyWeapon, buyTeam, buyFinish, ownsFinish, finishOf, setFinish, FINISH, SLOTS, SLOT_NAME, Table, money, coinName, COINS, UPGRADES, ownsUp, buyUp, upsOf, paceOf, UP_FOCUS } from "./armoury.js";
 import { mountPainter } from "./paint.js";
 import { rollFor, regimentOf, muster as callRoll, vetSkill, vetBrave } from "./regiment.js";
@@ -435,7 +436,14 @@ function quickPlay() {
 //  the way back to it from the result)
 let storyNext = null;
 export function storyBattle(b, next) { lastMode = "story"; must = null; storyNext = next; stopAmbient(); startDuel({ bot: true, army: histArmy(b, 0) }); }
-function again() { if (lastMode === "story") { const f = storyNext; storyNext = null; lastMode = null; if (f) f(); return; } if (lastMode === "campaign") openCampaign(); else if (lastMode === "hist") openMuster("hist"); else if (lastMode === "bots" && !full()) firstBattle(); else if (lastMode === "bots" || lastMode === "ghost") openMuster("bots"); else if (lastMode === "challenge") playChallenge(); else if (lastMode === "duel") openMuster("duel"); else { openCamp(); quickPlay(); } }
+// (the Siege of Vienna: its acts fought one after another — see wien.js — each won going on to the next, each lost
+//  fought again from its start)
+let siegeAct = null;
+// (you a soldier of the garrison: a musket, and a sword at your side, whatever you carried last)
+const SIEGE_LO = { long: "musket", side: "none", blade: "sword" };
+function siegeBattle(b) { lastMode = "siege"; must = null; siegeAct = b; stopAmbient(); startDuel({ bot: true, army: histArmy(b, 0), freeLo: SIEGE_LO, male: true }); }
+window.__siege = id => siegeBattle(battleById(id || "wien1"));   // (for testing: the siege from any act)
+function again() { if (lastMode === "siege") { if (siegeAct) siegeBattle(siegeAct); else { lastMode = "hist"; openMuster("hist"); } return; } if (lastMode === "story") { const f = storyNext; storyNext = null; lastMode = null; if (f) f(); return; } if (lastMode === "campaign") openCampaign(); else if (lastMode === "hist") openMuster("hist"); else if (lastMode === "bots" && !full()) firstBattle(); else if (lastMode === "bots" || lastMode === "ghost") openMuster("bots"); else if (lastMode === "challenge") playChallenge(); else if (lastMode === "duel") openMuster("duel"); else { openCamp(); quickPlay(); } }
 
 // ---------------------------------------------------------------------------
 //  the muster: your arms, and your company from the purse — then Ready. (Against a player, both must be.)
@@ -710,7 +718,7 @@ function musterReady() {
     // (their colours — or, if they're yours too, another's, so the two sides can be told apart)
     const mineU = army().uniform, eu = H && (H.uniform !== mineU ? H.uniform : Object.keys(UNIFORMS).find(k => k !== mineU && !UNIFORMS[k].hist && !UNIFORMS[k].nat));
     startDuel({ bot: true, army: H ? { ...army(), enemyUniform: eu, ghost: H } : undefined }); return; }
-  if (k === "hist") { const P = histPick(), b = battleById(P.id); lastMode = "hist"; must = null; if (b.sea) { seaHist(b, P.side); return; } startDuel({ bot: true, army: histArmy(b, P.side) }); return; }
+  if (k === "hist") { const P = histPick(), b = battleById(P.id); lastMode = "hist"; must = null; if (b.sea) { seaHist(b, P.side); return; } if (b.acts) { siegeBattle(b.acts[0]); return; } startDuel({ bot: true, army: histArmy(b, P.side) }); return; }
   // (a duel in the demo: against a bot, at once — another player is the full game's)
   if (k === "duel") { lastMode = "duel"; must = null; if (full()) findMatch(); else startDuel({ bot: true }); return; }
   lastMode = "quick";
@@ -779,7 +787,7 @@ function drawHist(el) {
       <div class="hb-t"><b>${esc(b.name)}</b><span>${esc(b.date)} · ${esc(b.at)}</span></div>
       <p class="hb-brief">${esc(b.brief)}</p>
       <div class="pv-h">Fight for</div>
-      <div class="hb-sides">${b.sea ? b.sides.map((S, i) => `<button class="hb-side${P.side === i ? " on" : ""}" data-hs="${i}"><span class="hb-sn">${[...new Set(S.fleet.map(f => f.color || S.color))].map(c => `<span class="pv-sw"><i style="background:${c}"></i></span>`).join("")}<b>${esc(S.name)}</b></span><small>${esc(S.lead)} · ${S.fleet.length} ships</small><small class="hb-co">${i === P.side ? "<b>Yours:</b> " : ""}${ships(S.fleet)}</small></button>`).join("") : b.sides.map((S, i) => `<button class="hb-side${P.side === i ? " on" : ""}" data-hs="${i}"><span class="hb-sn">${S.cos.map(c => sw(c.uni)).join("")}<b>${esc(S.name)}</b></span><small>${esc(S.lead)}${b.fort === i ? " · holds the works" : ""}${S.cos.length > 1 ? ` · ${S.cos.length} companies` : ""}</small>${S.cos.map((c, j) => `<small class="hb-co">${i === P.side && !j ? "<b>Yours:</b> " : ""}${esc(UNIFORMS[c.uni].name)} — ${men(c)}</small>`).join("")}</button>`).join("")}</div>
+      <div class="hb-sides">${b.sea ? b.sides.map((S, i) => `<button class="hb-side${P.side === i ? " on" : ""}" data-hs="${i}"><span class="hb-sn">${[...new Set(S.fleet.map(f => f.color || S.color))].map(c => `<span class="pv-sw"><i style="background:${c}"></i></span>`).join("")}<b>${esc(S.name)}</b></span><small>${esc(S.lead)} · ${S.fleet.length} ships</small><small class="hb-co">${i === P.side ? "<b>Yours:</b> " : ""}${ships(S.fleet)}</small></button>`).join("") : (b.defendOnly ? b.sides.slice(0, 1) : b.sides).map((S, i) => `<button class="hb-side${P.side === i || b.defendOnly ? " on" : ""}" data-hs="${i}"><span class="hb-sn">${S.cos.map(c => sw(c.uni)).join("")}<b>${esc(S.name)}</b></span><small>${esc(S.lead)}${b.fort === i ? " · holds the works" : ""}${S.cos.length > 1 ? ` · ${S.cos.length} companies` : ""}</small>${S.cos.map((c, j) => `<small class="hb-co">${i === P.side && !j ? "<b>Yours:</b> " : ""}${esc(UNIFORMS[c.uni].name)} — ${men(c)}</small>`).join("")}</button>`).join("")}</div>
       <p class="pv-sn">${b.won == null ? "Neither side won it outright." : `In ${b.year}, ${esc(b.sides[b.won].name.replace(/^The /, "the "))} won the day.`} ${b.sea ? "You command the flagship; the other captains fight their own ships." : "You lead one company, and the bots lead the rest."}</p>
     </div>`;
 }
@@ -1419,7 +1427,8 @@ window.__duel = o => startDuel(o);   // (for the test scripts)
 window.__muster = k => openMuster(k);
 function startDuel(o) {
   stopAmbient();
-  const me = ctx.identity(), r = record();
+  // (o.male: a part only a man played in his day — a soldier of the Vienna garrison — whoever you made yourself)
+  const me0 = ctx.identity(), me = o.male && me0.look && isF(me0.look) ? { ...me0, look: { ...me0.look, body: "townsman" } } : me0, r = record();
   // a battle against another player: the host (the first of the two) chooses the ground and raises both companies; the
   // other waits for the field to be described to it, and builds the same
   if (o.net && o.battle) {
@@ -1800,6 +1809,9 @@ class Arena {
         const at = this.siege ? { side: this.siege.side, p: this.siege.anchor } : this.field.fortAt ? { side: this.fortSide, p: this.field.fortAt.anchor } : null;
         if (at) { const mine = this.cos.map((c, i) => [c, i]).filter(([c]) => c.al === at.side); mine.forEach(([, i], k) => { this.spawns[i] = this.clearSpot(at.p.x, at.p.z + (k - (mine.length - 1) / 2) * 9); }); }
       }
+      // (a company of a historical battle with its own place on the field — the Siege of Vienna's: the garrison behind its
+      //  breach, the hussars out beyond the Turkish camp — put there, in the town's own frame)
+      if (HB && this.siege && this.siege.wall && this.custom) this.hist.cos.forEach((H, i) => { if (H.at) { const W0 = this.siege.wall; this.spawns[i] = this.clearSpot(W0.ox + W0.ux * H.at.uu, W0.gateZ + H.at.v); } });
       if (!this.battle) this.orders[1].form = "loose";
       // (the woods' warriors fight in open order, each man to his own cover, as they always did — not in ranks)
       if (this.battle) this.orders.forEach((O, t) => { const U = this.coUni && this.coUni[t] || (this.uni && this.uni[this.alOf(t)]); if (U && /^warrior/.test(U.body || "") && t !== 0) O.form = "loose"; });
@@ -2194,6 +2206,7 @@ class Arena {
   steadyNow() { return !!this.battle && this.liveAt != null && G.time - this.liveAt < 60; }
   checkEnd() {
     if (this.over || this.ended || this.remote) return;
+    if (this.script && this.script.holdEnd && this.script.holdEnd()) return;
     // (over when your side's gone, or it's the only one left standing — of two sides or of four)
     // (a side whose every man left is running counts as beaten: the field is the other's)
     // (a band's drummer and fifer aren't a side still standing: with every fighting man of theirs running, it's over —
@@ -2217,6 +2230,8 @@ class Arena {
   //  a fight of companies: everyone in their places, the word given, and the field until one side's gone
   // ---------------------------------------------------------------------------
   beginBattle() {
+    // (a battle with a script of its own — the Siege of Vienna's acts: its mine, its relief, its music)
+    this.script = this.hist && this.hist.b && this.hist.b.script ? siegeScript(this, this.hist.b, { next: b => siegeBattle(b), done: () => { siegeAct = null; } }) : null;
     this.round = 1; this.live = false; this.ended = false; this.killed = 0; this.lost = 0; this.tookN = 0; this.clock = 0;
     this.rise();
     const pl = G.player, mine = this.spawns[0], theirs = this.spawns[1];
@@ -2630,7 +2645,13 @@ class Arena {
     }
   }
   // ---- the assault on a walled town: which side of the wall a man is, the ways in, and the ladders ----
-  outside(p) { const W = this.siege && this.siege.wall; return !!W && (p.x - W.ox) * W.ux < W.faceU - 0.3; }
+  outside(p) {
+    const W = this.siege && this.siege.wall; if (!W) return false;
+    const uu = (p.x - W.ox) * W.ux; if (uu >= W.faceU - 0.3) return false;
+    // (Vienna's bastions thrust out past the curtain's line: a man up on one is within the walls)
+    if (W.bast) { const v = p.z - W.gateZ; for (const pts of W.bast) { let inn = false; for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) { const [ui, vi] = pts[i], [uj, vj] = pts[j]; if ((vi > v) !== (vj > v) && uu < (uj - ui) * (v - vi) / (vj - vi) + ui) inn = !inn; } if (inn) return false; } }
+    return true;
+  }
   // (an open way in, nearest to him: a breach the guns made, a tower brought down, the gate hacked open)
   openWay(p) {
     const W = this.siege && this.siege.wall; if (!W || !this.field) return null;
@@ -2639,7 +2660,7 @@ class Arena {
       if (!b.down) continue;
       const d = Math.abs(b.z - p.z) + Math.abs(b.x - p.x) * 0.3; if (d >= bd) continue;
       bd = d; const deep = b.kind === "tower" ? 7 : 5;
-      best = { out: { x: b.x - W.ux * 3.2, z: b.z }, inn: { x: b.x + W.ux * deep, z: b.z }, b };
+      best = { out: b.out || { x: b.x - W.ux * 3.2, z: b.z }, inn: b.inn || { x: b.x + W.ux * deep, z: b.z }, b };
     }
     return best;
   }
@@ -2821,6 +2842,7 @@ class Arena {
     for (const m of (this.marks ||= []).slice()) { m.t += dt; m.mesh.material.opacity = Math.max(0, 0.8 * (1 - m.t / 2.6)); m.mesh.scale.setScalar(1 + m.t * 0.25); if (m.t > 2.6) { this.w.root.remove(m.mesh); this.marks.splice(this.marks.indexOf(m), 1); } }
     // (dead and watching: your eye on one of your own still standing)
     if (this.watching) this.watchTick();
+    if (this.script) try { this.script.tick(dt); } catch (e) { console.error(e); }
     this.drawHud();
   }
   // their officer: holds his ground at the works for a while (less if he's the stronger), then brings them on, a few
@@ -2829,7 +2851,7 @@ class Arena {
     if (this.netBattle) return;   // (the other company has its own commander: the other player)
     if (!this.custom) { this.command(1, this, dt); return; }
     // (a custom battle: every company but yours its own officer — your side's as well as the others')
-    for (let co = 1; co < this.cos.length; co++) if (this.alliesOf(co).length) this.command(co, this.kOf(co), dt);
+    for (let co = 1; co < this.cos.length; co++) if (this.alliesOf(co).length && !this.cos[co].scripted) this.command(co, this.kOf(co), dt);
   }
   // an officer's own reckoning, company by company (in any battle but a custom one, the other side's, kept on the arena)
   kOf(co) {
@@ -3518,6 +3540,7 @@ class Arena {
   //  player, only the pictures: the word's given on both games at once). Returns how long it runs.
   // ---------------------------------------------------------------------------
   intro() {
+    if (this.script && this.script.intro) { const D0 = this.script.intro(); if (D0) return D0; }
     const battle = this.battle, pl = G.player, D = battle ? 14 : 7.5;
     const P = (x, z, up) => ({ x, y: groundY(x, z) + up, z });
     const cen = l => l.length ? { x: l.reduce((a, u) => a + u.pos.x, 0) / l.length, z: l.reduce((a, u) => a + u.pos.z, 0) / l.length } : { x: C.x, z: C.z };
@@ -3627,6 +3650,7 @@ class Arena {
   // to look over)
   afterBattle(won) {
     if (this.over) return;
+    if (this.script && this.script.after && this.script.after(won)) return;
     // (a campaign's battle: its outcome back to the campaign the moment it's decided — not only once you've left the field)
     this.toCampaign(won, false);
     if (this.rec && this.rec.on && this.rec.t > 6) this.finish(won, false, true);
@@ -3741,12 +3765,12 @@ class Arena {
     }
     this.toCampaign(won, left);
     if (this.hist && !this.hist.b.campaign && !left) {
-      const HB = this.hist.b, sd = this.hist.side; histResult(HB.id, sd, won);
+      const HB = this.hist.b, sd = this.hist.side; if (!HB.act || HB.act === 3 || !won) histResult(HB.act ? "wien" : HB.id, sd, won);
       const asIt = HB.won == null ? null : (HB.won === sd) === won;
       $("pvpEndS").innerHTML += `<div class="pv-histend"><b>${asIt === null ? "As it was" : asIt ? "As it happened" : "History, changed"}</b> ${esc(HB.after[asIt === false ? 1 : 0])}</div>`;
     }
     if (lastMode === "story" && this.hist && this.hist.b.after) $("pvpEndS").innerHTML += `<div class="pv-histend"><b>${won && !left ? "As it happened" : "The city held all the same"}</b> ${esc(this.hist.b.after[won && !left ? 0 : 1])}</div>`;
-    $("pvpAgain").textContent = lastMode === "campaign" ? "Back to the campaign" : lastMode === "story" ? "Back to the story" : "Again";
+    $("pvpAgain").textContent = lastMode === "campaign" ? "Back to the campaign" : lastMode === "story" ? "Back to the story" : lastMode === "siege" ? (siegeAct ? "Fight it again" : "Back to the battles") : "Again";
     $("pvpLoadout").classList.toggle("hidden", lastMode === "story" || cmpB);
     if (!full()) $("pvpEndS").innerHTML += `<div class="pv-demo">That's the demo's battle. The full game has every battle and duel against bots and players, the historical battles, the campaign and the whole story. <button class="btn" data-demo-buy="1">The full game</button></div>`;
     endReplay(rec);

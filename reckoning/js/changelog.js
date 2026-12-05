@@ -7,6 +7,19 @@
 
 export const CHANGELOG = [
   {
+    v: "1.99.303", date: "5 December 2026", title: "The Siege of Vienna",
+    items: [
+      "A new historical battle: The Siege of Vienna, the whole of it, in three acts on the Burg front. In July you hold the walls against the Turks' storming parties while their guns pound the city. On 4 September their great mine blows the face off the Burg bastion, and you fight the Janissaries up the breach and back through the streets to the barricades across the square. On 12 September comes the last assault, and then the relief.",
+      "Vienna as it stood: the Burg and Löbel bastions out in their dry ditch with a sentry box on each point, the Burg gate between them, the ravelin, the counterscarp and covered way with its palisade, and the Turks' trenches zigzagging up the glacis behind their gabions. Behind the walls are the Hofburg, tall plastered houses, and St. Stephen's with its patterned roof and its great south tower over everything.",
+      "Each act opens on its own film, and a card of what happened in between carries you to the next.",
+      "The finale: Sobieski's winged hussars come down on the Turkish camp in a cutscene, the Ottoman army breaks, the walls cheer, and the Ode to Joy plays as you go out through your own gate to run them off.",
+      "Winged hussars now wear their wings, the tall feathered frames on their backs, in battle and on the kingdom card.",
+      "Walled towns' ground is drawn far finer under their works: walking up a rampart, a ditch's side or a trench, you no longer see under the ground.",
+      "Storming parties' ladders stand against the wall's face, so the men on them no longer climb through the stone.",
+      "Words of command are always shouted in a man's voice.",
+    ],
+  },
+  {
     v: "1.99.302", date: "5 December 2026", title: "A crown's own men, and thicker smoke",
     items: [
       "Looking over a kingdom in the muster's Kingdoms tab, its own troop now stands on its card in 3D — the Janissary, the winged hussar, the Tatar horse archer — in his own coat, with his own arms and horse, just as he fights. He turns slowly; drag him to turn him yourself. A kingdom with two troops of its own has a button for each; one with none shows its line infantry.",

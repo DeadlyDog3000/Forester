@@ -422,6 +422,9 @@ export function rankDress(look, rank, u) {
 //     with a worsted lace on the hat, so they were found in the smoke;
 //   the King's Musketeers: the blue casaque over the red coat, laced in silver, the plume white.
 export function armDress(look, kind, u) {
+  // (the winged hussar: his wings on his back, whatever coat he's in — see models.js dressWings; any other man is given
+  //  them by setting wings: true on his look)
+  if (look && kind === "hussar") look = { ...look, wings: true };
   if (!look || !u || !kind || /^(janissary|haiduk|strelets|warrior)/.test(look.body || "")) return look;
   const key = Object.keys(UNIFORMS).find(k => UNIFORMS[k] === u) || "", out = { ...look }, buff = 0xb89c6c, boots = 0x231810;
   if (kind === "grenadier") { out.hat = "raider"; out.hatColor = 0x3a2a1c; out.trim = [{ k: "bag", c: [u.vest, 0xd8c8a0] }]; }
@@ -1769,8 +1772,9 @@ export class Orders {
     //  thirteen of them, three only past thirty-six — a line wider than it is deep — each rank a pace and a half behind
     //  the one before, standing in its gaps so it can fire past them)
     if (this.form === "line") {
-      const R = n > 36 ? 3 : n > 12 ? 2 : 1, per = Math.ceil(n / R), rk = Math.floor(i / per), j = i % per, m = rk < R - 1 ? per : n - per * (R - 1);
-      a = (j - (m - 1) / 2) * 1.05 + (rk % 2) * 0.52; b = -rk * 1.5;
+      // (a company may be told its own: horse knee to knee in one long rank, a horse's width and more to a man)
+      const R = this.ranks || (n > 36 ? 3 : n > 12 ? 2 : 1), per = Math.ceil(n / R), rk = Math.floor(i / per), j = i % per, m = rk < R - 1 ? per : n - per * (R - 1), sp = this.spread || 1.05;
+      a = (j - (m - 1) / 2) * sp + (rk % 2) * sp / 2; b = -rk * 1.5 * Math.max(1, sp / 1.05);
     }
     else if (this.form === "column") { a = (i % 2 - 0.5) * 1.2; b = -Math.floor(i / 2) * 1.5; }
     else if (this.form === "square") { const per = Math.max(1, Math.ceil(n / 4)), sideI = i % 4, k = Math.floor(i / 4), half = per * 0.8 + 0.8, t = (k - (per - 1) / 2) * 1.6; [a, b] = [[t, half], [half, -t], [-t, -half], [-half, t]][sideI]; }

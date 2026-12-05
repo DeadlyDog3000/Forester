@@ -60,6 +60,45 @@ export const BATTLES = [
       { name: "Denmark", lead: "King Christian V", hold: 12, cos: [{ uni: "danish", muster: { musketeer: 14, pike: 6 }, guns: 1 }, { uni: "danish", muster: { musketeer: 10, pike: 4, cavalry: 4 } }, { uni: "danish", muster: { musketeer: 12, pike: 4, grenadier: 2 }, guns: 1 }] },
     ],
   },
+  // THE SIEGE OF VIENNA: not one field but the whole of it, in three acts fought one after the other on the Burg front —
+  // the walls held through the summer, the breach the Turks' mine blew in September and the fight for the streets behind
+  // it, and the day the relief came over the Kahlenberg and the winged hussars rode into the Turkish camp. You are with
+  // the garrison (see wien.js, which runs it). acts: each a field of its own, as a battle's; script: what happens in it.
+  (() => {
+    const field = (battered, more = {}, things = []) => ({ ramp: [46, 0, 380, 24], hills: [{ u: 320, v: -150, r: 120, h: 52 }, { u: 360, v: 160, r: 140, h: 40 }], r2: 400, trenches: true, ...more,
+      things: [["town", -1, 3, 1, 1683, battered, "vienna"], ["tents", 118, 190, -100, 100, 40], ["tents", 200, 240, -40, 40, 10, "green"], ...things] });
+    const garrison = (extra = {}) => ({ name: "The garrison of Vienna", lead: "Count Ernst Rüdiger von Starhemberg", hold: 999, cos: [
+      { uni: "imperial", muster: { musketeer: 14, pike: 4, grenadier: 3 }, guns: 2, ...extra.a },
+      { uni: "imperial", muster: { militia: 12, musketeer: 4 }, guns: 1, call: { militia: "Burgher" }, ...extra.b }] });
+    const turks = (cos, hold) => ({ name: "The Ottoman army", lead: "Grand Vizier Kara Mustafa Pasha", hold, cos });
+    return {
+      id: "wien", name: "The Siege of Vienna", date: "14 July – 12 September 1683", year: 1683, lon: 16.37, lat: 48.21, at: "The Burg front, Vienna",
+      hour: "afternoon", cloud: 0.2, mist: 0, fort: null, won: 0, you: 0, defendOnly: true,
+      map: field(0),
+      brief: "Kara Mustafa has brought the whole Ottoman army to the Emperor's city. Count Starhemberg holds it with eleven thousand soldiers and the burghers, behind the Burg and Löbel bastions, for two months, through mines, storms and sickness, waiting for the relief. Three acts: the walls in July, the breach in September, and the day the hussars came.",
+      after: ["The relief army came down the Kahlenberg, and Sobieski's winged hussars broke the Turkish army in a single charge. Kara Mustafa fled; the siege was over that evening. The Ottomans would never stand before Vienna again.", "Here Vienna fell, and the road into the heart of Europe lay open to the Sultan."],
+      sides: [garrison(), turks([{ uni: "ottoman", muster: { janissary: 12, musketeer: 6 }, guns: 2 }, { uni: "ottoman", muster: { janissary: 8, bow: 6, sword: 6 } }], 20)],
+      acts: [
+        { id: "wien1", act: 1, name: "The Siege of Vienna", year: 1683, lon: 16.37, lat: 48.21, title: "The Walls", date: "July 1683", at: "The Burg front, Vienna", hour: "afternoon", cloud: 0.25, mist: 0, fort: null, won: 0, you: 0, script: "wien1",
+          map: field(0),
+          brief: "The Turks have dug their trenches up the glacis to the Burg and Löbel bastions. Their storming parties come over the ditch with ladders. Hold the walls.",
+          after: ["The storm was thrown back from the walls. But the Turks only dug deeper: under the Burg bastion, their miners were already at work.", "The Turks are over the walls."],
+          sides: [garrison(), turks([{ uni: "ottoman", muster: { janissary: 12, musketeer: 6, grenadier: 2 }, guns: 2 }, { uni: "ottoman", muster: { janissary: 8, bow: 6, sword: 6 } }, { uni: "ottoman", muster: { musketeer: 10, sword: 8 }, guns: 1 }], 14)] },
+        { id: "wien2", act: 2, name: "The Siege of Vienna", year: 1683, lon: 16.37, lat: 48.21, title: "The Breach", date: "4 September 1683", at: "The Burg bastion, Vienna", hour: "evening", cloud: 0.35, mist: 0.1, fort: null, won: 0, you: 0, script: "wien2",
+          map: field(0.12, { breach: -40 }, [["retrench"]]),
+          brief: "The Turks' great mine has gone up under the Burg bastion and torn its face open. The Janissaries are coming up the rubble into the city. Hold the breach — and the streets behind it.",
+          after: ["The Janissaries were driven back down the breach, and the garrison walled it up again behind them with anything it could carry. Vienna had days left.", "The Janissaries are in the streets."],
+          sides: [garrison({ a: { at: { uu: 6, v: -32 } }, b: { at: { uu: 36, v: -4 } } }), turks([{ uni: "ottoman", muster: { janissary: 16, grenadier: 4 } }, { uni: "ottoman", muster: { janissary: 10, sword: 8 }, guns: 1 }, { uni: "ottoman", muster: { musketeer: 10, sword: 8, bow: 4 }, hold: 999, wave: 1 }], 4)] },
+        { id: "wien3", act: 3, name: "The Siege of Vienna", year: 1683, lon: 16.37, lat: 48.21, title: "The Relief", date: "12 September 1683", at: "The Burg front, Vienna", hour: "afternoon", cloud: 0.15, mist: 0, fort: null, won: 0, you: 0, script: "wien3",
+          map: field(0.22, { breach: -40 }, [["retrench"]]),
+          brief: "Rockets over the Kahlenberg: the relief has come. The Turks throw everything at the walls one last time before it reaches them. Hold on.",
+          after: ["The winged hussars broke the Ottoman army in a single charge, and the garrison came out through its own breach to drive the Turks from their trenches. The siege of Vienna was over.", "Here Vienna fell on the very day help came."],
+          sides: [{ ...garrison({ a: { at: { uu: 14, v: -22 } }, b: { at: { uu: 14, v: 26 } } }), cos: [...garrison({ a: { at: { uu: 14, v: -22 } }, b: { at: { uu: 14, v: 26 } } }).cos,
+              { uni: "polish", muster: { hussar: 30 }, at: { uu: -85, v: -130 }, hold: 999, hussars: true }] },
+            turks([{ uni: "ottoman", muster: { janissary: 14, musketeer: 6 }, guns: 2 }, { uni: "ottoman", muster: { janissary: 10, sword: 8, bow: 4 } }, { uni: "ottoman", muster: { musketeer: 10, sword: 8, cavalry: 4 }, guns: 1, call: { cavalry: "Sipahi" } }], 6)] },
+      ],
+    };
+  })(),
   {
     id: "vienna", name: "Vienna", date: "12 September 1683", year: 1683, lon: 16.3, lat: 48.27, at: "The Kahlenberg, before Vienna",
     hour: "afternoon", cloud: 0.15, mist: 0, fort: null, won: 0, you: 0,
@@ -150,7 +189,7 @@ export const BATTLES = [
     ],
   },
 ];
-export const battleById = id => BATTLES.find(b => b.id === id) || null;
+export const battleById = id => BATTLES.find(b => b.id === id) || BATTLES.flatMap(b => b.acts || []).find(b => b.id === id) || null;
 
 // which you've won, and on which side — kept on this computer
 const KEY = "reckoning.history.v1";
@@ -165,11 +204,11 @@ export function histResult(id, side, won) {
 // the army a battle gives you: your company and the others as history had them, on the side you've chosen, set out as
 // pvp.js's army() would be
 export function histArmy(b, side) {
-  const mine = b.sides[side], theirs = b.sides[1 - side], cos = [...mine.cos.map(c => ({ ...c, al: 0, hold: mine.hold })), ...theirs.cos.map(c => ({ ...c, al: 1, hold: theirs.hold }))];
+  const mine = b.sides[side], theirs = b.sides[1 - side], cos = [...mine.cos.map(c => ({ ...c, al: 0, hold: c.hold ?? mine.hold })), ...theirs.cos.map(c => ({ ...c, al: 1, hold: c.hold ?? theirs.hold }))];
   const men = c => Object.values(c.muster).reduce((t, n) => t + n, 0);
   return {
     battle: true, vs: "bots", purse: 900,
-    hist: { id: b.id, side, cos, b: b.campaign ? b : undefined },
+    hist: { id: b.id, side, cos, b: b.campaign || b.act ? b : undefined },
     sides: [mine.cos.length, theirs.cos.length],
     uniform: mine.cos[0].uni, enemyUniform: theirs.cos[0].uni,
     ground: b.fort == null ? "open" : b.fort === side ? "ours" : "theirs",

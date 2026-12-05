@@ -355,14 +355,26 @@ export class Wilds extends WorldBase {
   buildChunk(ci, cj) {
     const L = this.land, x0 = ci * CHUNK, z0 = cj * CHUNK, g = new THREE.Group();
     // the ground: one sheet, its colour and slope blended from corner to corner
-    const geo = new THREE.PlaneGeometry(CHUNK, CHUNK, SEG, SEG); geo.rotateX(-Math.PI / 2); geo.translate(x0 + CHUNK / 2, 0, z0 + CHUNK / 2);
+    // (under a walled town's works — its ditch, its rampart, the trenches before it — the ground is cut far finer than
+    //  four-metre facets can draw it: there a piece is drawn in one-metre facets, or the drawn ground bridged the ditch
+    //  and stood over the slopes, and walking up them you saw under it. Its edges toward a plain piece follow that
+    //  piece's coarser line, so the two meet without a crack)
+    const fz = this.fineZone, isFine = (a, b) => !!fz && a * CHUNK < fz.x1 && (a + 1) * CHUNK > fz.x0 && b * CHUNK < fz.z1 && (b + 1) * CHUNK > fz.z0;
+    const fine = isFine(ci, cj), S = fine ? SEG * 4 : SEG;
+    const geo = new THREE.PlaneGeometry(CHUNK, CHUNK, S, S); geo.rotateX(-Math.PI / 2); geo.translate(x0 + CHUNK / 2, 0, z0 + CHUNK / 2);
     const p0 = geo.attributes.position;
     for (let i = 0; i < p0.count; i++) p0.setY(i, L.heightAt(p0.getX(i), p0.getZ(i)));
+    if (fine) {
+      const n = S + 1, k = S / SEG, at = (i, j) => j * n + i;
+      const edge = (lineOf, plain) => { if (!plain) return; for (let t = 0; t < n; t++) { if (t % k === 0) continue; const a = t - t % k, b = a + k, f = (t % k) / k, [ia, ja] = lineOf(a), [ib, jb] = lineOf(b), [it, jt] = lineOf(t); p0.setY(at(it, jt), p0.getY(at(ia, ja)) * (1 - f) + p0.getY(at(ib, jb)) * f); } };
+      // (PlaneGeometry rotated flat: column i runs with x, row j with z, row 0 at the piece's low-z edge)
+      edge(t => [t, 0], !isFine(ci, cj - 1)); edge(t => [t, S], !isFine(ci, cj + 1)); edge(t => [0, t], !isFine(ci - 1, cj)); edge(t => [S, t], !isFine(ci + 1, cj));
+    }
     const ng = geo.toNonIndexed(); geo.dispose();
     // (each corner its own colour and its own slope, from the land itself — so the ground blends and rolls as the
     //  story's woods do, and the pieces meet without a seam; one flat colour and one flat face to each facet laid it
     //  out as a mosaic)
-    const pos = ng.attributes.position, cols = new Float32Array(pos.count * 3), nors = new Float32Array(pos.count * 3), c = new THREE.Color(), memo = new Map(), e = CHUNK / SEG * 0.5;
+    const pos = ng.attributes.position, cols = new Float32Array(pos.count * 3), nors = new Float32Array(pos.count * 3), c = new THREE.Color(), memo = new Map(), e = CHUNK / S * 0.5;
     const vn = (x, z) => { const i = Math.floor(x), j = Math.floor(z), fx = x - i, fz = z - j, u = fx * fx * (3 - 2 * fx), v = fz * fz * (3 - 2 * fz);
       return (hash(i, j) * (1 - u) + hash(i + 1, j) * u) * (1 - v) + (hash(i, j + 1) * (1 - u) + hash(i + 1, j + 1) * u) * v; };
     for (let t = 0; t < pos.count; t++) {

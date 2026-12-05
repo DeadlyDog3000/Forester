@@ -83,5 +83,7 @@ export function lookOpts(l, name) {
     skinColor: l.skin, hairColor: l.hair, eyeColor: l.eyes ?? undefined, linenColor: l.linen ?? undefined, stockingsColor: l.stockings ?? undefined, trim: style === "none" ? undefined : l.trim,
     scale: l.height || 1, build: l.build || 1, headScale: l.head && l.head !== 1 ? l.head : undefined, hide: hide.length ? hide : undefined,
     // (the marks of rank — a sash, a gorget — on the coat of a man of rank: see battle.js rankDress)
-    waistSash: l.waistSash ?? undefined, gorget: l.gorget ?? undefined, cuirass: l.cuirass ?? undefined };
+    waistSash: l.waistSash ?? undefined, gorget: l.gorget ?? undefined, cuirass: l.cuirass ?? undefined,
+    // (a winged hussar's wings on his back: see models.js dressWings)
+    wings: l.wings || undefined };
 }
