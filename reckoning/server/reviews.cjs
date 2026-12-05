@@ -26,7 +26,7 @@
 // Signed in by a token in the Authorization header ("Bearer …"), handed out at signup and login. Passwords are kept
 // only as scrypt hashes, each with its own salt; tokens only as their sha256, so the file on disk can't sign anyone in.
 // The keeper of the site can take down any review: POST /reviews/delete with the token in <data>/reviews.admin as
-// X-Admin. Everything is in <data>/reviews.json, written whole (to a .tmp, then renamed) whenever it changes.
+// X-Admin, or signed in as one of ADMIN_USERS (/reviews/me says admin: true for them). Everything is in <data>/reviews.json, written whole (to a .tmp, then renamed) whenever it changes.
 
 const fs = require("fs"), path = require("path"), crypto = require("crypto");
 
@@ -36,6 +36,8 @@ const SESSION_DAYS = 90;
 const THREAD_RX = /^[a-z0-9]+(-[a-z0-9]+)*$/;   // a mod's slug, as on the mods page
 const COMMENT_MAX = 1500, THREAD_KEEP = 2000, TAGS_MAX = 5;
 const USER_RX = /^[A-Za-z0-9][A-Za-z0-9_ .-]{1,22}[A-Za-z0-9]$/;
+// (the site's moderators: these accounts, signed in, can take down any review or comment, as the X-Admin key can)
+const ADMIN_USERS = new Set(["devdog"]);
 
 module.exports = function makeReviews({ dataDir, log = () => {} }) {
   const file = dataDir ? path.join(dataDir, "reviews.json") : null;
@@ -83,6 +85,7 @@ module.exports = function makeReviews({ dataDir, log = () => {} }) {
     return a ? { key: s.user, name: a.name } : null;
   };
   const isAdmin = req => {
+    const w = whoIs(req); if (w && ADMIN_USERS.has(w.key)) return true;
     try {
       const want = adminFile && fs.existsSync(adminFile) ? fs.readFileSync(adminFile, "utf8").trim() : "";
       const got = String(req.headers["x-admin"] || "");
@@ -123,7 +126,7 @@ module.exports = function makeReviews({ dataDir, log = () => {} }) {
     const route = u.pathname.slice("/reviews/".length);
     const me = whoIs(req);
 
-    if (req.method === "GET" && route === "me") return send(res, 200, { user: me ? me.name : null });
+    if (req.method === "GET" && route === "me") return send(res, 200, { user: me ? me.name : null, admin: !!me && ADMIN_USERS.has(me.key) });
     if (req.method === "GET" && route === "list") {
       const game = String(u.searchParams.get("game") || "");
       if (!GAMES.has(game)) return send(res, 400, { error: "No such game." });
