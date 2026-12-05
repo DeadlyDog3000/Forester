@@ -722,7 +722,7 @@ function drawArmy() {
   const tr = (k, T, n, cost, max) => `<div class="pv-tr">${k !== "guns" && plateOf(wayOfUniform(A.uniform), k) ? `<img class="pv-tr-img" src="${plateOf(wayOfUniform(A.uniform), k)}" alt="">` : ""}<span class="pv-tr-n"><b>${T.name || T}</b><small>${T.note || ""}</small></span><i>${cost}</i><button data-tr="${k}" data-d="-1"${n <= 0 ? " disabled" : ""}>−</button><input class="pv-tr-c" data-trn="${k}" value="${n}" inputmode="numeric" maxlength="3" title="Type how many"><button data-tr="${k}" data-d="1"${cost > left || n >= max ? " disabled" : ""}>+</button></div>`;
   const muster = A.battle ? `<div class="pv-purse">${A.vs === "player" ? (() => { const guest = must && must.kind === "mp" && must.side === 1, host = must && must.kind === "mp" && must.side === 0; return `${Object.entries(PURSES).map(([v, n]) => `<button class="pv-gr${(guest ? A.purse === +v : A.ppurse === +v) ? " on" : ""}" data-ppurse="${v}"${guest || (host && must.theirs) ? " disabled" : ""}><b>${n}</b><small>${v} thalers</small></button>`).join("")}<span class="pv-pf">The purse: <b>${A.purse}</b> thalers each${guest ? ` — ${esc(must.foe.name || "the host")} chooses the size of battle` : host ? (must.theirs ? ` — ${esc(must.foe.name || "the other player")} is ready, so the size of battle is set` : " — you're the host: the size of battle is yours to choose") : ""}</span>`; })() : Object.entries(PURSES).map(([v, n]) => `<button class="pv-gr${A.purse === +v ? " on" : ""}" data-purse="${v}"><b>${n}</b><small>${v} thalers</small></button>`).join("")}
       <div class="pv-spent"><i style="width:${Math.min(100, spent / A.purse * 100).toFixed(1)}%"></i><span>${spent} of ${A.purse} thalers spent · ${menOf(A)} men${A.guns ? `, ${A.guns} gun${A.guns > 1 ? "s" : ""}` : ""}</span></div></div>
-    <div class="pv-muster">${Object.entries(TROOPS).filter(([k]) => mayRaise(A.uniform, k, true)).map(([k, T]) => tr(k, lockOn() ? { ...T, note: `${T.note} · <b style="color:${rarityById(rarityOf(A.uniform, k)).col}">${rarityById(rarityOf(A.uniform, k)).name}</b>${boostOf(A.uniform, k) > 1 ? ` · +${((boostOf(A.uniform, k) - 1) * 100).toFixed(1)}% harm` : ""}` } : T, A.muster[k] | 0, T.cost, MAX_MEN - menOf(A) + (A.muster[k] | 0))).join("")}${lockOn() ? `<div class="pv-sn">More troops come out of crates — the Crates tab.</div>` : ""}${tr("guns", { name: "Guns", note: "Field gun, two crew" }, A.guns, GUN_COST, MAX_GUNS)}</div>${A.vs === "player" ? "" : drillRow(A) + bandRow(A, left) + supplyRow(A, left) + regimentRow(A)}` : "";
+    <div class="pv-muster">${Object.entries(TROOPS).filter(([k]) => mayRaise(A.uniform, k, true)).map(([k, T]) => tr(k, lockOn() ? { ...T, note: `${T.note} · <b style="color:${rarityById(rarityOf(A.uniform, k)).col}">${rarityById(rarityOf(A.uniform, k)).name}</b>${boostOf(A.uniform, k) > 1 ? ` · +${((boostOf(A.uniform, k) - 1) * 100).toFixed(1)}% harm` : ""}` } : T, A.muster[k] | 0, T.cost, MAX_MEN - menOf(A) + (A.muster[k] | 0))).join("")}${lockOn() ? `<div class="pv-sn">More troops come out of crates — the Crates tab.</div>` : ""}${tr("guns", { name: "Guns", note: "Field gun, two crew" }, A.guns, GUN_COST, gunsMax(A.uniform))}</div>${A.vs === "player" ? "" : drillRow(A) + bandRow(A, left) + supplyRow(A, left) + regimentRow(A)}` : "";
   if (!A.battle) { el.innerHTML = ""; return; }
   const locked = must && must.mine;
   el.classList.toggle("locked", !!locked);
@@ -815,10 +815,10 @@ function sidesRow(A) {
 function typedCount(input) {
   const k = input.dataset.trn, A = army(), v = Math.max(0, parseInt(input.value, 10) || 0), guns = k === "guns", cur = guns ? A.guns | 0 : A.muster[k] | 0;
   const cost = guns ? GUN_COST : TROOPS[k].cost, left = A.purse - spentOf(A);
-  const most = Math.min(cur + Math.floor(Math.max(0, left) / cost), guns ? MAX_GUNS : MAX_MEN - menOf(A) + cur), n = Math.min(v, most);
+  const most = Math.min(cur + Math.floor(Math.max(0, left) / cost), guns ? gunsMax(A.uniform) : MAX_MEN - menOf(A) + cur), n = Math.min(v, most);
   if (guns) setArmy({ guns: n }); else setArmy({ muster: { ...A.muster, [k]: n } });
   drawArmy(); window.__uisfx && window.__uisfx.click && window.__uisfx.click();
-  if (n < v) UI.hint(n === most && most < (guns ? MAX_GUNS : MAX_MEN) ? `The purse runs to ${n}.` : `No more than ${n} on the field.`, 2.5);
+  if (n < v) UI.hint(n === most && most < (guns ? gunsMax(A.uniform) : MAX_MEN) ? `The purse runs to ${n}.` : `No more than ${n} on the field.`, 2.5);
 }
 function armyClick(e) {
   const b = e.target.closest("button"); if (!b || (must && must.mine)) return;
@@ -1040,6 +1040,8 @@ export const GUN_COST = 160;
 export const PURSES = { 500: "A skirmish", 900: "A battle", 1500: "A great battle", 2000: "An epic battle", 2500: "A magnificent battle", 3500: "A grand battle", 5000: "A great war" };
 // (the most a side can field: room enough for the biggest purse to be spent on men, not left in the chest)
 const MAX_MEN = 90, MAX_GUNS = 4;
+// (the nations of the woods had a captured gun at the most — one to a battle, never a battery)
+const gunsMax = team => wayOfUniform(team) === "woods" ? 1 : MAX_GUNS;
 export const spentOf = A => Object.entries(A.muster || {}).reduce((t, [k, n]) => t + (TROOPS[k] ? TROOPS[k].cost * n : 0), 0) + (A.guns | 0) * GUN_COST + (A.ride ? RIDE_COST : 0) + (A.bands || []).length * BAND_COST + groundCost(A) + (A.vs !== "player" ? (A.supplies | 0) * SUPPLY_COST : 0);
 // (a band — a drummer and a fifer — hired in the muster for one arm, to march with it)
 export const BAND_COST = 40;
@@ -1166,7 +1168,7 @@ const lockOn = () => !!must && (must.kind === "bots" || must.kind === "mp");
 const mayRaise = (team, k, own) => own && lockOn() ? unlocked(team, k) : troopOk(team, k);
 function fitMuster(m, guns, purse, ride = false, team = null, own = false) {
   const out = {}; for (const k in TROOPS) out[k] = mayRaise(team, k, own) ? Math.max(0, Math.min(MAX_MEN, (m && m[k]) | 0)) : 0;
-  guns = Math.max(0, Math.min(MAX_GUNS, guns | 0));
+  guns = Math.max(0, Math.min(gunsMax(team), guns | 0));
   const A = { muster: out, guns, ride };
   // (over the purse: a gun given up first, then the dearest men)
   while (spentOf(A) > purse) { if (A.guns) { A.guns--; continue; } const k = Object.keys(TROOPS).filter(k => out[k]).sort((a, b) => TROOPS[b].cost - TROOPS[a].cost)[0]; if (!k) break; out[k]--; }
@@ -1180,7 +1182,7 @@ function fitMuster(m, guns, purse, ride = false, team = null, own = false) {
 //  horse, and as many guns as the purse would bear; not bows, crossbows and axes, which the age had left behind)
 function botMuster(purse, team = null, gen = 0) {
   const sharp = gen > 0.6;
-  const guns = sharp ? Math.min(MAX_GUNS, purse >= 3000 ? 4 : purse >= 2000 ? 3 : purse >= 900 ? 2 : 1) : purse >= 2000 ? 2 + (Math.random() < 0.5 ? 1 : 0) : purse >= 900 ? 1 + (Math.random() < 0.5 ? 1 : 0) : Math.random() < 0.4 ? 1 : 0, m = {};
+  const guns0 = sharp ? Math.min(MAX_GUNS, purse >= 3000 ? 4 : purse >= 2000 ? 3 : purse >= 900 ? 2 : 1) : purse >= 2000 ? 2 + (Math.random() < 0.5 ? 1 : 0) : purse >= 900 ? 1 + (Math.random() < 0.5 ? 1 : 0) : Math.random() < 0.4 ? 1 : 0, guns = Math.min(gunsMax(team), guns0), m = {};
   let left = purse - guns * GUN_COST;
   const pick0 = () => { const r = Math.random(); return sharp ? (r < 0.5 ? "musketeer" : r < 0.62 ? "grenadier" : r < 0.78 ? "pike" : r < 0.84 ? "sword" : "cavalry") : r < 0.44 ? "musketeer" : r < 0.52 ? "grenadier" : r < 0.62 ? "pike" : r < 0.72 ? "crossbow" : r < 0.81 ? "bow" : r < 0.89 ? "sword" : r < 0.94 ? "axe" : "cavalry"; };
   // (only the men its colours raise: drawn again till one is, the bowmen of the Tatars, say, in place of musketeers)

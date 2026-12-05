@@ -1038,8 +1038,8 @@ function fight(o) {
     cloud: s === 3 ? 0.7 : s === 2 ? 0.5 : s === 0 ? 0.35 : 0.1, mist: s === 2 ? 0.3 : s === 3 ? 0.25 : 0,
     fort: null, won: undefined, you: 0,
     sides: [
-      { name: NATIONS[C.me].name, lead: "you", hold: o.attack ? undefined : 999, cos: [{ uni: UNI_OF[C.me], muster: { ...o.pick.men }, guns: fieldCap(myTech, o.pick.guns | 0), brave: braveMul(g), tech: myTech }, ...(ally && !o.walls ? [{ uni: UNI_OF[ally], muster: muster(ally, 14), guns: 1 }] : [])] },
-      { name: NATIONS[o.foe].name, lead: "their officers", hold: o.attack ? 999 : undefined, cos: [{ uni: UNI_OF[o.foe] === UNI_OF[C.me] ? (UNI_OF[C.me] === "imperial" ? "bavarian" : "imperial") : UNI_OF[o.foe], muster: theirMuster, tech: foeTech, guns: o.convoy ? 0 : fieldCap(foeTech, Math.min(3, foeGuns, Math.ceil(theirs / 15))), brave: theirBrave }] },
+      { name: NATIONS[C.me].name, lead: "you", hold: o.attack ? undefined : 999, cos: [{ uni: UNI_OF[C.me], muster: { ...o.pick.men }, guns: nwGuns(C.me, fieldCap(myTech, o.pick.guns | 0)), brave: braveMul(g), tech: myTech }, ...(ally && !o.walls ? [{ uni: UNI_OF[ally], muster: muster(ally, 14), guns: 1 }] : [])] },
+      { name: NATIONS[o.foe].name, lead: "their officers", hold: o.attack ? 999 : undefined, cos: [{ uni: UNI_OF[o.foe] === UNI_OF[C.me] ? (UNI_OF[C.me] === "imperial" ? "bavarian" : "imperial") : UNI_OF[o.foe], muster: theirMuster, tech: foeTech, guns: o.convoy ? 0 : nwGuns(o.foe, fieldCap(foeTech, Math.min(3, foeGuns, Math.ceil(theirs / 15)))), brave: theirBrave }] },
     ],
     // (a battle in the open field: ground of its own — a rise one side holds, knolls, maybe a brook to ford or a hamlet
     //  on a flank — the same for both crowns of a campaign played together, from where and when it's fought)
@@ -1491,8 +1491,10 @@ function musterFor(o) {
   });
 }
 // the muster itself: { title, regs (your regiments), foe (a line on the other side), onGo(pick), onAuto (or none) }
+// (a nation of the woods takes one gun to a battle at the most: a captured piece, never a battery)
+const nwGuns = (id, n) => NATIONS[id] && NATIONS[id].nw ? Math.min(1, n) : n;
 function musterScreen({ title, regs, foe, onGo, onAuto, onCancel = null, guns = null, town = null }) {
-  const cap = fieldMen(regs), gunCap = Math.min(4, guns ?? fieldGuns(regs)), kc = kindCaps(regs, town), kinds = MUST_KINDS.filter(k => kc[k]);
+  const cap = fieldMen(regs), gunCap = nwGuns(C.me, Math.min(4, guns ?? fieldGuns(regs))), kc = kindCaps(regs, town), kinds = MUST_KINDS.filter(k => kc[k]);
   const share = n => { const m = {}, tot = Object.values(kc).reduce((t, v) => t + v, 0) || 1; let left = n; for (const k of kinds) { m[k] = Math.min(kc[k], Math.round(n * kc[k] / tot)); left -= m[k]; } for (const k of kinds) { const d = Math.min(left, kc[k] - m[k]); if (d > 0) { m[k] += d; left -= d; } } return m; };
   const first = share(clamp(Math.round(10 + regs / 2.2), 10, cap));
   const P = { men: Object.fromEntries(MUST_KINDS.map(k => [k, first[k] | 0])), guns: gunCap };
@@ -1540,7 +1542,7 @@ function kindCaps(regs, town = null) {
 function fairPick(p, regs, crown) {
   const cap = fieldMen(regs), men = {}, kc = as(crown, () => kindCaps(regs)); let n = 0;
   for (const k of MUST_KINDS) { const v = clamp((p && p.men && p.men[k]) | 0, 0, Math.min(cap - n, kc[k] | 0)); if (v) { men[k] = v; n += v; } }
-  return { men: n >= 5 ? men : muster(crown, Math.min(cap, 20)), guns: clamp((p && p.guns) | 0, 0, Math.min(4, as(crown, () => C.guns | 0))) };
+  return { men: n >= 5 ? men : muster(crown, Math.min(cap, 20)), guns: clamp((p && p.guns) | 0, 0, nwGuns(crown, Math.min(4, as(crown, () => C.guns | 0)))) };
 }
 // a battle fought by hand and never finished (left from the pause menu): the army withdrew from it — lost
 function abandoned() {

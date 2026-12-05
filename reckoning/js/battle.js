@@ -1582,11 +1582,31 @@ export class Field {
   // (at the gun, or at his place in the drill — which on some guns is a pace further out than the rest: a man stood
   //  exactly where he was told was counted as gone, and the gun never fired again)
   manned(g) { return g.crew.filter((u, i) => { if (!u || !u.alive) return false; if (Math.hypot(u.pos.x - g.x, u.pos.z - g.z) < 2.6) return true; const w = this.station(g, u.crewIdx ?? i); return Math.hypot(u.pos.x - w.x, u.pos.z - w.z) < 1.2; }).length; }
+  // the elevation to lay a gun at for a point (x, z, at height ty): the shot's own arc to it — lifted a hair, if a brow
+  //  of the ground is just in the way. More than a hair it can't be: these guns shoot all but flat, and a shot lifted
+  //  over a hill flies on a kilometre past the men behind it. Men in dead ground, behind the rise, the gun can't reach
+  //  (see inView), and it doesn't try.
+  sight(g, x, z, ty) {
+    const gy = this.y(g.x, g.z), d = Math.max(4, Math.hypot(x - g.x, z - g.z));
+    const base = 0.5 * Math.asin(clamp(d * 9.8 / (140 * 140), -1, 1)) + (ty - gy - 0.9) / d;
+    const ux = (x - g.x) / d, uz = (z - g.z) / d, y0 = gy + 0.9, c0 = 140;
+    // (the ground along the way; the last stretch before the target left out — that's where the shot's meant to come down)
+    const clear = p => { const c = Math.cos(p) * c0, sn = Math.sin(p) * c0; for (let k = 3; k < d * 0.88; k += 2.5) { const t = k / c; if (y0 + sn * t - 4.9 * t * t < this.y(g.x + ux * k, g.z + uz * k) + 0.45) return false; } return true; };
+    for (const up of [0, 0.012, 0.024]) if (clear(base + up)) return { p: base + up, clear: true };
+    return { p: base, clear: false };
+  }
+  elevFor(g, x, z, ty) {
+    const key = `${Math.round(g.x)},${Math.round(g.z)},${Math.round(x)},${Math.round(z)},${Math.round(ty * 2)}`;
+    if (!g.clr || g.clr.key !== key) g.clr = { key, ...this.sight(g, x, z, ty) };
+    return g.clr.p;
+  }
+  // a man the gun can lay on: the line to him not through the hill
+  inView(g, u) { return this.sight(g, u.pos.x, u.pos.z, this.y(u.pos.x, u.pos.z)).clear; }
   // laid there, now, and fired (a gun you work yourself)
   layAndFire(g, at) {
     const dx = at.x - g.x, dz = at.z - g.z, want = Math.atan2(-dx, -dz), d = Math.hypot(dx, dz);
     g.yaw = clamp(Math.atan2(Math.sin(want - g.ry), Math.cos(want - g.ry)), -0.9, 0.9);
-    g.pitch = 0.5 * Math.asin(clamp(d * 9.8 / (140 * 140), -1, 1)) + (this.y(at.x, at.z) - this.y(g.x, g.z) - 0.9) / Math.max(4, d);
+    g.pitch = this.elevFor(g, at.x, at.z, this.y(at.x, at.z)); void d;
     const m = g.model; m.rotation.y = g.ry + g.yaw; m.userData.barrel.rotation.x = g.pitch;
     this.fire(g);
   }
@@ -1635,14 +1655,15 @@ export class Field {
         // (a besieger's battery: laid on one stretch of the wall until it's down — a breach to storm — and only then on men)
         const bw = this.breachFor(g.side);
         if (bw) { if (!g.aim || g.aim.wall !== bw || (g.next -= dt) <= 0) { g.next = 6; const sp = Math.max(0, Math.max(bw.hd, bw.hw) - 0.8), a = (this.r() - 0.5) * 2 * sp * 0.7, gy0 = this.y(bw.x, bw.z), lz = bw.hd >= bw.hw; g.aim = { x: bw.x + (lz ? 0 : a), z: bw.z + (lz ? a : 0), y: gy0 + Math.max(1, (bw.top - gy0) * (0.4 + this.r() * 0.3)), wall: bw }; } }
-        else if ((g.next -= dt) <= 0 || (stale && g.loaded) || (g.aim && g.aim.wall)) { g.next = 6; const t = this.thickest(foes); g.aim = t ? { x: t.x + (this.r() - 0.5) * 3.5, z: t.z + (this.r() - 0.5) * 3.5 } : null; }
+        // (nobody in sight of it — all behind the rise: looked for again every second or so, not every frame)
+        else if ((g.next -= dt) <= 0 || (stale && g.loaded && (g.blind = (g.blind || 0) - dt) <= 0) || (g.aim && g.aim.wall)) { g.next = 6; const t = this.thickest(foes.filter(u => this.inView(g, u))); g.blind = t ? 0 : 1.2; g.aim = t ? { x: t.x + (this.r() - 0.5) * 3.5, z: t.z + (this.r() - 0.5) * 3.5 } : null; }
       }
       else g.aim = g.target;
       if (g.aim && !g.manned) {
         const dx = g.aim.x - g.x, dz = g.aim.z - g.z, want = Math.atan2(-dx, -dz), d = Math.hypot(dx, dz);
         const dy = Math.atan2(Math.sin(want - g.ry), Math.cos(want - g.ry));
         g.yaw += (clamp(dy, -0.9, 0.9) - g.yaw) * Math.min(1, dt * 1.5);
-        const need = 0.5 * Math.asin(clamp(d * 9.8 / (140 * 140), -1, 1)) + ((g.aim.y ?? this.y(g.aim.x, g.aim.z)) - this.y(g.x, g.z) - 0.9) / Math.max(4, d);
+        const need = this.elevFor(g, g.aim.x, g.aim.z, g.aim.y ?? this.y(g.aim.x, g.aim.z)); void d;
         g.pitch += (need - g.pitch) * Math.min(1, dt * 1.5);
         if (g.loaded && g.firing && crewN && !g.byHand && this.active !== false && this.opened > 7 + g.side * 2 && Math.abs(clamp(dy, -0.9, 0.9) - g.yaw) < 0.04) this.fire(g);
       }
