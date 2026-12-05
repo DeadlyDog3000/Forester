@@ -83,7 +83,9 @@ export function muzzleFlash(root, at, dir, scale = 1) {
 // (how many puffs there are on the field at once, all told: a battle's volleys made thousands, each drawn on its own,
 //  and the game crawled — so past a point a shot's cloud is made of fewer, bigger puffs, a far one of fewer still, and
 //  when there are too many the oldest thin away the sooner)
-const CAP = 420, ALL = new Set();
+// (black powder: a battle soon stood in its own fog, the lines firing into a bank of it — room for far more of it than
+//  at first, the haze hanging long after the shot)
+const CAP = 600, ALL = new Set();
 // (a puff of a field since cleared away — its ticking stopped with the scene — doesn't count)
 const live = () => { if (ALL.size > CAP / 2) for (const m of ALL) { let o = m; while (o.parent) o = o.parent; if (o !== G.scene) ALL.delete(m); } return ALL.size; };
 window.__smokeN = () => live();
@@ -107,7 +109,7 @@ const _cd = new THREE.Vector3();
 export function powderSmoke(root, at, dir, o = {}) {
   textures();
   const cam0 = window.__camera, far = cam0 ? cam0.getWorldPosition(_cd).distanceTo(at) : 0;
-  const LIVE = live(), room = Math.max(0.12, 1 - LIVE / CAP) * (far > 90 ? 0.35 : far > 45 ? 0.6 : 1);
+  const LIVE = live(), room = Math.max(0.12, 1 - LIVE / CAP) * (far > 90 ? 0.55 : far > 45 ? 0.8 : 1);
   const n0 = o.n || 14, n = Math.max(Math.min(n0, 3), Math.round(n0 * room)), big = Math.min(2.2, Math.sqrt(n0 / n));
   const scale = o.scale || 1, life = o.life || 7, speed = o.speed || 9;
   // (a grey: coarse powder burnt in a hurry — the haze it leaves lighter. Darker than this, a gun's cloud hung in a
@@ -132,7 +134,7 @@ export function powderSmoke(root, at, dir, o = {}) {
   // (black powder's smoke hangs: a musket's too leaves a bank of it drifting off down the line — o.hazeN puffs, o.hazeA thick)
   if (o.haze) for (let i = 0, hn = Math.round((o.hazeN || 6) * room); i < hn; i++) {
     const v = dir.clone().multiplyScalar(speed * 0.25 * Math.random()).add(new THREE.Vector3((Math.random() - 0.5) * 2, Math.random() * 0.6, (Math.random() - 0.5) * 2));
-    add(at.clone().addScaledVector(dir, (2 + Math.random() * 3) * Math.min(1, scale)), v, 1.0 * scale, 2.2 * scale, life * 1.4, o.hazeA || 0.1, 0.6 + Math.random() * 0.8, hazeTint);
+    add(at.clone().addScaledVector(dir, (2 + Math.random() * 3) * Math.min(1, scale)), v, 1.0 * scale, 2.6 * scale, life * 1.8, o.hazeA || 0.1, 0.6 + Math.random() * 0.8, hazeTint);
   }
   const tick = dt => {
     let alive = 0;

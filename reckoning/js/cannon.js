@@ -234,7 +234,7 @@ export class Artillery {
     // (fired by the watch: they aim, as well as they can, at the nearest of the enemy)
     this.balls.push({ p: at.clone(), v: dir.clone().multiplyScalar(SPEED), hits: new Set(), bounces: 0, t: 0, mesh: this.ballMesh(at) });
     muzzleFlash(root, at.clone().addScaledVector(dir, 0.2), dir, 3);
-    powderSmoke(root, at.clone().addScaledVector(dir, 0.3), dir, { scale: 3, life: 18, n: 30, speed: 17, haze: true });
+    powderSmoke(root, at.clone().addScaledVector(dir, 0.3), dir, { scale: 3, life: 26, n: 44, speed: 17, haze: true, hazeN: 18, hazeA: 0.3 });
     // (and a wisp from the touch-hole, going up)
     { const m = gun.model.userData.barrel; m.updateMatrixWorld(true); panPuff(root, m.localToWorld(new THREE.Vector3(0, 0.2, 0.6)), 1.4); }
     AUDIO.cannon ? AUDIO.cannon(1, at) : AUDIO.gunshot && AUDIO.gunshot(1.4, at);

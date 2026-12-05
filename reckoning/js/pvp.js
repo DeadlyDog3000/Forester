@@ -39,6 +39,7 @@ import { UNIFORMS, soldierLook, inUniform, rankDress, armDress, Field, Orders, O
 import { wayOfUniform, plateOf } from "./unitart.js";
 import { rekeyText } from "./keys.js";
 import { crateShow, warmCrate } from "./crateshow.js";
+import { standTroop } from "./troopview.js";
 import { initArmoury, unitsOf, setUnits, spend, TEAMS, TEAM_KEYS, ownsTeam, teamOpen, owns, fitTo, skinOf, skinArm, earn, grant, nextGoal, ducats, welcome, inKit, WEAPON_PRICE, NOT_IN_1683, buyWeapon, buyTeam, buyFinish, ownsFinish, finishOf, setFinish, FINISH, SLOTS, SLOT_NAME, Table, money, coinName, COINS, UPGRADES, ownsUp, buyUp, upsOf, paceOf, UP_FOCUS } from "./armoury.js";
 import { mountPainter } from "./paint.js";
 import { rollFor, regimentOf, muster as callRoll, vetSkill, vetBrave } from "./regiment.js";
@@ -572,11 +573,26 @@ function drawTeam() {
     ${want && want.k === "t" ? buyBar() : ""}
     <div class="tm-card"><div class="tm-t"><b>${esc(UNIFORMS[shown].name)}</b> <span>${esc(UNIFORMS[shown].note)}</span></div>
       <div class="tm-kit"><b>Carries, ranked:</b> ${esc(kitWords(shown))} · <b>Paid in</b> ${esc(coinName(shown))}</div>
+      ${troopRow(shown)}
       <p class="tm-why"><b>In 1683.</b> ${esc(cur.why)}</p></div>
     ${ownsTeam(A.uniform) ? coloursRow(A.uniform) : ""}`;
+  { const h = el.querySelector("#tmTroop"), k = h && h.dataset.kind; if (h) standTroop(h, shown, k, TROOPS[k]).then(ok => { if (!ok) h.remove(); }, () => h.remove()); }
   const cv = el.querySelector("#colPrev"); if (cv) { const D = designOf(A.uniform) || DEFAULT_COLOURS, x = cv.getContext("2d"); drawDesign(x, D); }
   const pe = el.querySelector("#colPaint"); if (pe) { const t = A.uniform, D = designOf(t) || DEFAULT_COLOURS;
     mountPainter(pe, { team: t, design: D, cipher: D.cipher, onSave: u => { setDesign(t, { img: u }); painting = false; drawTeam(); sfx("colours"); }, onPattern: () => { setDesign(t, { img: null }); painting = false; drawTeam(); } }); }
+}
+// (the kingdom's own troop, stood on its card in 3D: what buying it brings to the muster — or, for a crown with none of
+//  its own, its line, in its coat)
+const troopSel = {};
+const ownTroops = t => Object.keys(TROOPS).filter(k => TROOPS[k].teams && TROOPS[k].teams.includes(t));
+function troopRow(t) {
+  const own = ownTroops(t), k = own.includes(troopSel[t]) ? troopSel[t] : own[0] || (troopOk(t, "musketeer") ? "musketeer" : troopOk(t, "bow") ? "bow" : "pike"), T = TROOPS[k];
+  return `<div class="tm-troop"><div class="tm-tv" id="tmTroop" data-kind="${k}"></div><div class="tm-tt">
+    <small>${own.length ? (own.length > 1 ? "Their own troops" : "Their own troop") : "No troop of their own: their line"}</small>
+    ${own.length > 1 ? `<div class="tm-tk">${own.map(o => `<button class="pv-gr${o === k ? " on" : ""}" data-tmk="${t}:${o}"><b>${esc(TROOPS[o].name)}</b></button>`).join("")}</div>` : ""}
+    <b>${esc(T.name)}</b><span>${esc(T.note || "")}</span>
+    <i>${T.horse ? "Horse · " : ""}${["long", "side", "blade"].filter(s => T.lo[s] && T.lo[s] !== "none").map(s => nameOf(s, T.lo[s])).join(", ")} · ${T.cost} a man</i>
+    <em>Drag to turn him</em></div></div>`;
 }
 // (your regiment's own colours, for the kingdom you march in: made here — from the pattern, or painted by hand — and
 //  carried into battle by your ensign)
@@ -600,6 +616,7 @@ function teamClick(e) {
   if (buyClick(e)) return;
   const cd = e.target.closest("[data-cd]"); if (cd) { const [k, v] = cd.dataset.cd.split(":"); setDesign(army().uniform, { [k]: v, img: null }); drawTeam(); sfx("click"); return; }
   if (e.target.closest("[data-paint]")) { painting = true; drawTeam(); sfx("page"); return; }
+  const tk = e.target.closest("[data-tmk]"); if (tk) { const [t, k] = tk.dataset.tmk.split(":"); troopSel[t] = k; drawTeam(); sfx("click"); return; }
   const b = e.target.closest("[data-team]"); if (!b) return;
   const k = b.dataset.team;
   if (!ownsTeam(k)) { want = { k: "t", id: k }; drawTeam(); sfx("page"); return; }

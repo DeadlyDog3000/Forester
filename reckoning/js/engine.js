@@ -1822,8 +1822,8 @@ function gunSmoke(at, dir, k = 1, own = false) {
   // (a thick white cloud, as black powder makes: rolling out of the muzzle, and a bank of it hanging after. Your own
   //  shot's seen from behind the lock, along the jet: the cloud thrown out slower and fuller, so it hangs before you
   //  and you look for your man through it, as a musketeer did)
-  if (own) powderSmoke(G.world.root, at.clone().addScaledVector(dir, 0.5), dir, { scale: k * 0.85, life: 14 * Math.sqrt(k), n: Math.round(70 * k), speed: 7.5 * k, haze: true, hazeN: Math.round(10 * k), hazeA: 0.35 });
-  else powderSmoke(G.world.root, at, dir, { scale: k, life: 16 * Math.sqrt(k), n: Math.round(36 * k), speed: 9 * k, haze: true, hazeN: Math.round(8 * k), hazeA: 0.3 });
+  if (own) powderSmoke(G.world.root, at.clone().addScaledVector(dir, 0.5), dir, { scale: k * 0.85, life: 19 * Math.sqrt(k), n: Math.round(80 * k), speed: 7.5 * k, haze: true, hazeN: Math.round(20 * k), hazeA: 0.45 });
+  else powderSmoke(G.world.root, at, dir, { scale: k, life: 22 * Math.sqrt(k), n: Math.round(44 * k), speed: 9 * k, haze: true, hazeN: Math.round(16 * k), hazeA: 0.4 });
   const side = new THREE.Vector3().crossVectors(dir, new THREE.Vector3(0, 1, 0)).normalize();
   panPuff(G.world.root, at.clone().addScaledVector(dir, k < 1 ? -0.3 : -0.95).addScaledVector(side, 0.06));
 }

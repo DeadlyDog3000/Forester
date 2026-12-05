@@ -7,6 +7,15 @@
 
 export const CHANGELOG = [
   {
+    v: "1.99.302", date: "5 December 2026", title: "A crown's own men, and thicker smoke",
+    items: [
+      "Looking over a kingdom in the muster's Kingdoms tab, its own troop now stands on its card in 3D — the Janissary, the winged hussar, the Tatar horse archer — in his own coat, with his own arms and horse, just as he fights. He turns slowly; drag him to turn him yourself. A kingdom with two troops of its own has a button for each; one with none shows its line infantry.",
+      "Battles fill with powder smoke: each volley leaves more of it and the bank hangs longer over the lines, cannon throw out a bigger cloud with a haze that lingers, and far-off volleys keep more of their smoke.",
+      "Native nations bring one gun to a battle at most, in Battle Mode and the campaign alike.",
+      "Guns on a hill no longer fire into the ground in front of them: a gun lays only at men it can see over the brow, and lifts its barrel just enough to clear it.",
+    ],
+  },
+  {
     v: "1.99.301", date: "1 December 2026", title: "The December sale: half price",
     items: [
       "The December sale: the full game is half price, CA$7.49 (from CA$14.99), for all of December, to the end of Thursday 31 December.",
