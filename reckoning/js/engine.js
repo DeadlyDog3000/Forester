@@ -7,6 +7,7 @@
 // the one thing in front of you that E would do something to.
 
 import "./keys.js";   // (first: your own keys turned into the game's before anything else hears them)
+import { SHADOW_SOFT } from "./aaa.js";   // (the finer light: soft shadows, light through leaves)
 import { THREE, renderer, camera, clamp, lerp, angDiff, makeSky, flicker, MAT, AUTO_FULL, noSnow, RELIEF, RIM, addDetail, ownGrain, NOTCH_M, NOTCH_P, FLAMES, ENVK, FIREDAY, WET, SKYLIT, SKYENV, setSkyEnv, CANOPY } from "./core.js";
 import { Billboards } from "./billboards.js";
 import { renderFrame, post, warmViews, warmOnce } from "./post.js";
@@ -222,9 +223,9 @@ sun.castShadow = true;
 sun.shadow.mapSize.set(2048, 2048);
 sun.shadow.camera.left = -45; sun.shadow.camera.right = 45; sun.shadow.camera.top = 45; sun.shadow.camera.bottom = -45;
 sun.shadow.camera.near = 1; sun.shadow.camera.far = 220;
-sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.04;
+sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.04; sun.shadow.radius = SHADOW_SOFT.sun;
 // (a shadow is shade, not a hole: the sky still lights what the sun can't reach)
-sun.shadow.intensity = 0.8;
+sun.shadow.intensity = 0.86;
 const hemi = new THREE.HemisphereLight(0xbfd4ff, 0x4a3f30, 0.8);
 // a low fill, so a room lit by one candle is dim rather than black
 const fill = new THREE.AmbientLight(0xffdcb8, 0.1);
@@ -234,8 +235,9 @@ G.scene.add(sky, sun, sun.target, hemi, camera, fill);   // the camera too, so w
 const sunC = new SunLight(0xffffff, 2);
 sunC.castShadow = true; sunC.visible = false;
 sunC.shadow.mapSize.set(2048, 2048); sunC.shadow.camera.near = 0.5; sunC.shadow.camera.far = 150;
-sunC.shadow.bias = -0.0003; sunC.shadow.normalBias = 0.03;
+sunC.shadow.bias = -0.0003; sunC.shadow.normalBias = 0.03; sunC.shadow.radius = SHADOW_SOFT.cascade;
 G.scene.add(sunC);
+post.lights = { sun, sunC };   // (for the beams of light in the air: see post.js)
 G.scene.fog = new THREE.Fog(0xc9d6e0, 30, 260);
 G.sun = sun; G.hemi = hemi; G.sky = sky; G.fill = fill;
 
@@ -307,10 +309,12 @@ function applyAtmo(a00) {
   const a0 = weathered(a00);
   const dk = !!G.settings.dark;
   const a = dk ? { ...a0, fog: grim(a0.fog), top: grim(a0.top), mid: grim(a0.mid), bot: grim(a0.bot), sunC: grim(a0.sunC).multiplyScalar(1.5), sunI: a0.sunI * 0.7, hemiI: a0.hemiI * 0.7, near: a0.near * 0.6, far: a0.far * 0.7, exp: a0.exp * 0.8, stars: a0.stars * 0.5 } : a0;
-  sun.color.copy(a.sunC); sun.intensity = a.sunI;
+  // (in full day the sun carries more of the light and the sky less: the light has a direction, the shade a side)
+  const dayK = clamp((a.sunI - 1) / 1.2, 0, 1);
+  sun.color.copy(a.sunC); sun.intensity = a.sunI * (1 + 0.2 * dayK);
   G.envDay = clamp((a.sunI - 0.5) / 1.2, 0, 1);
   G.sunDir = a.sun.clone ? a.sun.clone().normalize() : new THREE.Vector3(...a.sun).normalize();
-  hemi.color.copy(a.hemiS); hemi.groundColor.copy(a.hemiG); hemi.intensity = a.hemiI;
+  hemi.color.copy(a.hemiS); hemi.groundColor.copy(a.hemiG); hemi.intensity = a.hemiI * (1 - 0.06 * dayK);
   hemiBase.s.copy(hemi.color); hemiBase.g.copy(hemi.groundColor); hemiBase.i = hemi.intensity; canopyTint();
   fill.intensity = a.fill ?? 0.1;
   rimBase.copy(a.hemiS).multiplyScalar(0.55 * a.hemiI);
@@ -3168,7 +3172,7 @@ export function frame(dt, skipRender) {
       if (Math.abs(G.indoorK - k0) > 1e-4 && G.atmoNow) { setEnvK(); canopyTint(); } }
     // (the world wet in the rain, drying slowly after; not seen from indoors, where everything round you is dry)
     { const want = (w.rainK || 0) * (1 - (G.indoorK || 0)); WET.value += (want - WET.value) * Math.min(1, dt * (want > WET.value ? 0.4 : 0.05)); }
-    { const want = w.canopyAt ? w.canopyAt(G.player.pos.x, G.player.pos.z) * (1 - (G.indoorK || 0)) : 0; G.canopyK = (G.canopyK || 0) + (want - (G.canopyK || 0)) * Math.min(1, dt * 0.8); if (Math.abs(G.canopyK - canopyNow) > 0.01) canopyTint(); }
+    { const want = w.canopyAt ? w.canopyAt(G.player.pos.x, G.player.pos.z) * (1 - (G.indoorK || 0)) : 0; G.canopyK = (G.canopyK || 0) + (want - (G.canopyK || 0)) * Math.min(1, dt * 0.8); post.shaftK = 0.45 + 1.05 * G.canopyK + (G.atmoName === "mist" || G.atmoName === "dawn" ? 0.4 : 0); if (Math.abs(G.canopyK - canopyNow) > 0.01) canopyTint(); }
     // (the shade under the trees, from the world's map of them, if it has one; eased off as you go in under them yourself)
     { const cm = w.canopyMap; CANOPY.on.value = cm ? 1 : 0; if (cm) { CANOPY.tex.value = cm.tex; CANOPY.box.value.copy(cm.box); } CANOPY.k.value = 1 - 0.7 * (G.canopyK || 0); }
     G.bugs.update(dt, G.player, () => AUDIO.buzz());

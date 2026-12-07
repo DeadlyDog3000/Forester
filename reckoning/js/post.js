@@ -19,7 +19,7 @@ const cam2 = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
 
 // the bright parts, at a quarter of the size: only what is brighter than the day around it glows
 const brightM = new THREE.ShaderMaterial({
-  uniforms: { tSrc: { value: null }, texel: { value: new THREE.Vector2() }, threshold: { value: 1.9 } },
+  uniforms: { tSrc: { value: null }, texel: { value: new THREE.Vector2() }, threshold: { value: 1.35 } },
   vertexShader: VERT, depthTest: false, depthWrite: false,
   fragmentShader: `varying vec2 vUv; uniform sampler2D tSrc; uniform vec2 texel; uniform float threshold;
     void main() {
@@ -122,13 +122,62 @@ const downM = new THREE.ShaderMaterial({
   fragmentShader: `varying vec2 vUv; uniform sampler2D tSrc; uniform vec2 texel;
     void main() { vec3 c = texture2D(tSrc, vUv + texel * vec2(-1.0, -1.0)).rgb + texture2D(tSrc, vUv + texel * vec2(1.0, -1.0)).rgb + texture2D(tSrc, vUv + texel * vec2(-1.0, 1.0)).rgb + texture2D(tSrc, vUv + texel * vec2(1.0, 1.0)).rgb; gl_FragColor = vec4(c * 0.25, 1.0); }`,
 });
+// ---- light in the air: the sun's beams through the trees, a window, the smoke — seen from any side, not only looking
+// into the sun. Down each ray of the picture, out to 64 m, how much of the air the sun reaches (its own shadow map asked
+// at two dozen points, set a different way at each pixel, then blurred) — what's shaded by a crown or a roof is dark
+// air, what the sun comes through a gap into is lit, and the lit air glows: a shaft. At a quarter of the size. ----
+const shaftM = new THREE.ShaderMaterial({
+  uniforms: { tDepth: { value: null }, cNear: { value: 0.05 }, cFar: { value: 900 }, tanF: { value: new THREE.Vector2(1, 1) }, tShadow: { value: null },
+    shM0: { value: new THREE.Matrix4() }, shM1: { value: new THREE.Matrix4() }, split0: { value: 1e9 }, invView: { value: new THREE.Matrix4() }, maxD: { value: 64 }, jit: { value: 0 }, bias: { value: -0.0004 } },
+  vertexShader: VERT, depthTest: false, depthWrite: false,
+  fragmentShader: `precision highp sampler2DShadow;
+    varying vec2 vUv; uniform sampler2DShadow tShadow; uniform mat4 shM0, shM1, invView; uniform float split0, maxD, jit, bias; ${DEPTH}
+    void main() {
+      float zd = texture2D(tDepth, vUv).x, z = zd >= 0.99999 ? maxD : min(lin(zd), maxD);
+      vec3 ro = (invView * vec4(0.0, 0.0, 0.0, 1.0)).xyz, rd = (invView * vec4((vUv * 2.0 - 1.0) * tanF, -1.0, 0.0)).xyz;
+      float n = fract(52.9829189 * fract(dot(gl_FragCoord.xy + jit, vec2(0.06711056, 0.00583715))));
+      float lit = 0.0;
+      for (int i = 0; i < 24; i++) {
+        float t = (float(i) + n) / 24.0 * z;
+        vec4 sc = (t < split0 ? shM0 : shM1) * vec4(ro + rd * t, 1.0); sc.xyz /= sc.w;
+        bool inMap = sc.x > 0.0 && sc.x < 1.0 && sc.y > 0.0 && sc.y < 1.0 && sc.z < 1.0;
+        lit += inMap ? texture(tShadow, vec3(sc.xy, sc.z + bias)) : 1.0;
+      }
+      // (in metres of lit air, as a share of the whole 64)
+      gl_FragColor = vec4(vec3(lit / 24.0 * z / maxD), 1.0);
+    }`,
+});
+// ---- the eye's own adjustment: out of the sun into a dim room the room comes up as you stand in it; back out, the day
+// is dazzling for a moment and settles. The picture's mean brightness (as its logarithm, from 256 points over it, the
+// middle counting most) eased toward over time — quicker to a brighter view than a darker, as eyes are — and the
+// exposure moved part of the way to meet it, within bounds: night stays night, and a candlelit room stays dim. ----
+const lumM = new THREE.ShaderMaterial({
+  uniforms: { tSrc: { value: null }, exposure: { value: 1 } },
+  vertexShader: VERT, depthTest: false, depthWrite: false,
+  fragmentShader: `varying vec2 vUv; uniform sampler2D tSrc; uniform float exposure;
+    void main() {
+      float s = 0.0, ws = 0.0;
+      for (int j = 0; j < 16; j++) for (int i = 0; i < 16; i++) {
+        vec2 uv = (vec2(float(i), float(j)) + 0.5) / 16.0;
+        float l = dot(texture2D(tSrc, uv).rgb, vec3(0.2126, 0.7152, 0.0722)) * exposure, w = 1.0 - 0.75 * min(1.0, length(uv - 0.5) * 1.6);
+        s += log(max(l, 1e-4)) * w; ws += w;
+      }
+      gl_FragColor = vec4(s / ws, 0.0, 0.0, 1.0);
+    }`,
+});
+const adaptM = new THREE.ShaderMaterial({
+  uniforms: { tPrev: { value: null }, tCur: { value: null }, kUp: { value: 1 }, kDown: { value: 1 } },
+  vertexShader: VERT, depthTest: false, depthWrite: false,
+  fragmentShader: `varying vec2 vUv; uniform sampler2D tPrev, tCur; uniform float kUp, kDown;
+    void main() { float p = texture2D(tPrev, vec2(0.5)).r, c = texture2D(tCur, vec2(0.5)).r; gl_FragColor = vec4(mix(p, c, c > p ? kUp : kDown), 0.0, 0.0, 1.0); }`,
+});
 // and the finish
 const finalM = new THREE.ShaderMaterial({
   uniforms: { tScene: { value: null }, tBloom: { value: null }, tRays: { value: null }, exposure: { value: 1 }, time: { value: 0 }, res: { value: new THREE.Vector2(1, 1) },
     tAO: { value: null }, aoK: { value: 0 }, tSoft: { value: null }, dofK: { value: 0 }, focus: { value: 10 }, tDepth: { value: null }, cNear: { value: 0.05 }, cFar: { value: 900 }, tanF: { value: new THREE.Vector2(1, 1) }, fogCol: { value: new THREE.Color() },
-    bloom: { value: 0.4 }, lift: { value: 1 }, grain: { value: 0.016 }, vignette: { value: 0.16 }, rays: { value: 0 }, rayCol: { value: new THREE.Color(1, 0.85, 0.6) }, sharp: { value: 0.35 }, fringe: { value: 0.0012 } },
+    bloom: { value: 0.4 }, tWide: { value: null }, wide: { value: 0.22 }, sunV: { value: new THREE.Vector3(0, 0, -1) }, scatCol: { value: new THREE.Color() }, scatK: { value: 0 }, tShaft: { value: null }, shaftK: { value: 0 }, tAdapt: { value: null }, adaptK: { value: 0 }, adaptRef: { value: -1.45 }, adaptHi: { value: 1.35 }, fogN: { value: 30 }, fogF: { value: 260 }, grade: { value: 1 }, lift: { value: 1 }, grain: { value: 0.016 }, vignette: { value: 0.16 }, rays: { value: 0 }, rayCol: { value: new THREE.Color(1, 0.85, 0.6) }, sharp: { value: 0.35 }, fringe: { value: 0.0012 } },
   vertexShader: VERT, depthTest: false, depthWrite: false,
-  fragmentShader: `varying vec2 vUv; uniform sampler2D tScene, tBloom, tRays, tAO, tSoft; uniform float exposure, time, bloom, lift, grain, vignette, rays, sharp, fringe, aoK, dofK, focus; uniform vec3 rayCol, fogCol; uniform vec2 res; ${DEPTH}
+  fragmentShader: `varying vec2 vUv; uniform sampler2D tScene, tBloom, tRays, tAO, tSoft, tWide; uniform sampler2D tShaft, tAdapt; uniform vec3 sunV, scatCol; uniform float adaptK, adaptRef, adaptHi, shaftK, scatK, fogN, fogF, wide, grade; uniform float exposure, time, bloom, lift, grain, vignette, rays, sharp, fringe, aoK, dofK, focus; uniform vec3 rayCol, fogCol; uniform vec2 res; ${DEPTH}
     vec3 postRRTFit(vec3 v) { vec3 a = v * (v + 0.0245786) - 0.000090537; vec3 b = v * (0.983729 * v + 0.4329510) + 0.238081; return a / b; }
     vec3 postAces(vec3 color) {
       const mat3 pIn = mat3(vec3(0.59719, 0.07600, 0.02840), vec3(0.35458, 0.90834, 0.13383), vec3(0.04823, 0.01566, 0.83777));
@@ -156,13 +205,37 @@ const finalM = new THREE.ShaderMaterial({
         float z = zAt(vUv), coc = clamp(abs(z - focus) / max(focus * 2.2, 6.0), 0.0, 1.0);
         c = mix(c, texture2D(tSoft, vUv).rgb, smoothstep(0.3, 1.0, coc) * dofK * 0.75);
       }
-      c += texture2D(tBloom, vUv).rgb * bloom + texture2D(tRays, vUv).rgb * rayCol * rays;
+      // the air between you and the far things lit by the sun: the haze toward the sun glows warm with it, and away from
+      // it stays the day's own cool — as the light really scatters in air (the further, the more of it)
+      if (scatK > 0.0) {
+        float zd = texture2D(tDepth, vUv).x, zz = zd >= 0.99999 ? fogF * 1.5 : lin(zd);
+        vec3 vd = normalize(vec3((vUv * 2.0 - 1.0) * tanF, -1.0));
+        float mu = max(dot(vd, sunV), 0.0);
+        float ph = pow(mu, 5.0) * 0.55 + pow(mu, 32.0) * 0.9 + 0.06;
+        float fk = smoothstep(fogN * 0.6, fogF * 1.1, zz) * (zd >= 0.99999 ? 0.45 : 1.0);
+        c += scatCol * ph * fk * scatK;
+        // (and the air lit through the gaps: beams, brighter the nearer you look toward the sun)
+        // (never more lit air than there is air between you and the thing: the blur at a quarter size would otherwise
+        //  spill the bright air round a trunk over the trunk itself, a near tree haloed in glow)
+        if (shaftK > 0.0) c += scatCol * min(texture2D(tShaft, vUv).r, (zd >= 0.99999 ? 64.0 : lin(zd)) / 64.0) * (0.07 + pow(mu, 4.0) * 0.8 + pow(mu, 24.0) * 0.7) * shaftK * (zd >= 0.99999 ? 0.25 : 1.0);
+      }
+      c += texture2D(tBloom, vUv).rgb * bloom + texture2D(tWide, vUv).rgb * wide + texture2D(tRays, vUv).rgb * rayCol * rays;
+      // (the eye's adjustment, before the film takes it: a dim view brought up, a bright one down, part of the way)
+      if (adaptK > 0.0) c *= clamp(exp((adaptRef - texture2D(tAdapt, vec2(0.5)).r) * adaptK), 0.9, adaptHi);
       c = postAces(c);
       float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
       // the light warmed, a touch
       c *= mix(vec3(1.0), vec3(1.03, 1.0, 0.96), smoothstep(0.45, 1.0, l));
       // a little more colour where there is colour
       c = mix(vec3(l), c, 1.08);
+      // the film's grade: a gentle S through the middle tones (deeper shade, fuller light, the middle kept where it was),
+      // the shade leaning a hair cool and the light a hair warm — the look of a graded picture, not a raw one
+      if (grade > 0.0) {
+        vec3 sc = c * c * (3.0 - 2.0 * c);
+        c = mix(c, mix(c, sc, 0.24), grade);
+        float lg = dot(c, vec3(0.2126, 0.7152, 0.0722));
+        c *= mix(vec3(1.0), mix(vec3(0.965, 0.995, 1.04), vec3(1.035, 1.0, 0.955), smoothstep(0.15, 0.75, lg)), grade);
+      }
       c = toSRGB(clamp(c, 0.0, 1.0));
       // the deepest shade lifted a little and cooled, as it looks on screen: shade, not a hole in the picture
       float ls = dot(c, vec3(0.2126, 0.7152, 0.0722));
@@ -176,12 +249,13 @@ const finalM = new THREE.ShaderMaterial({
 });
 
 post.u = finalM.uniforms;
-let rt = null, bA = null, bB = null, rA = null, rB = null, aA = null, aB = null, sA = null, sB = null;
+let lumT = null, adA = null, adB = null, adFresh = true, adT = 0, vA = null, vB = null, wA = null, wB = null, rt = null, bA = null, bB = null, rA = null, rB = null, aA = null, aB = null, sA = null, sB = null;
 const size = new THREE.Vector2();
 function ensure() {
   renderer.getDrawingBufferSize(size);
   if (rt && rt.width === size.x && rt.height === size.y) return;
-  for (const t of [rt, bA, bB, rA, rB, aA, aB, sA, sB]) if (t) t.dispose();
+  for (const t of [rt, bA, bB, rA, rB, aA, aB, sA, sB, wA, wB, vA, vB]) if (t) t.dispose();
+  if (!lumT) { const o1 = { type: THREE.FloatType, depthBuffer: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }; lumT = new THREE.WebGLRenderTarget(1, 1, o1); adA = new THREE.WebGLRenderTarget(1, 1, o1); adB = new THREE.WebGLRenderTarget(1, 1, o1); }
   const o = { type: THREE.HalfFloatType, depthBuffer: false };
   rt = new THREE.WebGLRenderTarget(size.x, size.y, { type: THREE.HalfFloatType, samples: 4 });
   // (its depth kept, to read: for the shade where things meet, and for focus)
@@ -192,6 +266,10 @@ function ensure() {
   const bw = Math.max(1, size.x >> 2), bh = Math.max(1, size.y >> 2);
   bA = new THREE.WebGLRenderTarget(bw, bh, o); bB = new THREE.WebGLRenderTarget(bw, bh, o);
   rA = new THREE.WebGLRenderTarget(bw, bh, o); rB = new THREE.WebGLRenderTarget(bw, bh, o);
+  vA = new THREE.WebGLRenderTarget(bw, bh, o); vB = new THREE.WebGLRenderTarget(bw, bh, o);
+  // (and an eighth: the wide, soft glow round the bright things — the bloom's long skirt, as a lens really spreads it)
+  const ww = Math.max(1, size.x >> 3), wh = Math.max(1, size.y >> 3);
+  wA = new THREE.WebGLRenderTarget(ww, wh, o); wB = new THREE.WebGLRenderTarget(ww, wh, o);
 }
 function pass(mat, target) { quad.material = mat; renderer.setRenderTarget(target); renderer.render(scene2, cam2); }
 
@@ -204,6 +282,34 @@ export function renderFrame(scene, camera) {
     brightM.uniforms.tSrc.value = rt.texture; brightM.uniforms.texel.value.set(1 / size.x * 2, 1 / size.y * 2); pass(brightM, bA);
     blurM.uniforms.tSrc.value = bA.texture; blurM.uniforms.dir.value.set(1 / bA.width, 0); pass(blurM, bB);
     blurM.uniforms.tSrc.value = bB.texture; blurM.uniforms.dir.value.set(0, 1 / bA.height); pass(blurM, bA);
+    // (the wide glow: the quarter's glow taken down to an eighth and spread twice as far, twice over)
+    blurM.uniforms.tSrc.value = bA.texture; blurM.uniforms.dir.value.set(2 / wA.width, 0); pass(blurM, wB);
+    blurM.uniforms.tSrc.value = wB.texture; blurM.uniforms.dir.value.set(0, 2 / wA.height); pass(blurM, wA);
+    blurM.uniforms.tSrc.value = wA.texture; blurM.uniforms.dir.value.set(3.5 / wA.width, 0); pass(blurM, wB);
+    blurM.uniforms.tSrc.value = wB.texture; blurM.uniforms.dir.value.set(0, 3.5 / wA.height); pass(blurM, wA);
+    finalM.uniforms.tWide.value = wA.texture;
+    // (the air's glow toward the sun, in the camera's own frame)
+    { const U = finalM.uniforms, f = scene.fog;
+      if (post.sunDir && f && post.sunI > 0.15 && post.grade !== false) {
+        U.sunV.value.copy(post.sunDir).transformDirection(camera.matrixWorldInverse);
+        U.scatCol.value.copy(post.sunC || U.rayCol.value).multiplyScalar(Math.min(1.6, post.sunI) * 0.32);
+        U.scatK.value = Math.min(1, (post.sunI - 0.15) / 0.8); U.fogN.value = f.near; U.fogF.value = f.far;
+      } else U.scatK.value = 0;
+      U.grade.value = post.grade === false ? 0 : 1; }
+    // (the beams: from whichever sun is casting — the cascaded one on Ultra, the single one on High)
+    { const U = finalM.uniforms, L = post.lights, sc = L && L.sunC && L.sunC.visible ? L.sunC : L && L.sun && L.sun.visible ? L.sun : null, map = sc && sc.castShadow && sc.shadow.map;
+      U.shaftK.value = 0;
+      if (map && map.depthTexture && U.scatK.value > 0 && post.shafts !== false && renderer.shadowMap.enabled) {
+        const S = shaftM.uniforms, tf = Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2);
+        S.tDepth.value = rt.depthTexture; S.cNear.value = camera.near; S.cFar.value = camera.far; S.tanF.value.set(tf * camera.aspect, tf);
+        S.tShadow.value = map.depthTexture; S.invView.value.copy(camera.matrixWorld); S.jit.value = (S.jit.value + 7.31) % 64;
+        if (sc.isSunLight) { S.shM0.value.copy(sc.shadow.getMatrix(0)); S.shM1.value.copy(sc.shadow.getMatrix(1)); S.split0.value = sc.shadow._cascadeData[0].y; }
+        else { S.shM0.value.copy(sc.shadow.matrix); S.shM1.value.copy(sc.shadow.matrix); S.split0.value = 1e9; }
+        pass(shaftM, vA);
+        blurM.uniforms.tSrc.value = vA.texture; blurM.uniforms.dir.value.set(1.5 / vA.width, 0); pass(blurM, vB);
+        blurM.uniforms.tSrc.value = vB.texture; blurM.uniforms.dir.value.set(0, 1.5 / vA.height); pass(blurM, vA);
+        U.tShaft.value = vA.texture; U.shaftK.value = U.scatK.value * (post.shaftK ?? 0.35);
+      } }
     // the sun's shafts, when it's in front of you and not too high (they show best low: morning, evening)
     const u = finalM.uniforms, sd = post.sunDir;
     let rk = 0;
@@ -239,6 +345,17 @@ export function renderFrame(scene, camera) {
     }
     u.dofK.value = post.dofNow > 0.01 ? post.dofNow : 0; u.tSoft.value = sA.texture;
     u.tScene.value = rt.texture; u.tBloom.value = bA.texture; u.exposure.value = renderer.toneMappingExposure;
+    // (the eye: measured, then eased — see lumM)
+    if (post.adapt !== false) {
+      const now = performance.now(), dt = adFresh ? 1 : Math.min(0.25, Math.max(0, (now - adT) / 1000)); adT = now;
+      lumM.uniforms.tSrc.value = rt.texture; lumM.uniforms.exposure.value = renderer.toneMappingExposure; pass(lumM, lumT);
+      adaptM.uniforms.tPrev.value = adA.texture; adaptM.uniforms.tCur.value = lumT.texture;
+      const sp = post.adaptSpeed ?? 1; adaptM.uniforms.kUp.value = adFresh ? 1 : 1 - Math.exp(-dt * 1.8 * sp); adaptM.uniforms.kDown.value = adFresh ? 1 : 1 - Math.exp(-dt * 0.7 * sp);
+      pass(adaptM, adB); const t = adA; adA = adB; adB = t; adFresh = false;
+      u.tAdapt.value = adA.texture; u.adaptK.value = post.adaptK ?? 0.3;
+      // (by day a dark room or wood brought up by as much as a third; at night less — night is meant to be dark)
+      u.adaptHi.value = 1.12 + 0.23 * Math.min(1, Math.max(0, (post.sunI ?? 1.5) / 1.5));
+    } else { u.adaptK.value = 0; adFresh = true; }
     u.time.value = (performance.now() % 100000) / 1000; u.res.value.set(size.x, size.y);
     pass(finalM, null);
   } catch (e) {
@@ -268,5 +385,6 @@ export function warmOnce(scene, camera) {
 // (for the tests: what each stage holds at the middle of the picture)
 export function postProbe() {
   const px = (t, w, h) => { const b = new Uint16Array(4); try { renderer.readRenderTargetPixels(t, w >> 1, h >> 1, 1, 1, b); } catch (e) { return String(e.message); } return Array.from(b).map(v => +THREE.DataUtils.fromHalfFloat(v).toFixed(3)); };
-  return { size: [size.x, size.y], rt: rt && px(rt, rt.width, rt.height), bloom: bA && px(bA, bA.width, bA.height), gl: renderer.getContext().getError() };
+  const ad = () => { if (!adA) return null; const b = new Float32Array(4); try { renderer.readRenderTargetPixels(adA, 0, 0, 1, 1, b); } catch (e) { return String(e.message); } return +b[0].toFixed(3); };
+  return { size: [size.x, size.y], adapt: ad(), rt: rt && px(rt, rt.width, rt.height), bloom: bA && px(bA, bA.width, bA.height), gl: renderer.getContext().getError() };
 }

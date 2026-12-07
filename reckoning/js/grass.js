@@ -13,8 +13,11 @@ import { addSway, swayGeo } from "./models.js";
 import { G } from "./engine.js";
 import { CLEARING, CABIN, FIRE, STACK, BLOCK, pondK } from "./woods.js";
 import { BUILDINGS } from "./town.js";
+import { translucent } from "./aaa.js";
 
-const R = 26, STEP = 0.38, MAX = 16000;
+let R = 26, STEP = 0.38, MAX = 16000;
+// (on Ultra a thicker sward, further out: a tuft every 30 cm rather than 38, and out to 32 m — set as a world is built)
+function density() { const u = G.settings && G.settings.quality === "ultra"; R = u ? 32 : 26; STEP = u ? 0.3 : 0.38; MAX = u ? 34000 : 16000; }
 // a tuft: a dozen narrow blades from one root, each its own height and lean, curving over as it rises, dark at the foot
 // and paler toward the tip — a few of them gone dry and straw-coloured, as a real sward always has. One face each,
 // drawn from both sides (the material's), so a tuft costs no more than the old seven broad ones did
@@ -53,11 +56,11 @@ const hash = (i, j, k) => { const h = Math.sin(i * 127.1 + j * 311.7 + k * 74.7)
 
 export class Grass {
   constructor(w) {
-    this.w = w;
+    this.w = w; density();
     const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, side: THREE.DoubleSide });
     // (both faces lit as the top one: a blade's back isn't its underside, and flipped it came out black)
     mat.onBeforeCompile = sh => { sh.fragmentShader = sh.fragmentShader.replace("#include <normal_fragment_begin>", THREE.ShaderChunk.normal_fragment_begin.replace("normal *= faceDirection;", "")); };
-    addSway(mat);
+    addSway(mat); translucent(mat, 0.75, [1.05, 1.2, 0.7]);
     this.mesh = new THREE.InstancedMesh(swayGeo(tuftGeo(), MAX), mat, MAX);
     this.mesh.frustumCulled = false; this.mesh.receiveShadow = true; this.mesh.castShadow = false;
     this.mesh.count = 0;
@@ -173,7 +176,7 @@ export class Grass {
     // (nearest first, and no more of the ground new to it worked out than a few milliseconds' worth a frame: arriving
     //  somewhere fresh — a chapter's start — it was all of eighteen thousand spots at once, a third of a second's halt.
     //  The rest grows in over the next frames, out from your feet)
-    const OFFS = Grass.OFFS ||= (() => { const n2 = Math.ceil(R / STEP) + 1, L = []; for (let a = -n2; a <= n2; a++) for (let b = -n2; b <= n2; b++) if (Math.hypot(a, b) * STEP <= R + STEP * 1.5) L.push([a, b, Math.hypot(a, b)]); return L.sort((p, q) => p[2] - q[2]); })();
+    const OFFS = (Grass.OFFS && Grass.OFFS.step === STEP) ? Grass.OFFS : (Grass.OFFS = Object.assign((() => { const n2 = Math.ceil(R / STEP) + 1, L = []; for (let a = -n2; a <= n2; a++) for (let b = -n2; b <= n2; b++) if (Math.hypot(a, b) * STEP <= R + STEP * 1.5) L.push([a, b, Math.hypot(a, b)]); return L.sort((p, q) => p[2] - q[2]); })(), { step: STEP }));
     const ci = Math.round(cx / STEP), cj = Math.round(cz / STEP), cache = this.cache || (this.cache = new Map()), until = performance.now() + 5;
     this.pending = false;
     // (the year in the sward: fresh and bright in spring, going over in late summer, straw-coloured through autumn)

@@ -7,6 +7,7 @@
 
 import { loadPose, rodEnds, ROD_GEO } from "./reload.js";
 import { THREE, mat, MAT, Builder, prismGeo, makeFlame, rng, TAU, addDetail, addHook, noSnow, ownGrainAll, shine, inheritHooks } from "./core.js";
+import { translucent } from "./aaa.js";
 import { mergeVertices, mergeGeometries } from "../lib/utils/BufferGeometryUtils.js";
 import { attachCloth, clothMerged, clothSrcOf, clothSimOf } from "./cloth.js";
 
@@ -1128,6 +1129,7 @@ async function fetchModel(k, url) {
       }
       // (a tree's needles and leaves thin away when you stand inside it, so you can see out)
       addDetail(m, { scale: 2, amount: 0.22, grain: 0.6, surface: m.userData.surface, seeThrough: /needle|lea[fv]|foliage|canopy/i.test(m.name || "") ? 3.6 : 0 });
+      if (/needle|lea[fv]|foliage|canopy/i.test(m.name || "")) translucent(m, /needle/i.test(m.name || "") ? 0.7 : 1.0);
       shine(m);
     });
   }
@@ -2713,6 +2715,8 @@ export const TREE = {
   palmTrunkMat: addDetail(new THREE.MeshStandardMaterial({ color: 0x8a7a62, roughness: 1, vertexColors: true }), { scale: 3, amount: 0.25, grain: 0.9, surface: "bark" }),
 };
 for (const k of ["trunk", "limb", "cone", "blob", "frond"]) TREE[k]._shared = true;
+// (the sun through the leaves and needles, seen from under or behind a tree)
+for (const k of ["spruceMat", "pineMat", "leafMat", "oakMat", "acaciaMat", "jungleMat", "scrubMat", "palmMat"]) translucent(TREE[k], k === "spruceMat" || k === "pineMat" ? 0.7 : 1.0);
 // (a pine's and a spruce's trunk in its real bark — the same photographed pine bark as the logs, its colour and its
 //  relief — wrapped round the trunk a whole number of times, so it meets itself, and laid on in metres up it, however
 //  tall the tree; under the grain, the snow and the axe's notches as before)
