@@ -13,7 +13,7 @@ import { addSway, swayGeo } from "./models.js";
 import { G } from "./engine.js";
 import { CLEARING, CABIN, FIRE, STACK, BLOCK, pondK } from "./woods.js";
 import { BUILDINGS } from "./town.js";
-import { translucent } from "./aaa.js";
+import { translucent, parting, PUSH } from "./aaa.js";
 
 let R = 26, STEP = 0.38, MAX = 16000;
 // (on Ultra a thicker sward, further out: a tuft every 30 cm rather than 38, and out to 32 m — set as a world is built)
@@ -60,7 +60,7 @@ export class Grass {
     const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, side: THREE.DoubleSide });
     // (both faces lit as the top one: a blade's back isn't its underside, and flipped it came out black)
     mat.onBeforeCompile = sh => { sh.fragmentShader = sh.fragmentShader.replace("#include <normal_fragment_begin>", THREE.ShaderChunk.normal_fragment_begin.replace("normal *= faceDirection;", "")); };
-    addSway(mat); translucent(mat, 0.75, [1.05, 1.2, 0.7]);
+    addSway(mat); translucent(mat, 0.75, [1.05, 1.2, 0.7]); parting(mat);
     this.mesh = new THREE.InstancedMesh(swayGeo(tuftGeo(), MAX), mat, MAX);
     this.mesh.frustumCulled = false; this.mesh.receiveShadow = true; this.mesh.castShadow = false;
     this.mesh.count = 0;
@@ -94,6 +94,11 @@ export class Grass {
     // (no wildflowers: the grass is grass)
     this.flowers.visible = false;
     if (!this.mesh.visible) return;
+    // (who the grass gives way to: you, then whoever is nearest you, out to 20 m)
+    { const P = PUSH.value; P[0].set(p.x, p.z, 0.6, G.player.mounted || G.player.inBoat ? 0 : 1);
+      const near = []; for (const a of this.w.actors || []) { const q = a && a.pos; if (!q || a === G.player) continue; const d = (q.x - p.x) ** 2 + (q.z - p.z) ** 2; if (d < 400) near.push([d, q]); }
+      near.sort((x, y) => x[0] - y[0]);
+      for (let i = 1; i < 4; i++) { const n = near[i - 1]; if (n) P[i].set(n[1].x, n[1].z, 0.55, 1); else P[i].w = 0; } }
     this.t += dt;
     // laid again when you've walked a few metres, and now and then anyway (a house may have gone up)
     if (Math.hypot(p.x - this.cx, p.z - this.cz) > 3 || this.t > 6 || Math.abs(snow - this.snowAt) > 0.1) this.rebuild(p.x, p.z, snow);

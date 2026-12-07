@@ -42,3 +42,19 @@ export function translucent(m, k = 1, tint = [1.15, 1.3, 0.55]) {
     if (sh.fragmentShader.includes("#include <lights_fragment_begin>")) sh.fragmentShader = sh.fragmentShader.replace("#include <lights_fragment_begin>", TRANS(k, tint));
   }, "transl" + k);
 }
+
+// ---- grass that gives way: round your feet, and the feet of whoever walks near you, the blades lean out and down,
+// and stand again behind you. Up to four at once: x, z, how wide, how much (0: nobody) ----
+export const PUSH = { value: [0, 1, 2, 3].map(() => new THREE.Vector4(0, 0, 0, 0)) };
+export function parting(m) {
+  if (!m) return m;
+  return addHook(m, sh => {
+    sh.uniforms.uPush = PUSH;
+    sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nuniform vec4 uPush[4];")
+      .replace("vec4 mvPosition = viewMatrix * swW;", `{ float ph = max(swW.y - aSway.x, 0.0);
+          for (int i = 0; i < 4; i++) { vec4 q = uPush[i]; if (q.w <= 0.0) continue;
+            vec2 d = swW.xz - q.xy; float L = length(d), k = (1.0 - smoothstep(q.z * 0.3, q.z, L)) * q.w * clamp(ph / 0.35, 0.0, 1.0);
+            swW.xz += d / max(L, 1e-3) * k * min(ph, 0.5) * 0.9; swW.y -= k * ph * 0.45; } }
+        vec4 mvPosition = viewMatrix * swW;`);
+  }, "parting");
+}

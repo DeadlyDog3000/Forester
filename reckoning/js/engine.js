@@ -310,7 +310,9 @@ function applyAtmo(a00) {
   const dk = !!G.settings.dark;
   const a = dk ? { ...a0, fog: grim(a0.fog), top: grim(a0.top), mid: grim(a0.mid), bot: grim(a0.bot), sunC: grim(a0.sunC).multiplyScalar(1.5), sunI: a0.sunI * 0.7, hemiI: a0.hemiI * 0.7, near: a0.near * 0.6, far: a0.far * 0.7, exp: a0.exp * 0.8, stars: a0.stars * 0.5 } : a0;
   // (in full day the sun carries more of the light and the sky less: the light has a direction, the shade a side)
-  const dayK = clamp((a.sunI - 1) / 1.2, 0, 1);
+  const sy = (a.sun.isVector3 ? a.sun.clone() : new THREE.Vector3(...a.sun)).normalize().y;
+  // (only a high sun: a low evening one, boosted, turned faces and plaster pink)
+  const dayK = clamp((a.sunI - 1) / 1.2, 0, 1) * clamp((sy - 0.4) / 0.3, 0, 1);
   sun.color.copy(a.sunC); sun.intensity = a.sunI * (1 + 0.2 * dayK);
   G.envDay = clamp((a.sunI - 0.5) / 1.2, 0, 1);
   G.sunDir = a.sun.clone ? a.sun.clone().normalize() : new THREE.Vector3(...a.sun).normalize();
