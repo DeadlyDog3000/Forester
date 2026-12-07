@@ -47,9 +47,12 @@ const frag = `
   void main() {
     vec2 d = gl_PointCoord - 0.5; float r = length(d) * 2.0;
     if (r > 1.0) discard;
-    // a soft round puff, a little lumpy
-    float a = (1.0 - r * r) * vAlpha * (0.85 + 0.15 * sin(d.x * 17.0 + d.y * 11.0));
-    gl_FragColor = vec4(mix(uColor, uFogColor, vFog), a * (1.0 - vFog * 0.7));
+    // multi-lobe painterly smoke puff: billowy edges, softer upper-lit rim
+    float billow = 0.78 + 0.14 * sin(d.x * 13.0 + d.y * 9.0) + 0.08 * cos(d.x * 23.0 - d.y * 19.0);
+    float falloff = pow(max(0.0, 1.0 - r * r), 1.35);
+    float a = falloff * vAlpha * billow;
+    vec3 col = uColor * (0.92 + 0.18 * clamp(0.5 - d.y, 0.0, 1.0));
+    gl_FragColor = vec4(mix(col, uFogColor, vFog), a * (1.0 - vFog * 0.72));
   }`;
 
 export class Smoke {

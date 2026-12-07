@@ -38,10 +38,10 @@ function tuftGeo() {
       const bend = lean * t * t * (1 + lean), tx = Math.cos(tw * t) * px - Math.sin(tw * t) * dx * w * 0.3, tz = Math.cos(tw * t) * pz - Math.sin(tw * t) * dz * w * 0.3;
       const y = h * t * (1 - lean * t * 0.35);
       pos.push(ox + dx * bend - tx * wk, y, oz + dz * bend - tz * wk, ox + dx * bend + tx * wk, y, oz + dz * bend + tz * wk);
-      const k = (0.5 + t * 0.6) * shade;
+      const k = (0.42 + t * 0.68) * shade;
       for (let q = 0; q < 2; q++) col.push(k * tint[0], k * tint[1], k * tint[2]);
     }
-    { const bend = lean * (1 + lean); pos.push(ox + dx * bend, h * (1 - lean * 0.35), oz + dz * bend); const k = 1.18 * shade; col.push(k * tint[0], k * tint[1], k * tint[2]); }
+    { const bend = lean * (1 + lean); pos.push(ox + dx * bend, h * (1 - lean * 0.35), oz + dz * bend); const k = 1.24 * shade; col.push(k * tint[0], k * tint[1], k * tint[2]); }
     idx.push(i0, i0 + 1, i0 + 3, i0, i0 + 3, i0 + 2, i0 + 2, i0 + 3, i0 + 5, i0 + 2, i0 + 5, i0 + 4, i0 + 4, i0 + 5, i0 + 6);
   }
   const g = new THREE.BufferGeometry();

@@ -96,10 +96,10 @@ const frag = `
     float fres = 0.02 + 0.98 * pow(1.0 - max(dot(n, v), 0.0), 5.0);
     // (the water's own body: on a sea with waves, light coming through the thin tops of them, greenish)
     vec3 deep = uDeep;
-    if (uAmp > 0.0) { float sss = pow(clamp(dot(v, -normalize(uSunDir + n * 0.6)), 0.0, 1.0), 3.0) * clamp(vWave.x / (uAmp * vR + 1e-3) * 0.5 + 0.4, 0.0, 1.0); deep += vec3(0.02, 0.09, 0.07) * sss * length(uSunCol); }
+    if (uAmp > 0.0) { float sss = pow(clamp(dot(v, -normalize(uSunDir + n * 0.6)), 0.0, 1.0), 3.0) * clamp(vWave.x / (uAmp * vR + 1e-3) * 0.5 + 0.4, 0.0, 1.0); deep += vec3(0.035, 0.11, 0.08) * sss * length(uSunCol); }
     // (shallow: the bed showing through, browner and lighter the shallower — a hand's depth at the shore all but clear)
-    float shallow = 1.0 - smoothstep(0.05, 1.4, vDepth);
-    deep = mix(deep, uBed, shallow * 0.6);
+    float shallow = 1.0 - smoothstep(0.05, 1.45, vDepth);
+    deep = mix(deep, mix(uBed, vec3(0.14, 0.18, 0.13), 0.25), shallow * 0.66);
     // (blood in it: a battle's dead in the river and on its banks — the water's body dark red where it's run in, in
     //  clouds and streaks drifting on down the channel and thinning; its surface still a mirror for the sky, if a duller
     //  one, and the sun still glinting on it)
@@ -110,13 +110,20 @@ const frag = `
       // (thick, a maroon near black; thin, a rusty brown through the water's own colour)
       vec3 thick = vec3(0.075, 0.006, 0.005) * (0.4 + 0.6 * length(uHorizon)), thin = deep * vec3(0.55, 0.18, 0.12) + vec3(0.05, 0.008, 0.004);
       deep = mix(deep, mix(thin, thick, smoothstep(0.35, 0.9, bl)), smoothstep(0.0, 0.45, bl)); } }
-    vec3 col = mix(deep, sky * mix(vec3(1.0), vec3(0.9, 0.62, 0.58), bl), clamp(fres * 0.9 * (1.0 - 0.3 * bl) + 0.02, 0.0, 1.0));
-    // the sun's glint: a hard spark on each ripple near you, spread to a glitter further off (not one round blob)
-    vec3 hv = normalize(uSunDir + v); float nh = max(dot(n, hv), 0.0), rough = mix(1400.0, 160.0, smoothstep(5.0, 160.0, dist));
-    col += uSunCol * (pow(nh, rough) * 2.6 + pow(nh, rough * 0.06) * 0.05) * (0.3 + 0.7 * fres * 4.0);
+    vec3 col = mix(deep, sky * mix(vec3(1.0), vec3(0.9, 0.62, 0.58), bl), clamp(fres * 0.94 * (1.0 - 0.3 * bl) + 0.04, 0.0, 1.0));
+    // the sun's glint: a crisp spark on each ripple near you, spread to a painterly glitter path further off
+    vec3 hv = normalize(uSunDir + v); float nh = max(dot(n, hv), 0.0), rough = mix(1650.0, 120.0, smoothstep(5.0, 150.0, dist));
+    float glint = pow(nh, rough) * 3.3 + pow(nh, rough * 0.05) * 0.085;
+    col += uSunCol * glint * (0.32 + 0.68 * fres * 4.0);
+    // shoreline / lapping foam where water meets the bank or shallow stones
+    if (uDepthOn > 0.5 && uIce < 0.5) {
+      float lap = sin(vDepth * 26.0 - uT * 2.4 + n1 * 4.0) * 0.5 + 0.5;
+      float shoreFoam = (1.0 - smoothstep(0.02, 0.34, vDepth)) * smoothstep(0.25, 0.8, lap + n2 * 0.35);
+      col = mix(col, vec3(0.84, 0.88, 0.90) * (0.35 + 0.65 * length(uHorizon) / 1.5), shoreFoam * 0.42);
+    }
     // ice: pale, grey and still
     if (uIce > 0.5) col = mix(vec3(0.62, 0.68, 0.74) * (0.5 + 0.5 * length(uHorizon)), sky, fres * 0.5);
-    col += vec3(0.5, 0.55, 0.58) * fl * 0.12 * (0.3 + 0.7 * length(uHorizon));
+    col += vec3(0.5, 0.55, 0.58) * fl * 0.14 * (0.3 + 0.7 * length(uHorizon));
     // white water on the crests of the bigger waves, broken up, lit as the day is
     if (uAmp * vR > 0.15 && uIce < 0.5) {
       float crest = vWave.x / (uAmp * vR) * 0.6 + crestJ * 0.9, br = wNoise(p * 0.9 + vec2(uT * 0.25, -uT * 0.18)) * 0.65 + wNoise(p * 3.1 - vec2(uT * 0.4, uT * 0.3)) * 0.35;

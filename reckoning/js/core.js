@@ -222,6 +222,9 @@ const RELIEF_GLSL = `
 export const SNOW = { value: 0 };
 // (rain: how wet the world out under the sky is, 0 to 1 — eased toward the rain in the engine's frame)
 export const WET = { value: 0 };
+// (indoors: 0 under the open sky, 1 inside a house or cave — keeps outdoor rain streaks and wet grime off interior walls)
+export const INDOOR_K = { value: 0 };
+export const TIME_UNI = { value: 0 };
 // the axe's notches in standing trunks (up to four at once): for each, the world taken into the notch's own frame —
 // x out toward the side it was cut from, y up from the floor of the cut, z across — and (trunk radius, depth, height
 // of the sloped face, on). Bark inside the wedge is not drawn: the notch's own faces (engine.js) show through it.
@@ -299,7 +302,7 @@ export function addDetail(material, { scale = 1, amount = 0.22, grain = 0.5, gro
     sh.uniforms.dScale = { value: scale }; sh.uniforms.dAmount = { value: amount }; sh.uniforms.dNear = { value: seeThrough };
     sh.uniforms.dGrain = { value: grain }; sh.uniforms.dGround = { value: ground };
     sh.uniforms.dWet = WET; sh.uniforms.dSnow = snow ? SNOW : { value: 0 }; sh.uniforms.dSnowK = { value: typeof snow === "number" ? snow : 1 }; sh.uniforms.dAutoFull = AUTO_FULL; sh.uniforms.dRoof = ROOFED; sh.uniforms.dRoofSize = ROOFSIZE; sh.uniforms.dRelief = RELIEF; sh.uniforms.dWeather = { value: weather ? 1 : 0 };
-    sh.uniforms.dRim = RIM;
+    sh.uniforms.dRim = RIM; sh.uniforms.dIndoor = INDOOR_K;
     sh.uniforms.dCanopy = CANOPY.tex; sh.uniforms.dCanopyBox = CANOPY.box; sh.uniforms.dCanopyOn = CANOPY.on; sh.uniforms.dCanopyK = CANOPY.k; sh.uniforms.dCanopyFar = CANOPY.far;
     sh.fragmentShader = sh.fragmentShader.replace("#include <lights_fragment_end>", `
       float dUnder = 0.0, dDens = 0.0;
@@ -346,7 +349,7 @@ export function addDetail(material, { scale = 1, amount = 0.22, grain = 0.5, gro
         vDReal = (modelMatrix * dwp).xyz;
         ${local ? "vDWorld = dwp.xyz * 2.0; vDNormal = normalize(dn);" : "vDWorld = vDReal; vDNormal = normalize(mat3(modelMatrix) * dn);"}`);
     sh.fragmentShader = sh.fragmentShader
-      .replace("#include <common>", "#include <common>\nvarying vec3 vDWorld; varying vec3 vDNormal; varying vec3 vDReal; varying vec3 vDTrunk; uniform vec3 dRim; uniform sampler2D dCanopy; uniform vec4 dCanopyBox; uniform float dCanopyOn, dCanopyK; uniform vec2 dCanopyFar; uniform float dScale, dAmount, dGrain, dGround, dSnow, dAutoFull, dNear, dWet; uniform vec4 dRoof; uniform vec3 dRoofSize; uniform float dRelief, dWeather, dSnowK;" + (surface === "bark" ? "uniform mat4 dNotchM[4]; uniform vec4 dNotchP[4];" : "") + DETAIL_GLSL + SURF_GLSL + RELIEF_GLSL)
+      .replace("#include <common>", "#include <common>\nvarying vec3 vDWorld; varying vec3 vDNormal; varying vec3 vDReal; varying vec3 vDTrunk; uniform vec3 dRim; uniform sampler2D dCanopy; uniform vec4 dCanopyBox; uniform float dCanopyOn, dCanopyK; uniform vec2 dCanopyFar; uniform float dScale, dAmount, dGrain, dGround, dSnow, dAutoFull, dNear, dWet, dIndoor; uniform vec4 dRoof; uniform vec3 dRoofSize; uniform float dRelief, dWeather, dSnowK;" + (surface === "bark" ? "uniform mat4 dNotchM[4]; uniform vec4 dNotchP[4];" : "") + DETAIL_GLSL + SURF_GLSL + RELIEF_GLSL)
       .replace("#include <color_fragment>", `#include <color_fragment>
         float dHgt = 0.0, dHk = 0.0, dWetK = 0.0;
         ${surface === "bark" ? `for (int i = 0; i < 4; i++) if (dNotchP[i].w > 0.5) {
@@ -383,7 +386,15 @@ export function addDetail(material, { scale = 1, amount = 0.22, grain = 0.5, gro
           if (s == 9) {
             float gk; int L = dGroundL(diffuseColor.rgb, vDNormal, vDReal, gk);
             if (L < 0) s = 8;
-            else { diffuseColor.rgb *= dGroundCol(L, gk, vDWorld, vDNormal, distance(vDReal, cameraPosition)); s = -2; }
+            else {
+              vec3 gc = dGroundCol(L, gk, vDWorld, vDNormal, distance(vDReal, cameraPosition));
+              diffuseColor.rgb *= gc;
+              // (subtle relief on turf and leaf litter so low morning/evening sun catches the ground)
+              float gg = dot(gc, vec3(0.3, 0.59, 0.11));
+              dHgt = gg * 0.5 + dFbm(vDWorld * 2.2) * 0.5;
+              dHk = 0.011 * dRelief * (1.0 - smoothstep(14.0, 38.0, distance(vDReal, cameraPosition)));
+              s = -2;
+            }
           }
           if (s >= 0) {
             ${SURF_STRENGTH}
@@ -401,31 +412,35 @@ export function addDetail(material, { scale = 1, amount = 0.22, grain = 0.5, gro
             dHk = dDepth[s] * dRelief * (1.0 - smoothstep(18.0, 45.0, distance(vDReal, cameraPosition)));
             dHgt = g;
             // (and the hollows of it a little darker, as dirt and shadow gather in them)
-            diffuseColor.rgb *= 1.0 - (1.0 - g) * 0.12 * step(0.001, dHk);
+            diffuseColor.rgb *= 1.0 - (1.0 - g) * 0.14 * step(0.001, dHk);
             // weather: what years outdoors do to each stuff
-            float up = vDNormal.y, side = 1.0 - an.y;
+            float up = vDNormal.y, side = 1.0 - an.y, outK = 1.0 - dIndoor * 0.9;
             if (dWeather < 0.5) {}
             else if (s == 0 || s == 4) {
               // timber: every log and board its own shade, warmer or greyer, the grey where the rain gets at it
               float tone = dNoise(vec3(floor(vDWorld.y * 3.2), floor(vDWorld.x * 0.7), floor(vDWorld.z * 0.7)) + 0.37);
               diffuseColor.rgb *= mix(vec3(1.08, 1.02, 0.94), vec3(0.9, 0.9, 0.92), tone) * (0.92 + tone * 0.14);
-              diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.33))), max(up, 0.0) * 0.25);
+              diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.33))), max(up, 0.0) * 0.25 * outK);
             } else if (s == 1) {
-              // and the wash itself never quite even: broad clouds of it paler and dingier, and its patches where it was mended
-              float cl = dFbm(vDWorld * vec3(0.45, 0.8, 0.45) + 11.0);
-              diffuseColor.rgb *= mix(vec3(1.05, 1.03, 0.99), vec3(0.86, 0.84, 0.8), smoothstep(0.35, 0.7, cl));
-              float pa = step(0.78, dNoise(floor(vDWorld * vec3(1.6, 2.2, 1.6)) + 5.0));
-              diffuseColor.rgb *= 1.0 + pa * 0.05;
-              // plaster: rain streaks run down the walls from the eaves and the sills, and it greys toward the ground
-              float st = dNoise(vec3(vDWorld.x * 5.0, vDWorld.y * 0.35, vDWorld.z * 5.0)) * dNoise(vDWorld * 0.6 + 3.1);
-              diffuseColor.rgb *= 1.0 - smoothstep(0.22, 0.6, st) * 0.3 * side;
+              // limewash plaster: broad soft patina and subtle mended patches; outdoor rain-damp only outside
+              float cl = dFbm(vDWorld * vec3(0.42, 0.75, 0.42) + 11.0);
+              diffuseColor.rgb *= mix(vec3(1.05, 1.03, 0.98), vec3(0.88, 0.85, 0.80), smoothstep(0.35, 0.72, cl));
+              float pa = step(0.80, dNoise(floor(vDWorld * vec3(1.5, 2.0, 1.5)) + 5.0));
+              diffuseColor.rgb *= 1.0 + pa * 0.04;
+              float st = dFbm(vec3(vDWorld.x * 1.4, vDWorld.y * 0.28, vDWorld.z * 1.4) + 3.1) * dNoise(vDWorld * 0.55 + 7.3);
+              diffuseColor.rgb *= 1.0 - smoothstep(0.28, 0.62, st) * 0.18 * side * outK;
             }
             if (dWeather > 0.5 && (s == 2 || s == 3 || s == 7 || s == 8)) {
               // stone, brick and tile: moss and lichen on what faces the sky and the wet low courses
               float mn = dFbm(vDWorld * 1.3 + 7.0), wet = max(up, 0.0) * 0.8 + (1.0 - smoothstep(0.0, 0.9, vDWorld.y - dGround)) * 0.6;
-              float moss = smoothstep(0.55, 0.75, mn + wet * 0.35) * (1.0 - dSnow);
+              float moss = smoothstep(0.55, 0.75, mn + wet * 0.35) * (1.0 - dSnow) * outK;
               // (a roof's tiles only flecked with lichen: a whole roof gone green read as a different colour of roof)
               diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.62, 0.78, 0.45) + vec3(0.02, 0.035, 0.0), moss * (s == 7 ? 0.22 : 0.5));
+            }
+            if (s == 5) {
+              // wool and linen: soft grazing velvet lift so coats and skirts read as woven fabric
+              float fz = 1.0 - clamp(abs(dot(normalize(vDNormal), normalize(cameraPosition - vDReal))), 0.0, 1.0);
+              diffuseColor.rgb += diffuseColor.rgb * (fz * fz) * 0.22;
             }
           }
           // then broad mottling, so no two walls are quite the same
@@ -434,11 +449,10 @@ export function addDetail(material, { scale = 1, amount = 0.22, grain = 0.5, gro
           // grime gathers low on walls and in the undersides
           float low = 1.0 - smoothstep(0.0, 1.4, vDWorld.y - dGround);
           diffuseColor.rgb *= 1.0 - low * 0.12 * (1.0 - an.y) - max(-vDNormal.y, 0.0) * 0.12;
-          // (and on a wall's foot the street's own dirt: splashed mud and the damp rising, darker and browner, its upper
-          //  edge ragged, heaviest at the very bottom)
-          if (dWeather > 0.5) {
+          // (and on a wall's foot the street's own dirt: splashed mud and the damp rising, only outdoors)
+          if (dWeather > 0.5 && dIndoor < 0.8) {
             float edge = 0.55 + (dFbm(vDWorld * vec3(1.7, 0.4, 1.7) + 2.0) - 0.5) * 0.7;
-            float foot = (1.0 - smoothstep(0.0, edge, vDWorld.y - dGround)) * (1.0 - an.y) * (1.0 - dSnow * 0.7);
+            float foot = (1.0 - smoothstep(0.0, edge, vDWorld.y - dGround)) * (1.0 - an.y) * (1.0 - dSnow * 0.7) * (1.0 - dIndoor);
             diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.55, 0.5, 0.42), foot * 0.65);
           }
           // rain: whatever is out under the sky darker for being wet, and what faces up sheened with it (not under the
@@ -521,7 +535,17 @@ export const MAT = {
 };
 addDetail(MAT.solid, { scale: 1.4, amount: 0.26 });
 addDetail(MAT.rough, { scale: 1.1, amount: 0.3, grain: 0.7 });
-addDetail(MAT.lit, { scale: 1.4, amount: 0.12, grain: 0.2 });
+// (lit windows: candlelight behind leaded glass — never plaster-textured; warm hearth depth & gentle flicker)
+addHook(MAT.lit, sh => {
+  sh.uniforms.uLitT = TIME_UNI;
+  sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vLitW;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvLitW = (modelMatrix * vec4(transformed, 1.0)).xyz;");
+  sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec3 vLitW; uniform float uLitT;")
+    .replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>
+      float wSeed = fract(sin(dot(floor(vLitW.xz * 0.5), vec2(12.9898, 78.233))) * 43758.5453);
+      float wFlick = 0.88 + 0.12 * sin(uLitT * (3.2 + wSeed * 2.4) + wSeed * 31.0);
+      float wGrad = mix(0.62, 1.25, smoothstep(0.0, 1.0, vMapUv.y) * (1.0 - abs(vMapUv.x - 0.5) * 0.7));
+      totalEmissiveRadiance *= wFlick * wGrad * vec3(1.15, 0.92, 0.68);`);
+}, "winlit");
 // leaded glass, as every window in 1683 had: little diamond panes held in strips of lead, each pane a touch different
 // (greenish, uneven, a bubble here and there). On the lit windows the candlelight shows through the panes and not the lead
 export const LEADED = (() => {
@@ -529,12 +553,12 @@ export const LEADED = (() => {
   const S = 256, cv = document.createElement("canvas"); cv.width = cv.height = S; const c = cv.getContext("2d"), R = rng(41);
   const nx = 5, ny = 7, w = S / nx, h = S / ny;
   for (let j = -1; j <= ny; j++) for (let i = -1; i <= nx; i++) for (const o of [0, 0.5]) {
-    const x = (i + o) * w, y = (j + o) * h, v = 200 + Math.floor(R() * 55);
-    c.fillStyle = `rgb(${v},${v},${Math.min(255, v + 6)})`;
+    const x = (i + o) * w, y = (j + o) * h, v = 195 + Math.floor(R() * 60);
+    c.fillStyle = `rgb(${v},${Math.min(255, v + 3)},${Math.min(255, v + 8)})`;
     c.beginPath(); c.moveTo(x, y - h / 2); c.lineTo(x + w / 2, y); c.lineTo(x, y + h / 2); c.lineTo(x - w / 2, y); c.closePath(); c.fill();
-    if (R() < 0.5) { c.fillStyle = "rgba(255,255,255,0.25)"; c.beginPath(); c.arc(x - w * 0.12, y - h * 0.12, 3 + R() * 5, 0, TAU); c.fill(); }
+    if (R() < 0.55) { c.fillStyle = "rgba(255,255,255,0.28)"; c.beginPath(); c.arc(x - w * 0.12, y - h * 0.12, 3 + R() * 5, 0, TAU); c.fill(); }
   }
-  c.strokeStyle = "rgb(38,36,34)"; c.lineWidth = 5;
+  c.strokeStyle = "rgb(32,30,28)"; c.lineWidth = 5;
   for (let k = -nx - ny; k <= nx + ny; k++) {
     c.beginPath(); c.moveTo(k * w, 0); c.lineTo(k * w + S * w / h, S); c.stroke();
     c.beginPath(); c.moveTo(k * w, 0); c.lineTo(k * w - S * w / h, S); c.stroke();
@@ -543,8 +567,8 @@ export const LEADED = (() => {
   const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
 })();
 if (LEADED) { MAT.lit.map = LEADED; MAT.lit.emissiveMap = LEADED; MAT.glass.map = LEADED; }
-// (the dark windows of a street, built into one mesh with their own colours: the same leaded glass, catching the sky)
-MAT.pane = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.25, metalness: 0.25, map: LEADED });
+// (the dark windows of a street, built into one mesh with their own colours: leaded crown glass catching the sky)
+MAT.pane = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.13, metalness: 0.52, map: LEADED });
 
 const _mc = {};
 // people, and what they carry, never have snow lying on them: their materials (which may be shared with a roof or a
@@ -624,6 +648,7 @@ export function shine(m) {
       : tint(sh.fragmentShader));
   }, "env");
 }
+shine(MAT.pane);
 export function mat(hex, opts = {}) {
   const key = hex + JSON.stringify(opts);
   if (!_mc[key]) {
@@ -991,23 +1016,36 @@ export function makeSky() {
       float cn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
         return mix(mix(ch(i), ch(i + vec2(1, 0)), f.x), mix(ch(i + vec2(0, 1)), ch(i + vec2(1, 1)), f.x), f.y); }
       float cfbm(vec2 p) { float a = 0.5, s = 0.0; for (int i = 0; i < 5; i++) { s += a * cn(p); p = p * 2.03 + vec2(1.7, 9.2); a *= 0.5; } return s; }
-      void main(){ float h = vP.y; vec3 c = h > 0.0 ? mix(mid, top, pow(clamp(h,0.0,1.0),0.55)) : mix(mid, bottom, clamp(-h*4.0,0.0,1.0));
+      void main(){ float h = vP.y; vec3 c = h > 0.0 ? mix(mid, top, pow(clamp(h,0.0,1.0),0.58)) : mix(mid, bottom, clamp(-h*4.0,0.0,1.0));
         vec3 d = normalize(vP), sd = normalize(sunDir);
         float s = dot(d, sd);
-        c += sunCol * (smoothstep(sunSize, 1.0, s) * 1.6 + pow(max(s,0.0), 24.0) * 0.35) * (1.0 - moonK);
-        // clouds: a layer overhead, seen in perspective, drifting with the wind; scattered on a fair day, a low grey
-        // lid before rain; lit white on the sun's side and grey beneath, and only dark shapes against the night
+        // warm atmospheric horizon glow around the sun
+        float hzGlow = pow(max(0.0, 1.0 - abs(h) * 3.5), 2.5) * pow(max(s * 0.5 + 0.5, 0.0), 3.0);
+        c += sunCol * (smoothstep(sunSize, 1.0, s) * 1.9 + pow(max(s,0.0), 18.0) * 0.42 + hzGlow * 0.16) * (1.0 - moonK);
+        // two-layer painterly clouds: sculpted sunlit cumulus + high wispy cirrus, with golden silver-lining scatter
         if (h > 0.0) {
-          vec2 cp = d.xz / (d.y + 0.12) * 1.6 + vec2(cloudT * 0.012, cloudT * 0.005);
-          float n = cfbm(cp) * 0.75 + cfbm(cp * 2.7 + 3.1) * 0.25;
-          float cov = smoothstep(0.62 - cloudK * 0.5, 0.78 - cloudK * 0.35, n) * smoothstep(0.0, 0.18, h);
-          float thick = smoothstep(0.5, 0.95, n + cloudK * 0.3);
-          vec3 lit = mix(vec3(1.0), sunCol * 1.4 + vec3(0.25), 0.35) * cloudLit;
-          vec3 shade = mix(mid, vec3(0.42, 0.44, 0.48), 0.6) * (0.35 + 0.65 * cloudLit);
-          vec3 cc = mix(lit, shade, thick * 0.8 + cloudK * 0.3);
-          // (brighter at the edges toward the sun)
-          cc += sunCol * pow(max(s, 0.0), 6.0) * (1.0 - thick) * 0.5 * cloudLit;
-          c = mix(c, cc, cov * (0.85 + cloudK * 0.15));
+          vec2 cp = d.xz / (d.y + 0.13) * 1.55 + vec2(cloudT * 0.011, cloudT * 0.0045);
+          float baseN = cfbm(cp) * 0.72 + cfbm(cp * 2.6 + 3.1) * 0.28;
+          // billowy detail ridges
+          float detailN = 1.0 - abs(cfbm(cp * 4.2 + 7.7) * 2.0 - 1.0);
+          float n = mix(baseN, detailN, 0.22);
+          float cov = smoothstep(0.60 - cloudK * 0.48, 0.77 - cloudK * 0.34, n) * smoothstep(0.0, 0.16, h);
+          // directional self-shadow sample toward the sun
+          vec2 sunStep = sd.xz / (abs(sd.y) + 0.35) * 0.12;
+          float nSun = cfbm(cp + sunStep) * 0.72 + cfbm((cp + sunStep) * 2.6 + 3.1) * 0.28;
+          float sunOcc = smoothstep(0.38, 0.86, nSun + cloudK * 0.24);
+          float thick = smoothstep(0.46, 0.92, n + cloudK * 0.26);
+          vec3 lit = mix(vec3(1.0, 0.99, 0.96), sunCol * 1.35 + vec3(0.28, 0.24, 0.20), 0.42) * cloudLit;
+          vec3 shade = mix(mid, vec3(0.36, 0.39, 0.46), 0.62) * (0.35 + 0.65 * cloudLit);
+          vec3 cc = mix(lit, shade, clamp(thick * 0.55 + sunOcc * 0.35 + cloudK * 0.25, 0.0, 0.95));
+          // Henyey-Greenstein-like forward silver lining toward the sun
+          float silver = pow(max(s, 0.0), 8.0) * (1.0 - thick * 0.75) * 0.75 + pow(max(s, 0.0), 3.0) * 0.14;
+          cc += sunCol * silver * cloudLit;
+          // subtle high cirrus wisps above the cumulus layer
+          vec2 cirP = d.xz / (d.y + 0.22) * vec2(0.9, 2.4) + vec2(cloudT * 0.006, -cloudT * 0.002);
+          float cir = smoothstep(0.58, 0.82, cfbm(cirP)) * smoothstep(0.06, 0.35, h) * (1.0 - cloudK * 0.6) * 0.32;
+          c = mix(c, lit * 0.95, cir * (1.0 - cov * 0.7));
+          c = mix(c, cc, cov * (0.86 + cloudK * 0.14));
         }
         // a rainbow, as a shower clears: the bow forty-two degrees round the point opposite the sun, red outside
         // and violet within, fainter toward the ground and the ends
@@ -1019,18 +1057,18 @@ export function makeSky() {
           }
         }
         // the moon, by night, where the night's light comes from: a pale disc lit on one side by the sun below the
-        // world (its phase), the dark of it faintly there, and a soft halo round it
+        // world (its phase), the dark of it faintly there, and a soft atmospheric corona round it
         if (moonK > 0.0) {
           vec3 ax = normalize(cross(sd, vec3(0.0, 1.0, 0.0))), ay = cross(ax, sd);
           vec2 q = vec2(dot(d, ax), dot(d, ay)) / 0.03;
           float r2 = dot(q, q);
           if (r2 < 1.0 && s > 0.0) {
             vec3 n = vec3(q, sqrt(1.0 - r2));
-            float ph = moonPhase * 6.2832, lit = smoothstep(-0.05, 0.12, dot(n, vec3(sin(ph), 0.0, -cos(ph))));
-            float mot = 0.86 + 0.14 * sin(q.x * 9.0 + 1.3) * sin(q.y * 7.0 - 0.4);
-            c = mix(c, vec3(0.95, 0.94, 0.88) * mot * (0.08 + 1.1 * lit), moonK * smoothstep(1.0, 0.92, r2));
+            float ph = moonPhase * 6.2832, lit = smoothstep(-0.05, 0.14, dot(n, vec3(sin(ph), 0.0, -cos(ph))));
+            float mot = 0.82 + 0.18 * sin(q.x * 8.5 + 1.3) * sin(q.y * 7.2 - 0.4) * cos(q.x * 3.1 - q.y * 4.2);
+            c = mix(c, vec3(0.96, 0.94, 0.87) * mot * (0.08 + 1.15 * lit), moonK * smoothstep(1.0, 0.91, r2));
           }
-          c += vec3(0.5, 0.56, 0.7) * pow(max(s, 0.0), 900.0) * 0.5 * moonK * (0.4 + 0.6 * abs(cos(moonPhase * 3.1416)));
+          c += vec3(0.55, 0.62, 0.78) * (pow(max(s, 0.0), 800.0) * 0.55 + pow(max(s, 0.0), 48.0) * 0.09) * moonK * (0.4 + 0.6 * abs(cos(moonPhase * 3.1416)));
         }
         gl_FragColor = vec4(c, 1.0);
         #include <tonemapping_fragment>
@@ -1040,14 +1078,18 @@ export function makeSky() {
   const sky = new THREE.Mesh(geo, m);
   sky.renderOrder = -10;
   sky.frustumCulled = false;
-  // stars
-  const n = 900, p = new Float32Array(n * 3), r = rng(7);
+  // stars (varied brightness and slight warm/cool tint)
+  const n = 1100, p = new Float32Array(n * 3), sc = new Float32Array(n * 3), r = rng(7);
   for (let i = 0; i < n; i++) {
     const u = r() * TAU, v = Math.acos(r() * 0.95);
     p[i * 3] = Math.sin(v) * Math.cos(u) * 700; p[i * 3 + 1] = Math.cos(v) * 700; p[i * 3 + 2] = Math.sin(v) * Math.sin(u) * 700;
+    const b = 0.35 + Math.pow(r(), 2.2) * 0.65, w = r();
+    sc[i * 3] = b * (w < 0.25 ? 1.0 : w < 0.55 ? 0.88 : 0.95);
+    sc[i * 3 + 1] = b * (w < 0.25 ? 0.90 : w < 0.55 ? 0.94 : 0.96);
+    sc[i * 3 + 2] = b * (w < 0.25 ? 0.75 : w < 0.55 ? 1.0 : 0.98);
   }
-  const sg = new THREE.BufferGeometry(); sg.setAttribute("position", new THREE.BufferAttribute(p, 3));
-  const stars = new THREE.Points(sg, new THREE.PointsMaterial({ color: 0xffffff, size: 1.6, sizeAttenuation: false, transparent: true, opacity: 0, fog: false, depthWrite: false }));
+  const sg = new THREE.BufferGeometry(); sg.setAttribute("position", new THREE.BufferAttribute(p, 3)); sg.setAttribute("color", new THREE.BufferAttribute(sc, 3));
+  const stars = new THREE.Points(sg, new THREE.PointsMaterial({ vertexColors: true, size: 1.8, sizeAttenuation: false, transparent: true, opacity: 0, fog: false, depthWrite: false }));
   stars.frustumCulled = false;
   sky.add(stars);
   sky.userData.stars = stars;
@@ -1111,10 +1153,10 @@ function flameParts() {
   FLAME.film.repeat.set(0.25, 0.25);
   const blob = (inner, outer, a0, size = 64) => {
     const c = document.createElement("canvas"); c.width = c.height = size; const g = c.getContext("2d");
-    const gr = g.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2); gr.addColorStop(0, inner); gr.addColorStop(a0, outer); gr.addColorStop(1, "rgba(0,0,0,0)");
+    const gr = g.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2); gr.addColorStop(0, inner); gr.addColorStop(a0, outer); gr.addColorStop(0.75, "rgba(255,95,20,0.06)"); gr.addColorStop(1, "rgba(0,0,0,0)");
     g.fillStyle = gr; g.fillRect(0, 0, size, size); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
   };
-  FLAME.glow = new THREE.SpriteMaterial({ map: blob("rgba(255,170,70,0.55)", "rgba(255,110,30,0.2)", 0.4), blending: THREE.AdditiveBlending, transparent: true, depthWrite: false });
+  FLAME.glow = new THREE.SpriteMaterial({ map: blob("rgba(255,190,95,0.68)", "rgba(255,120,35,0.24)", 0.36, 96), blending: THREE.AdditiveBlending, transparent: true, depthWrite: false });
   FLAME.ember = new THREE.SpriteMaterial({ map: blob("rgba(255,240,200,1)", "rgba(255,140,40,0.6)", 0.35, 32), blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, fog: true });
   // smoke: a soft, uneven puff
   { const c = document.createElement("canvas"); c.width = c.height = 64; const g = c.getContext("2d");

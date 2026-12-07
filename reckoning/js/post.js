@@ -9,7 +9,7 @@
 import { THREE, renderer } from "./core.js";
 const _v = new THREE.Vector3(), _f = new THREE.Vector3();
 
-export const post = { on: true, failed: false, ao: true, dof: 0, focus: 10 };
+export const post = { on: true, failed: false, ao: true, dof: 0, focus: 10, mistK: 0, mistFloor: -1.0, mistScale: 0.22, mistCol: new THREE.Color(0xc9d6e0) };
 
 const VERT = `varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`;
 const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2));
@@ -17,7 +17,7 @@ quad.frustumCulled = false;
 const scene2 = new THREE.Scene(); scene2.add(quad);
 const cam2 = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
 
-// the bright parts, at a quarter of the size: only what is brighter than the day around it glows
+// the bright parts, at a quarter of the size: soft-knee threshold so flames, lit windows, and sunsets bloom warmly
 const brightM = new THREE.ShaderMaterial({
   uniforms: { tSrc: { value: null }, texel: { value: new THREE.Vector2() }, threshold: { value: 1.35 } },
   vertexShader: VERT, depthTest: false, depthWrite: false,
@@ -27,7 +27,11 @@ const brightM = new THREE.ShaderMaterial({
       for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++) c += texture2D(tSrc, vUv + vec2(i, j) * texel).rgb;
       c /= 9.0;
       float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
-      gl_FragColor = vec4(c * smoothstep(threshold, threshold * 2.2, l), 1.0);
+      float knee = threshold * 0.5;
+      float soft = clamp(l - threshold + knee, 0.0, 2.0 * knee);
+      soft = (soft * soft) / (4.0 * knee + 1e-4);
+      float w = max(soft, l - threshold) / max(l, 1e-4);
+      gl_FragColor = vec4(c * clamp(w, 0.0, 2.5), 1.0);
     }`,
 });
 // a soft blur, one way at a time
@@ -45,35 +49,36 @@ const blurM = new THREE.ShaderMaterial({
 // the sun's shafts: the bright sky about the sun kept (what stands in front of it is dark, and so cuts it), then drawn
 // out toward the sun in a long radial smear — the light through the trees, the smoke and the ranks
 const rayMaskM = new THREE.ShaderMaterial({
-  uniforms: { tSrc: { value: null }, sun: { value: new THREE.Vector2(0.5, 0.5) }, aspect: { value: 1 }, threshold: { value: 0.9 } },
+  uniforms: { tSrc: { value: null }, sun: { value: new THREE.Vector2(0.5, 0.5) }, aspect: { value: 1 }, threshold: { value: 0.85 } },
   vertexShader: VERT, depthTest: false, depthWrite: false,
   fragmentShader: `varying vec2 vUv; uniform sampler2D tSrc; uniform vec2 sun; uniform float aspect, threshold;
     void main() {
       vec3 c = texture2D(tSrc, vUv).rgb;
       float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
       float d = length((vUv - sun) * vec2(aspect, 1.0));
-      gl_FragColor = vec4(c * smoothstep(threshold, threshold * 1.8, l) * (1.0 - smoothstep(0.05, 0.75, d)), 1.0);
+      gl_FragColor = vec4(c * smoothstep(threshold, threshold * 1.75, l) * (1.0 - smoothstep(0.05, 0.8, d)), 1.0);
     }`,
 });
 const rayBlurM = new THREE.ShaderMaterial({
   uniforms: { tSrc: { value: null }, sun: { value: new THREE.Vector2(0.5, 0.5) }, len: { value: 0.5 } },
   vertexShader: VERT, depthTest: false, depthWrite: false,
   fragmentShader: `varying vec2 vUv; uniform sampler2D tSrc; uniform vec2 sun; uniform float len;
+    float rHash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
     void main() {
-      vec2 d = (sun - vUv) * len / 28.0; vec2 p = vUv; vec3 c = vec3(0.0); float w = 1.0, ws = 0.0;
+      vec2 d = (sun - vUv) * len / 28.0; vec2 p = vUv + d * rHash(vUv * 513.0); vec3 c = vec3(0.0); float w = 1.0, ws = 0.0;
       for (int i = 0; i < 28; i++) { c += texture2D(tSrc, p).rgb * w; ws += w; w *= 0.955; p += d; }
       gl_FragColor = vec4(c / ws, 1.0);
     }`,
 });
 // ---- the shade where things meet: under a man's feet, in a wall's corner, between the gabions — ambient occlusion,
-// worked out from the depth of the picture at half its size: a dozen points round each, and how much of the open sky
-// above it the surfaces near it take away. Fading out with distance, as the haze takes the detail. ----
+// worked out from the depth of the picture at half its size: sixteen golden-spiral points round each, and how much of
+// the open sky above it the surfaces near it take away. Fading out with distance, as the haze takes the detail. ----
 const DEPTH = `uniform sampler2D tDepth; uniform float cNear, cFar; uniform vec2 tanF;
   float lin(float d) { return cNear * cFar / (cFar - d * (cFar - cNear)); }
   float zAt(vec2 uv) { return lin(texture2D(tDepth, uv).x); }
   vec3 vpos(vec2 uv, float z) { return vec3((uv * 2.0 - 1.0) * tanF * z, -z); }`;
 const aoM = new THREE.ShaderMaterial({
-  uniforms: { tDepth: { value: null }, cNear: { value: 0.05 }, cFar: { value: 900 }, tanF: { value: new THREE.Vector2(1, 1) }, texel: { value: new THREE.Vector2() }, radius: { value: 0.9 }, power: { value: 1.6 }, seed: { value: 0 } },
+  uniforms: { tDepth: { value: null }, cNear: { value: 0.05 }, cFar: { value: 900 }, tanF: { value: new THREE.Vector2(1, 1) }, texel: { value: new THREE.Vector2() }, radius: { value: 1.05 }, power: { value: 1.75 }, seed: { value: 0 } },
   vertexShader: VERT, depthTest: false, depthWrite: false,
   fragmentShader: `varying vec2 vUv; uniform vec2 texel; uniform float radius, power, seed; ${DEPTH}
     float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
@@ -81,24 +86,25 @@ const aoM = new THREE.ShaderMaterial({
       float d0 = texture2D(tDepth, vUv).x;
       if (d0 >= 0.99999) { gl_FragColor = vec4(1.0); return; }
       float z = lin(d0); vec3 P = vpos(vUv, z);
-      if (z > 90.0) { gl_FragColor = vec4(1.0); return; }
+      if (z > 95.0) { gl_FragColor = vec4(1.0); return; }
       // (the surface's facing, from its neighbours — the nearer of each pair, so an edge doesn't bend it)
       vec3 pl = vpos(vUv - vec2(texel.x, 0.0), zAt(vUv - vec2(texel.x, 0.0))), pr = vpos(vUv + vec2(texel.x, 0.0), zAt(vUv + vec2(texel.x, 0.0)));
       vec3 pd = vpos(vUv - vec2(0.0, texel.y), zAt(vUv - vec2(0.0, texel.y))), pu = vpos(vUv + vec2(0.0, texel.y), zAt(vUv + vec2(0.0, texel.y)));
       vec3 dx = abs(pr.z - P.z) < abs(P.z - pl.z) ? pr - P : P - pl, dy = abs(pu.z - P.z) < abs(P.z - pd.z) ? pu - P : P - pd;
       vec3 N = normalize(cross(dx, dy));
-      float rpx = radius / (z * tanF.y), a0 = hash(vUv * 731.0 + seed) * 6.2831, occ = 0.0;
-      for (int i = 0; i < 12; i++) {
-        float f = (float(i) + 0.5) / 12.0, ang = a0 + float(i) * 2.39996;
-        vec2 suv = vUv + vec2(cos(ang), sin(ang)) * rpx * f * 0.5;
+      float rad = radius * (0.8 + 0.4 * smoothstep(2.0, 20.0, z));
+      float rpx = rad / (z * tanF.y), a0 = hash(vUv * 731.0 + seed) * 6.2831, occ = 0.0;
+      for (int i = 0; i < 16; i++) {
+        float f = (float(i) + 0.5) / 16.0, ang = a0 + float(i) * 2.39996;
+        vec2 suv = vUv + vec2(cos(ang), sin(ang)) * rpx * sqrt(f) * 0.55;
         vec3 Q = vpos(suv, zAt(suv)), v = Q - P; float vv = dot(v, v), vl = sqrt(vv);
         if (vl < 0.004 * z) continue;
-        occ += max(0.0, dot(v / vl, N) - 0.12) * (1.0 - smoothstep(radius * 0.7, radius * 1.4, vl));
+        occ += max(0.0, dot(v / vl, N) - 0.10) * (1.0 - smoothstep(rad * 0.65, rad * 1.45, vl));
       }
-      float ao = clamp(1.0 - occ / 12.0 * 2.5, 0.0, 1.0);
+      float ao = clamp(1.0 - occ / 16.0 * 2.8, 0.0, 1.0);
       ao = pow(ao, power);
       // (gone into the distance)
-      ao = mix(ao, 1.0, smoothstep(40.0, 90.0, z));
+      ao = mix(ao, 1.0, smoothstep(42.0, 95.0, z));
       gl_FragColor = vec4(ao, z, 0.0, 1.0);
     }`,
 });
@@ -173,11 +179,12 @@ const adaptM = new THREE.ShaderMaterial({
 });
 // and the finish
 const finalM = new THREE.ShaderMaterial({
-  uniforms: { tScene: { value: null }, tBloom: { value: null }, tRays: { value: null }, exposure: { value: 1 }, time: { value: 0 }, res: { value: new THREE.Vector2(1, 1) },
+  uniforms: { tScene: { value: null }, tBloom: { value: null }, tBloomFar: { value: null }, tRays: { value: null }, exposure: { value: 1 }, time: { value: 0 }, res: { value: new THREE.Vector2(1, 1) },
     tAO: { value: null }, aoK: { value: 0 }, tSoft: { value: null }, dofK: { value: 0 }, focus: { value: 10 }, tDepth: { value: null }, cNear: { value: 0.05 }, cFar: { value: 900 }, tanF: { value: new THREE.Vector2(1, 1) }, fogCol: { value: new THREE.Color() },
+    camWorld: { value: new THREE.Matrix4() }, mistK: { value: 0 }, mistFloor: { value: -1.0 }, mistScale: { value: 0.22 }, mistCol: { value: new THREE.Color(0xc9d6e0) },
     bloom: { value: 0.4 }, tWide: { value: null }, wide: { value: 0.22 }, sunV: { value: new THREE.Vector3(0, 0, -1) }, scatCol: { value: new THREE.Color() }, scatK: { value: 0 }, tShaft: { value: null }, shaftK: { value: 0 }, tAdapt: { value: null }, adaptK: { value: 0 }, adaptRef: { value: -1.45 }, adaptHi: { value: 1.35 }, fogN: { value: 30 }, fogF: { value: 260 }, grade: { value: 1 }, lift: { value: 1 }, grain: { value: 0.016 }, vignette: { value: 0.16 }, rays: { value: 0 }, rayCol: { value: new THREE.Color(1, 0.85, 0.6) }, sharp: { value: 0.35 }, fringe: { value: 0.0012 } },
   vertexShader: VERT, depthTest: false, depthWrite: false,
-  fragmentShader: `varying vec2 vUv; uniform sampler2D tScene, tBloom, tRays, tAO, tSoft, tWide; uniform sampler2D tShaft, tAdapt; uniform vec3 sunV, scatCol; uniform float adaptK, adaptRef, adaptHi, shaftK, scatK, fogN, fogF, wide, grade; uniform float exposure, time, bloom, lift, grain, vignette, rays, sharp, fringe, aoK, dofK, focus; uniform vec3 rayCol, fogCol; uniform vec2 res; ${DEPTH}
+  fragmentShader: `varying vec2 vUv; uniform sampler2D tScene, tBloom, tRays, tAO, tSoft, tWide; uniform sampler2D tShaft, tAdapt; uniform vec3 sunV, scatCol; uniform float adaptK, adaptRef, adaptHi, shaftK, scatK, fogN, fogF, wide, grade; uniform float exposure, time, bloom, lift, grain, vignette, rays, sharp, fringe, aoK, dofK, focus, mistK, mistFloor, mistScale; uniform vec3 rayCol, fogCol, mistCol; uniform vec2 res; uniform mat4 camWorld; ${DEPTH}
     vec3 postRRTFit(vec3 v) { vec3 a = v * (v + 0.0245786) - 0.000090537; vec3 b = v * (0.983729 * v + 0.4329510) + 0.238081; return a / b; }
     vec3 postAces(vec3 color) {
       const mat3 pIn = mat3(vec3(0.59719, 0.07600, 0.02840), vec3(0.35458, 0.90834, 0.13383), vec3(0.04823, 0.01566, 0.83777));
@@ -187,22 +194,35 @@ const finalM = new THREE.ShaderMaterial({
     }
     vec3 toSRGB(vec3 c) { return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)); }
     float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+    float mNoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y); }
     void main() {
-      // (there was a lens's faint colour fringe toward the corners here, the red and the blue a hair apart: it split the
-      //  fine dither of leaves thinned against the sky, right up against the eye, into purple smears — gone)
       vec2 px = 1.0 / res;
       vec3 n4 = texture2D(tScene, vUv + vec2(px.x, 0.0)).rgb + texture2D(tScene, vUv - vec2(px.x, 0.0)).rgb + texture2D(tScene, vUv + vec2(0.0, px.y)).rgb + texture2D(tScene, vUv - vec2(0.0, px.y)).rgb;
       vec3 c = texture2D(tScene, vUv).rgb;
       // (sharpened as much as the anti-aliasing softened it, less where the edge is already hard — no halos)
       vec3 edge = c - n4 * 0.25;
       c = max(c + edge * sharp / (1.0 + abs(edge) * 6.0), 0.0);
-      // the shade where things meet (darkening toward the shade's own colour, not toward black: it's light kept out)
-      if (aoK > 0.0) { float ao = texture2D(tAO, vUv).x; c *= mix(1.0, ao, aoK); }
+      float d0 = texture2D(tDepth, vUv).x;
+      float z = lin(d0);
+      // the shade where things meet (darkening toward rich warm-cool shade, not flat black)
+      if (aoK > 0.0) {
+        float ao = texture2D(tAO, vUv).x;
+        vec3 aoTint = mix(vec3(0.45, 0.40, 0.36), vec3(1.0), ao);
+        c *= mix(vec3(1.0), aoTint, aoK);
+      }
+      // low-lying painterly ground mist: drifts through hollows, along the water and down the streets
+      if (mistK > 0.005 && d0 < 0.99998) {
+        vec3 wp = (camWorld * vec4(vpos(vUv, z), 1.0)).xyz;
+        float h = max(0.0, wp.y - mistFloor);
+        float wisp = 0.72 + 0.28 * (mNoise(wp.xz * 0.055 + vec2(time * 0.04, -time * 0.03)) * 0.65 + mNoise(wp.xz * 0.14 - vec2(time * 0.07, time * 0.05)) * 0.35);
+        float hf = exp(-h * mistScale) * wisp;
+        float df = smoothstep(5.0, 32.0, z) * (1.0 - smoothstep(130.0, 250.0, z));
+        float ma = clamp(mistK * hf * df, 0.0, 0.68);
+        c = mix(c, mistCol, ma);
+      }
       // out of focus, in a film: nearer or further than what the eye is on, softened by how far it is from it
       if (dofK > 0.0) {
-        // (a long lens's gentle falloff: what's near the subject stays sharp, only what's well off it goes soft, and never
-        //  all the way)
-        float z = zAt(vUv), coc = clamp(abs(z - focus) / max(focus * 2.2, 6.0), 0.0, 1.0);
+        float coc = clamp(abs(z - focus) / max(focus * 2.2, 6.0), 0.0, 1.0);
         c = mix(c, texture2D(tSoft, vUv).rgb, smoothstep(0.3, 1.0, coc) * dofK * 0.75);
       }
       // the air between you and the far things lit by the sun: the haze toward the sun glows warm with it, and away from
@@ -239,10 +259,10 @@ const finalM = new THREE.ShaderMaterial({
       c = toSRGB(clamp(c, 0.0, 1.0));
       // the deepest shade lifted a little and cooled, as it looks on screen: shade, not a hole in the picture
       float ls = dot(c, vec3(0.2126, 0.7152, 0.0722));
-      c += vec3(0.016, 0.019, 0.026) * lift * (1.0 - smoothstep(0.0, 0.3, ls));
-      // the corners in shadow, and a grain over all of it
+      c += vec3(0.015, 0.017, 0.023) * lift * (1.0 - smoothstep(0.0, 0.28, ls));
+      // the corners in shadow, and a fine grain over all of it
       float d = length((vUv - 0.5) * vec2(res.x / res.y, 1.0));
-      c *= 1.0 - vignette * smoothstep(0.35, 1.0, d);
+      c *= 1.0 - vignette * smoothstep(0.32, 1.02, d);
       c += (hash(vUv * res + time) - 0.5) * grain;
       gl_FragColor = vec4(c, 1.0);
     }`,
@@ -258,7 +278,7 @@ function ensure() {
   if (!lumT) { const o1 = { type: THREE.FloatType, depthBuffer: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }; lumT = new THREE.WebGLRenderTarget(1, 1, o1); adA = new THREE.WebGLRenderTarget(1, 1, o1); adB = new THREE.WebGLRenderTarget(1, 1, o1); }
   const o = { type: THREE.HalfFloatType, depthBuffer: false };
   rt = new THREE.WebGLRenderTarget(size.x, size.y, { type: THREE.HalfFloatType, samples: 4 });
-  // (its depth kept, to read: for the shade where things meet, and for focus)
+  // (its depth kept, to read: for the shade where things meet, for ground mist, and for focus)
   rt.depthTexture = new THREE.DepthTexture(size.x, size.y); rt.depthTexture.type = THREE.UnsignedIntType;
   const hw = Math.max(1, size.x >> 1), hh = Math.max(1, size.y >> 1);
   aA = new THREE.WebGLRenderTarget(hw, hh, o); aB = new THREE.WebGLRenderTarget(hw, hh, o);
@@ -319,13 +339,13 @@ export function renderFrame(scene, camera) {
       const onScr = 1 - Math.min(1, Math.max(0, Math.max(Math.abs(_v.x), Math.abs(_v.y)) - 1) * 1.5);
       rk = Math.max(0, fwd) ** 2 * onScr * Math.min(1, post.sunI / 1.5) * (0.55 + 0.45 * (1 - Math.min(1, Math.max(0, sd.y) / 0.6)));
       if (rk > 0.01) {
-        rayMaskM.uniforms.tSrc.value = rt.texture; rayMaskM.uniforms.sun.value.set(sx, sy); rayMaskM.uniforms.aspect.value = size.x / size.y; rayMaskM.uniforms.threshold.value = 0.9 * Math.max(0.5, renderer.toneMappingExposure); pass(rayMaskM, rA);
+        rayMaskM.uniforms.tSrc.value = rt.texture; rayMaskM.uniforms.sun.value.set(sx, sy); rayMaskM.uniforms.aspect.value = size.x / size.y; rayMaskM.uniforms.threshold.value = 0.85 * Math.max(0.5, renderer.toneMappingExposure); pass(rayMaskM, rA);
         rayBlurM.uniforms.sun.value.set(sx, sy);
-        rayBlurM.uniforms.tSrc.value = rA.texture; rayBlurM.uniforms.len.value = 0.9; pass(rayBlurM, rB);
-        rayBlurM.uniforms.tSrc.value = rB.texture; rayBlurM.uniforms.len.value = 0.35; pass(rayBlurM, rA);
+        rayBlurM.uniforms.tSrc.value = rA.texture; rayBlurM.uniforms.len.value = 0.92; pass(rayBlurM, rB);
+        rayBlurM.uniforms.tSrc.value = rB.texture; rayBlurM.uniforms.len.value = 0.36; pass(rayBlurM, rA);
       }
     }
-    u.rays.value = rk * 0.55; u.tRays.value = rA.texture; if (post.sunC) u.rayCol.value.copy(post.sunC);
+    u.rays.value = rk * 0.62; u.tRays.value = rA.texture; if (post.sunC) u.rayCol.value.copy(post.sunC);
     // the depth, and what's worked out from it
     const tf = Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2);
     for (const m of [aoM, finalM]) { m.uniforms.tDepth.value = rt.depthTexture; m.uniforms.cNear.value = camera.near; m.uniforms.cFar.value = camera.far; m.uniforms.tanF.value.set(tf * camera.aspect, tf); }
@@ -335,6 +355,9 @@ export function renderFrame(scene, camera) {
       aoBlurM.uniforms.tSrc.value = aB.texture; aoBlurM.uniforms.dir.value.set(0, 1 / aA.height); pass(aoBlurM, aA);
     }
     u.aoK.value = post.ao ? 1 : 0; u.tAO.value = aA.texture;
+    u.camWorld.value.copy(camera.matrixWorld);
+    u.mistK.value = post.mistK || 0; u.mistFloor.value = post.mistFloor ?? -1; u.mistScale.value = post.mistScale ?? 0.22;
+    if (post.mistCol) u.mistCol.value.copy(post.mistCol);
     // (focus eased toward where it's told, so a cut doesn't snap the blur about)
     post.dofNow = (post.dofNow || 0) + ((post.dof || 0) - (post.dofNow || 0)) * 0.08;
     if (post.dofNow > 0.01) {

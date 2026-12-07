@@ -158,8 +158,8 @@ export class Woods extends WorldBase {
     // dark bare earth and old leaves, laid in slow drifts, a little grassier out in the clearing
     const geo = tg.toNonIndexed(); tg.dispose();
     const pos = geo.attributes.position, colors = new Float32Array(pos.count * 3);
-    const PAL = { litter: new THREE.Color(0x53463a), leaf: new THREE.Color(0x7a5e40), moss: new THREE.Color(0x4a5d2a), earth: new THREE.Color(0x3d3126), grass: new THREE.Color(0x6c7f38), road: new THREE.Color(0x7d6548),
-      fern: new THREE.Color(0x3d5a28), dry: new THREE.Color(0x8c8248), stone: new THREE.Color(0x6e6b62) };
+    const PAL = { litter: new THREE.Color(0x4b3e31), leaf: new THREE.Color(0x845e3a), moss: new THREE.Color(0x3f5624), earth: new THREE.Color(0x30261c), grass: new THREE.Color(0x627c32), road: new THREE.Color(0x7c6446),
+      fern: new THREE.Color(0x345422), dry: new THREE.Color(0x8c8044), stone: new THREE.Color(0x6c695f) };
     const hash = (x, z) => { const h = Math.sin(x * 127.1 + z * 311.7) * 43758.5453; return h - Math.floor(h); };
     const vn = (x, z) => { const i = Math.floor(x), j = Math.floor(z), fx = x - i, fz = z - j, u = fx * fx * (3 - 2 * fx), v = fz * fz * (3 - 2 * fz);
       return (hash(i, j) * (1 - u) + hash(i + 1, j) * u) * (1 - v) + (hash(i, j + 1) * (1 - u) + hash(i + 1, j + 1) * u) * v; };
@@ -201,7 +201,7 @@ export class Woods extends WorldBase {
       let cc = cornerCol.get(key);
       if (!cc) {
         this.groundColour(x, z, c);
-        c.multiplyScalar(0.92 + vn(x * 0.21 + 7, z * 0.21 + 3) * 0.16);     // a little lighter and darker, in drifts
+        c.multiplyScalar(0.88 + vn(x * 0.21 + 7, z * 0.21 + 3) * 0.24);     // a little lighter and darker, in drifts
         cornerCol.set(key, (cc = [c.r, c.g, c.b]));
       }
       colors[t * 3] = cc[0]; colors[t * 3 + 1] = cc[1]; colors[t * 3 + 2] = cc[2];
@@ -210,7 +210,7 @@ export class Woods extends WorldBase {
     smoothNormals(geo);
     const tg2 = geo;
     // (lit smooth, as the ground rolls: drawn flat, every slope and hollow showed as a mosaic of four-metre facets)
-    this.terrainMat = addDetail(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }), { scale: 1, amount: 0.06, grain: 0.15, surface: "ground" });
+    this.terrainMat = addDetail(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.98 }), { scale: 1.15, amount: 0.085, grain: 0.24, surface: "ground" });
     const terrain = this.terrain = new THREE.Mesh(tg2, this.terrainMat);
     SNOW.value = 0;
     terrain.receiveShadow = true;
@@ -1127,7 +1127,7 @@ export class Woods extends WorldBase {
     this.col.addRect(BLOCK.x + 1.3, BLOCK.z, 1.8, 0.8, this.heightAt(BLOCK.x + 1.3, BLOCK.z) + 0.9);
     this.blockAxe = new THREE.Group();
     const haft = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.024, 0.75, 6), mat(0x6a4a30)); haft.position.y = 0.3; this.blockAxe.add(haft);
-    const head = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.12, 0.17), mat(0x4d4f52, { metalness: 0.7, roughness: 0.6 })); head.position.set(0, -0.05, 0.05); this.blockAxe.add(head);
+    const head = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.12, 0.17), mat(0x585c62, { metalness: 0.8, roughness: 0.42 })); head.position.set(0, -0.05, 0.05); this.blockAxe.add(head);
     this.blockAxe.position.set(BLOCK.x, y0 + 0.64, BLOCK.z); this.blockAxe.rotation.set(0.5, 0.8, 0.15);
     root.add(this.blockAxe);
     // a door, once one is hewn, leans on the sawhorse

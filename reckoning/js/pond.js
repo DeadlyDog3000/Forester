@@ -36,7 +36,7 @@ export class Pond {
     this.wm.useDepth(geo, (x, y, z) => L - w.heightAt(POND.x + x, POND.z + z));
     g.add(this.water);
     // ---- rushes round the margin, standing in the shallows and up the bank ----
-    const rush = rushGeo(), RN = 140, rm = new THREE.InstancedMesh(swayGeo(rush, RN), addSway(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 })), RN);
+    const rush = rushGeo(), RN = 140, rm = new THREE.InstancedMesh(swayGeo(rush, RN), addSway(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.72 })), RN);
     const d = new THREE.Object3D(), c = new THREE.Color(), sw = rm.geometry.attributes.aSway.array;
     let n = 0;
     for (let i = 0; n < RN && i < RN * 3; i++) {
@@ -54,7 +54,7 @@ export class Pond {
     g.add(rm); this.rushes = rm;
     // ---- lily pads: flat round leaves with a notch, lying on the water, and a few white flowers ----
     const pad = new THREE.CircleGeometry(0.28, 12, 0.25, Math.PI * 2 - 0.5); pad.rotateX(-Math.PI / 2);
-    const PN = 26, pm = new THREE.InstancedMesh(pad, new THREE.MeshStandardMaterial({ color: 0x3e6a2a, roughness: 0.55, side: THREE.DoubleSide }), PN);
+    const PN = 26, pm = new THREE.InstancedMesh(pad, new THREE.MeshPhysicalMaterial({ color: 0x386426, roughness: 0.42, clearcoat: 0.28, clearcoatRoughness: 0.45, side: THREE.DoubleSide }), PN);
     this.pads = [];
     for (let i = 0; i < PN; i++) {
       let x, z, tries = 0;

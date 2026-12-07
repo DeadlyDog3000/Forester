@@ -292,15 +292,19 @@ function openPreview() {
   const W = cv.clientWidth || 380, H = cv.clientHeight || 520;
   const r = new THREE.WebGLRenderer({ canvas: cv, antialias: true, alpha: true });
   r.setPixelRatio(Math.min(2, devicePixelRatio || 1)); r.setSize(W, H, false);
-  r.toneMapping = THREE.ACESFilmicToneMapping; r.outputColorSpace = THREE.SRGBColorSpace;
+  r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.08; r.outputColorSpace = THREE.SRGBColorSpace;
   r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap;
   const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(24, W / H, 0.05, 50);
-  // a portrait painter's light: a warm key from high on one side, a cool rim behind, a soft fill
-  const key = new THREE.DirectionalLight(0xffe2b8, 2.6); key.position.set(-2.2, 4, 3); key.castShadow = true; key.shadow.mapSize.set(1024, 1024);
-  Object.assign(key.shadow.camera, { left: -1.5, right: 1.5, top: 2.5, bottom: -0.5, near: 0.5, far: 12 }); key.shadow.bias = -0.0005; key.shadow.normalBias = 0.02; scene.add(key);   // (the normal bias: no stripes of its own shadow across a curved face)
-  const rim = new THREE.DirectionalLight(0x9cc0ff, 1.4); rim.position.set(2.5, 2.5, -3); scene.add(rim);
-  scene.add(new THREE.HemisphereLight(0xc8d8f0, 0x5a5038, 0.9), new THREE.AmbientLight(0xffdcb8, 0.15));
-  const disc = new THREE.Mesh(new THREE.CircleGeometry(0.75, 48), new THREE.MeshStandardMaterial({ color: 0x3a3a2a, roughness: 1 })); disc.rotation.x = -Math.PI / 2; disc.receiveShadow = true; scene.add(disc);
+  // a portrait painter's light: a warm key from high on one side, a cool rim behind, a soft warm fill
+  const key = new THREE.DirectionalLight(0xffe0b2, 2.4); key.position.set(-2.2, 4, 3); key.castShadow = true; key.shadow.mapSize.set(1024, 1024);
+  Object.assign(key.shadow.camera, { left: -1.5, right: 1.5, top: 2.5, bottom: -0.5, near: 0.5, far: 12 }); key.shadow.bias = -0.0005; key.shadow.normalBias = 0.025; scene.add(key);   // (the normal bias: no stripes of its own shadow across a curved face)
+  const rim = new THREE.DirectionalLight(0xa8c6ff, 1.55); rim.position.set(2.5, 2.8, -2.8); scene.add(rim);
+  scene.add(new THREE.HemisphereLight(0xc8d8f0, 0x5c4c38, 0.95), new THREE.AmbientLight(0xffdcb8, 0.2));
+  // stepped stone-and-oak plinth under the figure
+  const plinth = new THREE.Mesh(new THREE.CylinderGeometry(0.68, 0.74, 0.06, 48), new THREE.MeshStandardMaterial({ color: 0x3b3830, roughness: 0.92 }));
+  plinth.position.y = -0.03; plinth.receiveShadow = true; scene.add(plinth);
+  const stageTop = new THREE.Mesh(new THREE.CylinderGeometry(0.60, 0.62, 0.02, 48), new THREE.MeshStandardMaterial({ color: 0x4c3f30, roughness: 0.85 }));
+  stageTop.position.y = 0.005; stageTop.receiveShadow = true; scene.add(stageTop);
   pv = { r, scene, cam, P: null, yaw: 0.45, yawTo: null, drag: null, raf: 0, last: performance.now(), cam: "body", zoom: 1, cx: 0, cy: 0.95, cd: 4.6 };
   cv.onpointerdown = e => { pv.drag = e.clientX; pv.yawTo = null; cv.setPointerCapture(e.pointerId); };
   cv.onpointermove = e => { if (pv && pv.drag != null) { pv.yaw += (e.clientX - pv.drag) * 0.012; pv.drag = e.clientX; } };

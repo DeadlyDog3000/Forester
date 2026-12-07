@@ -263,7 +263,7 @@ function step(C, frame) {
   // (the ground once, under the hips: under one person it's as good as flat — looked up for every point of the net, six
   //  times over, it was most of the cost)
   const g0 = gy ? gy(pelvis.x, pelvis.z) + 0.02 : null;
-  const LR = 0.095 * scale, BR = 0.13 * scale, pull = (1 - Math.pow(0.3, dt)) * keep * keep;
+  const LR = 0.082 * scale, BR = 0.122 * scale, pull = (1 - Math.pow(0.18, dt)) * keep * keep;
   const minR = (0.45 + 0.43 * keep) / 1.06;
   // (and the things about him — a bench, a table, a barrel, a wall, a trunk: the cloth that meets one is pushed aside by it)
   const col = Gw && Gw.world && Gw.world.col, objs = col && col.near ? [...col.near(pelvis.x, pelvis.z, 1)].filter(o => !o.disabled && o.y1 > (g0 ?? pelvis.y - 1) - 0.1 && o.y0 < pelvis.y) : [];
@@ -274,7 +274,7 @@ function step(C, frame) {
     const i = id(r, s), p = P[i], q = Q[i];
     // (heavy wool, damped hard: it doesn't sway or flap of itself, in the wind or from the way you move — only a knee
     //  or a thing it meets moves it, and it settles back)
-    _a.subVectors(p, q).multiplyScalar(0.45);
+    _a.subVectors(p, q).multiplyScalar(0.38);
     q.copy(p); p.add(_a).addScaledVector(G_, dt * dt);
     if (pull > 0) p.lerp(TT[i], pull * (0.35 + 0.65 * r / R));
   }

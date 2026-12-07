@@ -612,6 +612,16 @@ export function pikeHold(P, obj, kind) {
   P.aimWant = false;
   return true;
 }
+// warm subsurface skin scatter so faces and hands don't read as matte clay or shiny plastic
+function warmSkin(m) {
+  if (!m) return m;
+  m.roughness = Math.max(m.roughness ?? 0.72, 0.72);
+  return addHook(m, sh => {
+    sh.fragmentShader = sh.fragmentShader.replace("#include <lights_fragment_end>", `#include <lights_fragment_end>
+      { float sss = pow(1.0 - clamp(abs(dot(normal, normalize(vViewPosition))), 0.0, 1.0), 1.6);
+        reflectedLight.directDiffuse += diffuseColor.rgb * vec3(0.45, 0.14, 0.08) * sss * 0.45; }`);
+  }, "warmskin");
+}
 const CROWD_MODELS = new Set(["townsman", "townswoman", "musketeer", "janissary", "strelets", "haiduk", "watchman", "watchman_tricorn", "watchwoman", "watchwoman_tricorn", "raider", "warrior", "warrior_braids"]);
 export function makePerson(o = {}) {
   const r = rng(o.seed ?? Math.floor(Math.random() * 1e9));
@@ -634,7 +644,7 @@ export function makePerson(o = {}) {
   if (o.build && o.build !== 1) { body.scale.x = s * o.build; body.scale.z = s * o.build; }
 
   const M = c => mat(c, { roughness: 0.95, surface: "cloth" });
-  const skinM = mat(skin, { roughness: 0.62, surface: "none" });
+  const skinM = warmSkin(mat(skin, { roughness: 0.72, surface: "none" }));
   const add = (parent, geo, material, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) => {
     const m = new THREE.Mesh(geo, material); m.position.set(x, y, z); m.rotation.set(rx, ry, rz); parent.add(m); return m;
   };
@@ -654,8 +664,9 @@ export function makePerson(o = {}) {
     add(p, GEO("thigh", () => new THREE.CylinderGeometry(0.078, 0.062, 0.48, 10)), M(legs), 0, -0.24);
     add(p, GEO("knee", () => new THREE.SphereGeometry(0.062, 10, 8)), M(legs), 0, -0.48);
     add(p, GEO("shin", () => new THREE.CylinderGeometry(0.056, 0.042, 0.38, 10)), M(o.stockings ?? 0xd8d0c0), 0, -0.67);
-    const shoe = add(p, GEO("shoe", () => { const g = new THREE.CapsuleGeometry(0.052, 0.14, 4, 8); g.rotateX(Math.PI / 2); g.scale(1.05, 0.8, 1); return g; }), M(0x1c1612), 0, -0.875, 0.04);
-    add(shoe, GEO("buckle", () => new THREE.BoxGeometry(0.06, 0.03, 0.012)), brass, 0, 0.035, 0.07);
+    const shoe = add(p, GEO("shoe", () => { const g = new THREE.CapsuleGeometry(0.05, 0.14, 4, 8); g.rotateX(Math.PI / 2); g.scale(1.02, 0.72, 1.04); return g; }), mat(0x1f1914, { roughness: 0.62, surface: "none" }), 0, -0.875, 0.04);
+    add(shoe, GEO("heel", () => new THREE.BoxGeometry(0.08, 0.036, 0.065)), mat(0x16120f, { roughness: 0.7, surface: "none" }), 0, -0.025, -0.045);
+    add(shoe, GEO("buckle", () => new THREE.BoxGeometry(0.054, 0.028, 0.01)), brass, 0, 0.032, 0.068);
     return p;
   };
   const legL = mkLeg(-1), legR = mkLeg(1);
@@ -688,12 +699,12 @@ export function makePerson(o = {}) {
 
   // arms: shoulder, sleeve, forearm, a deep cuff, a hand
   const mkArm = side => {
-    const p = new THREE.Group(); p.position.set(side * 0.235, 0.53, 0); hips.add(p);
-    add(p, GEO("shoulderBall", () => new THREE.SphereGeometry(0.066, 10, 8)), M(coat), 0, 0);
-    add(p, GEO("upperArm", () => new THREE.CylinderGeometry(0.058, 0.05, 0.28, 10)), M(coat), 0, -0.15);
+    const p = new THREE.Group(); p.position.set(side * 0.222, 0.53, 0); hips.add(p);
+    add(p, GEO("shoulderBall", () => new THREE.SphereGeometry(0.056, 10, 8)), M(coat), 0, 0);
+    add(p, GEO("upperArm", () => new THREE.CylinderGeometry(0.056, 0.05, 0.28, 10)), M(coat), 0, -0.15);
     add(p, GEO("forearm", () => new THREE.CylinderGeometry(0.05, 0.043, 0.24, 10)), M(coat), 0, -0.38);
     add(p, GEO("cuff", () => new THREE.CylinderGeometry(0.064, 0.058, 0.08, 10)), M(o.cuff ?? 0xd9d2c3), 0, -0.47);
-    const h = add(p, GEO("hand", () => { const g = new THREE.SphereGeometry(0.046, 10, 8); g.scale(0.8, 1.15, 0.55); return g; }), skinM, 0, -0.56);
+    const h = add(p, GEO("hand", () => { const g = new THREE.SphereGeometry(0.044, 10, 8); g.scale(0.75, 1.12, 0.5); return g; }), skinM, 0, -0.56);
     p.userData.hand = h;
     return p;
   };
@@ -701,8 +712,9 @@ export function makePerson(o = {}) {
 
   // the head
   const neck = new THREE.Group(); neck.position.y = 0.6; hips.add(neck);
-  add(neck, GEO("neck", () => new THREE.CylinderGeometry(0.045, 0.05, 0.1, 10)), skinM, 0, 0.03);
-  add(neck, GEO("stock", () => new THREE.CylinderGeometry(0.058, 0.07, 0.05, 12)), M(o.collar ?? 0xe6e0d4), 0, 0.01);
+  add(neck, GEO("neck", () => new THREE.CylinderGeometry(0.045, 0.052, 0.11, 10)), skinM, 0, 0.03);
+  add(neck, GEO("coatCollar", () => { const g = new THREE.CylinderGeometry(0.082, 0.105, 0.035, 14); g.scale(1, 1, 0.78); return g; }), M(shade(coat, -0.04)), 0, -0.008);
+  add(neck, GEO("stock", () => new THREE.CylinderGeometry(0.057, 0.072, 0.064, 12)), M(o.collar ?? 0xe6e0d4), 0, 0.014);
   if (o.collar === 0xffffff || o.bands) add(neck, GEO("bands", () => new THREE.BoxGeometry(0.07, 0.1, 0.01)), M(0xffffff), 0, -0.04, 0.09);
   const head = add(neck, GEO("head", () => { const g = new THREE.SphereGeometry(0.118, 18, 14); g.scale(0.9, 1.08, 0.98); return g; }), skinM, 0, 0.17);
   // (no separate jaw: the head is one smooth shape, with no chin standing out)
@@ -1050,7 +1062,8 @@ function narrowApron(g) {
     const r = Math.hypot(x, z), a = Math.atan2(x, z); if (Math.abs(a) > 1.9) continue;
     // (more at the hem, where it had spread widest; none at the waist)
     const k = 1 - 0.24 * Math.min(1, (0.95 - y) / 0.3), a2 = a * k, d = a2 - a;
-    P.setXYZ(i, Math.sin(a2) * r, y, Math.cos(a2) * r);
+    const tuck = y > 0.84 ? 0.94 : 1.0;
+    P.setXYZ(i, Math.sin(a2) * r * tuck, y, Math.cos(a2) * r * tuck);
     if (N) { n.fromBufferAttribute(N, i).applyAxisAngle(_Y_AXIS, d); N.setXYZ(i, n.x, n.y, n.z); }
   }
   P.needsUpdate = true; if (N) N.needsUpdate = true; g.computeBoundingBox(); g.computeBoundingSphere();
@@ -1127,6 +1140,8 @@ async function fetchModel(k, url) {
         m.side = THREE.FrontSide;
         if (/^(wood|iron|glass|metal|log|roof)$/.test(n)) { m.polygonOffset = true; m.polygonOffsetFactor = -1; m.polygonOffsetUnits = -2; }
       }
+      if (n === "skin") warmSkin(m);
+      if (n === "leather" || n === "belt" || n === "shoe" || n === "boots") m.roughness = Math.max(m.roughness ?? 0.6, 0.56);
       // (a tree's needles and leaves thin away when you stand inside it, so you can see out)
       addDetail(m, { scale: 2, amount: 0.22, grain: 0.6, surface: m.userData.surface, seeThrough: /needle|lea[fv]|foliage|canopy/i.test(m.name || "") ? 3.6 : 0 });
       if (/needle|lea[fv]|foliage|canopy/i.test(m.name || "")) translucent(m, /needle/i.test(m.name || "") ? 0.7 : 1.0);
@@ -2700,14 +2715,14 @@ export const TREE = {
   // (the old solid shapes, for what is drawn without a cut-out leaf — ferns' fronds and hedges built into one mesh)
   coneSolid: spruceTierGeo(),
   blobSolid: leafClumpGeo(2, 0.22),
-  trunkMat: addDetail(new THREE.MeshStandardMaterial({ color: 0x6a4e3a, roughness: 1, vertexColors: true }), { scale: 3, amount: 0.25, grain: 0.9, surface: "bark" }),
-  birchMat: addDetail(new THREE.MeshStandardMaterial({ color: 0xe0dccf, roughness: 0.9, vertexColors: true }), { scale: 2.2, amount: 0.5, grain: 0.3, surface: "bark" }),
-  spruceMat: addDetail(new THREE.MeshStandardMaterial({ map: FOL.needle, alphaTest: 0.42, alphaToCoverage: true, side: THREE.DoubleSide, color: 0x33583a, roughness: 0.95, vertexColors: true }), { scale: 2.5, amount: 0.2, grain: 0.6, surface: "needles", seeThrough: 3.6, rim: false, cards: true }),
-  pineMat: addDetail(new THREE.MeshStandardMaterial({ map: FOL.needle, alphaTest: 0.42, alphaToCoverage: true, side: THREE.DoubleSide, color: 0x3f6334, roughness: 0.95, vertexColors: true }), { scale: 2.5, amount: 0.2, grain: 0.6, surface: "needles", seeThrough: 3.6, rim: false, cards: true }),
-  leafMat: addDetail(new THREE.MeshStandardMaterial({ map: FOL.leaf, alphaTest: 0.42, alphaToCoverage: true, side: THREE.DoubleSide, color: 0x6a8a40, roughness: 0.9, vertexColors: true }), { scale: 2.5, amount: 0.2, grain: 0.6, surface: "needles", seeThrough: 3.6, rim: false, cards: true }),
+  trunkMat: addDetail(new THREE.MeshStandardMaterial({ color: 0x6a4e3a, roughness: 0.96, vertexColors: true }), { scale: 3, amount: 0.32, grain: 1.0, surface: "bark" }),
+  birchMat: addDetail(new THREE.MeshStandardMaterial({ color: 0xe4e0d4, roughness: 0.86, vertexColors: true }), { scale: 2.2, amount: 0.5, grain: 0.3, surface: "bark" }),
+  spruceMat: addDetail(new THREE.MeshStandardMaterial({ map: FOL.needle, alphaTest: 0.42, alphaToCoverage: true, side: THREE.DoubleSide, color: 0x2d5436, roughness: 0.86, vertexColors: true }), { scale: 2.5, amount: 0.22, grain: 0.65, surface: "needles", seeThrough: 3.6, rim: false, cards: true }),
+  pineMat: addDetail(new THREE.MeshStandardMaterial({ map: FOL.needle, alphaTest: 0.42, alphaToCoverage: true, side: THREE.DoubleSide, color: 0x3b6230, roughness: 0.88, vertexColors: true }), { scale: 2.5, amount: 0.22, grain: 0.65, surface: "needles", seeThrough: 3.6, rim: false, cards: true }),
+  leafMat: addDetail(new THREE.MeshStandardMaterial({ map: FOL.leaf, alphaTest: 0.42, alphaToCoverage: true, side: THREE.DoubleSide, color: 0x66883c, roughness: 0.84, vertexColors: true }), { scale: 2.5, amount: 0.22, grain: 0.65, surface: "needles", seeThrough: 3.6, rim: false, cards: true }),
   // (the trees of the other biomes: the broadleaf oak, the savanna's acacia, the rain forest's giants, the palm, desert scrub)
   frond: frondGeo(),
-  oakMat: addDetail(new THREE.MeshStandardMaterial({ map: FOL.leaf, alphaTest: 0.42, alphaToCoverage: true, side: THREE.DoubleSide, color: 0x3d5e28, roughness: 0.9, vertexColors: true }), { scale: 2.5, amount: 0.22, grain: 0.6, surface: "needles", seeThrough: 3.6, rim: false, cards: true }),
+  oakMat: addDetail(new THREE.MeshStandardMaterial({ map: FOL.leaf, alphaTest: 0.42, alphaToCoverage: true, side: THREE.DoubleSide, color: 0x3a5d26, roughness: 0.86, vertexColors: true }), { scale: 2.5, amount: 0.24, grain: 0.65, surface: "needles", seeThrough: 3.6, rim: false, cards: true }),
   acaciaMat: addDetail(new THREE.MeshStandardMaterial({ map: FOL.leaf, alphaTest: 0.42, alphaToCoverage: true, side: THREE.DoubleSide, color: 0x6b7a34, roughness: 0.9, vertexColors: true }), { scale: 2.5, amount: 0.22, grain: 0.6, surface: "needles", seeThrough: 3.6, rim: false, cards: true }),
   jungleMat: addDetail(new THREE.MeshStandardMaterial({ map: FOL.leaf, alphaTest: 0.42, alphaToCoverage: true, side: THREE.DoubleSide, color: 0x2a5622, roughness: 0.85, vertexColors: true }), { scale: 2.5, amount: 0.22, grain: 0.6, surface: "needles", seeThrough: 3.6, rim: false, cards: true }),
   scrubMat: addDetail(new THREE.MeshStandardMaterial({ map: FOL.leaf, alphaTest: 0.42, alphaToCoverage: true, side: THREE.DoubleSide, color: 0x6e7448, roughness: 0.95, vertexColors: true }), { scale: 2.5, amount: 0.25, grain: 0.6, surface: "needles", rim: false, cards: true }),

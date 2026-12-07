@@ -66,7 +66,7 @@ function roundRect(x, a, b, w, h, r) {
 // Every block is [x0, z0, x1, z1]; the gaps between them are the streets.
 const BLOCKS = [
   [-62, -38, -38, -3], [-32, -38, -3, -3],
-  [3, -28, 8, -3], [8, -28, 18, -22], [18, -28, 32, -3], [3, -38, 20, -28],
+  [3, -28, 8, -3], [8, -28, 18, -25.5], [18, -28, 32, -3], [3, -38, 20, -28],
   [38, -38, 62, -3],
   [-62, 3, -38, 66], [-32, 3, -15, 37], [-15, 3, -3, 30], [3, 3, 32, 30],
   [-32, 43, -26, 53.5], [-23.5, 43, -15, 64], [-32, 56, -23.5, 64],
@@ -115,17 +115,71 @@ function row(b, r, x0, z0, x1, z1, facades, win, lit, cols) {
     // (and noted for the map, which draws the houses one by one as a town plan does)
     if (row.plots) row.plots.push([cx, cz, alongX ? bw : D, alongX ? D : bw]);
     // body (its walls and its roof each in their own stuff, when the street has them apart: plaster, brick, tiles)
-    const wb = b.sub ? (brick ? b.sub.brick : b.sub.plaster) : b, rb = b.sub ? b.sub.tiles : b;
+    const wb = b.sub ? (brick ? b.sub.brick : b.sub.plaster) : b, rb = b.sub ? b.sub.tiles : b, sb = (b.sub && b.sub.stone) || b;
     wb.add(BOXG, wall, cx, h / 2, cz, 0, ry, 0, bw, h, D, 0.04);
+    // weathered stone plinth / water-table course along the foot of every house
+    sb.add(BOXG, 0x6a645a, cx, 0.28, cz, 0, ry, 0, bw + 0.08, 0.56, D + 0.08, 0.04);
+    // corner timber posts on plaster houses so blank end-walls are framed
+    if (!brick) for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+      const px = alongX ? cx + sx * (bw / 2 - 0.06) : cx + sz * (D / 2 - 0.06);
+      const pz = alongX ? cz + sz * (D / 2 - 0.06) : cz + sx * (bw / 2 - 0.06);
+      b.box(0.18, h, 0.18, px, h / 2, pz, TIMBER);
+    }
     // the gable, as a triangular wall the depth of the house
     wb.add(gableGeo(bw, roofH, D), wall, cx, h, cz, 0, ry, 0, 1, 1, 1, 0.04);
-    // two roof slopes
+    // stepped Hanseatic crow-stepped gable coping on select brick houses, plus wrought-iron S-tie wall anchors
+    if (brick) {
+      if (r() < 0.45) {
+        const steps = 5;
+        for (const f of facades) {
+          const fo = f * (D / 2 - 0.04);
+          for (let k = 0; k < steps; k++) {
+            const t = (k + 0.5) / steps, sx = (bw / 2) * (1 - t), sy = h + t * roofH;
+            for (const sd of [-1, 1]) {
+              const px = alongX ? cx + sd * sx : cx + fo, pz = alongX ? cz + fo : cz + sd * sx;
+              b.add(BOXG, 0xc8bca8, px, sy + 0.14, pz, 0, ry, 0, bw / (steps * 2.1), 0.34, 0.24);
+            }
+          }
+          const px = alongX ? cx : cx + fo, pz = alongX ? cz + fo : cz;
+          b.add(BOXG, 0xc8bca8, px, h + roofH + 0.16, pz, 0, ry, 0, 0.36, 0.38, 0.26);
+        }
+      }
+      for (const f of facades) {
+        const fo = f * (D / 2 + 0.05);
+        for (const sd of [-1, 1]) {
+          const ax = alongX ? cx + sd * bw * 0.24 : cx + fo, az = alongX ? cz + fo : cz + sd * bw * 0.24;
+          b.add(BOXG, 0x262422, ax, h + 0.12, az, 0, ry, 0.25 * sd, 0.07, 0.52, 0.04);
+        }
+      }
+    }
+    // two roof slopes + ridge capping along the apex
     const slope = Math.hypot(bw / 2, roofH), ang = Math.atan2(roofH, bw / 2);
     for (const sd of [-1, 1]) {
       const ox = sd * bw / 4, oy = h + roofH / 2;
       const px = alongX ? cx + ox : cx, pz = alongX ? cz : cz + ox;
       if (alongX) rb.add(BOXG, roof, px, oy + 0.08, pz, 0, 0, -sd * ang, slope + 0.35, 0.16, D + 0.5, 0.06);
       else rb.add(BOXG, roof, px, oy + 0.08, pz, sd * ang, 0, 0, D + 0.5, 0.16, slope + 0.35, 0.06);
+    }
+    rb.add(BOXG, roof, cx, h + roofH + 0.06, cz, 0, ry, 0, 0.26, 0.18, D + 0.54, -0.05);
+    // exposed block-end flanks onto side streets get masonry belt courses and corner pilasters
+    for (const endSd of (s < 0.05 && s + w >= L - 0.1 ? [-1, 1] : s < 0.05 ? [-1] : s + w >= L - 0.1 ? [1] : [])) {
+      const ex = alongX ? cx + endSd * (bw / 2 + 0.03) : cx, ez = alongX ? cz : cz + endSd * (bw / 2 + 0.03);
+      for (const y of [3.2, 6.2]) if (y + 0.6 < h) {
+        if (alongX) b.add(BOXG, brick ? 0xcfc4b0 : TIMBER, ex, y, ez, 0, 0, 0, 0.08, 0.16, D + 0.08);
+        else b.add(BOXG, brick ? 0xcfc4b0 : TIMBER, ex, y, ez, 0, 0, 0, D + 0.08, 0.16, 0.08);
+      }
+      if (h > 6.8) {
+        const isLit = r() < 0.25;
+        if (alongX) {
+          (isLit ? lit : win).add(BOXG, isLit ? 0xffd9a0 : 0x222c38, ex + endSd * 0.02, 5.1, ez, 0, 0, 0, 0.05, 1.05, 0.72);
+          b.add(BOXG, TIMBER, ex + endSd * 0.03, 5.1, ez, 0, 0, 0, 0.07, 1.05, 0.05);
+          b.add(BOXG, TIMBER, ex + endSd * 0.03, 4.54, ez, 0, 0, 0, 0.1, 0.09, 0.86);
+        } else {
+          (isLit ? lit : win).add(BOXG, isLit ? 0xffd9a0 : 0x222c38, ex, 5.1, ez + endSd * 0.02, 0, 0, 0, 0.72, 1.05, 0.05);
+          b.add(BOXG, TIMBER, ex, 5.1, ez + endSd * 0.03, 0, 0, 0, 0.05, 1.05, 0.07);
+          b.add(BOXG, TIMBER, ex, 4.54, ez + endSd * 0.03, 0, 0, 0, 0.86, 0.09, 0.1);
+        }
+      }
     }
     // a chimney stack on most of them, up through one slope near the ridge (its smoke is the town's evening)
     // (from the house's own place, not the street's random run, so the rest of the street is as it always was)
@@ -154,14 +208,37 @@ function row(b, r, x0, z0, x1, z1, facades, win, lit, cols) {
         if (y + 0.8 > h) break;
         for (let i = 0; i < nw; i++) {
           const lx = (i - (nw - 1) / 2) * (bw / nw);
-          if (fl === 0 && i === Math.floor(nw / 2)) { put(lx, 1.15, 1.1, 2.3, 0x3a2a1e); put(lx, 2.4, 1.3, 0.14, TIMBER); continue; }
+          if (fl === 0 && i === Math.floor(nw / 2)) {
+            put(lx, 1.15, 1.1, 2.3, 0x422e20);
+            put(lx, 1.15, 0.06, 2.26, 0x2a1e15, b, 0.1);
+            put(lx, 0.55, 1.04, 0.06, 0x262422, b, 0.1);
+            put(lx, 1.75, 1.04, 0.06, 0x262422, b, 0.1);
+            put(lx, 2.4, 1.32, 0.16, TIMBER, b, 0.12);
+            continue;
+          }
           const isLit = r() < 0.38;
-          put(lx, y, 0.8, 1.25, isLit ? 0xffd9a0 : 0x1e232c, isLit ? lit : win, 0.06);
-          put(lx, y - 0.7, 1.0, 0.1, brick ? 0xcfc4b0 : TIMBER);
+          put(lx, y, 0.8, 1.25, isLit ? 0xffd9a0 : 0x222c38, isLit ? lit : win, 0.06);
+          put(lx, y - 0.7, 1.0, 0.1, brick ? 0xcfc4b0 : TIMBER, b, 0.12);
+          if (brick) put(lx, y + 0.69, 0.98, 0.1, 0xcfc4b0, b, 0.11);
           // (a frame round it, and the glazing bars: a cross of wood and the little leaded panes)
           put(lx, y + 0.66, 0.92, 0.08, TIMBER, b, 0.1); put(lx - 0.44, y, 0.07, 1.3, TIMBER, b, 0.1); put(lx + 0.44, y, 0.07, 1.3, TIMBER, b, 0.1);
           put(lx, y, 0.05, 1.25, TIMBER, b, 0.1); put(lx, y + 0.12, 0.8, 0.05, TIMBER, b, 0.1);
           put(lx, y - 0.25, 0.8, 0.015, 0x2a2622, b, 0.09); put(lx, y + 0.42, 0.8, 0.015, 0x2a2622, b, 0.09);
+          // painted timber shutters on some lower windows
+          if (fl <= 1 && r() < 0.35 && bw / nw > 1.75) {
+            const shut = r.pick([0x2d4430, 0x5c2e24, 0x3b4958, 0x54402b]);
+            put(lx - 0.62, y, 0.26, 1.22, shut, b, 0.08);
+            put(lx + 0.62, y, 0.26, 1.22, shut, b, 0.08);
+          }
+          // window planter box on select street-facing sills
+          if (fl === 0 && r() < 0.26) {
+            const pfo = f * (D / 2 + 0.14);
+            const ppx = alongX ? cx + lx : cx + pfo, ppz = alongX ? cz + pfo : cz + lx;
+            b.add(BOXG, 0x463020, ppx, y - 0.66, ppz, 0, ry, 0, 0.78, 0.16, 0.18);
+            b.add(BOXG, 0x3b582e, ppx, y - 0.56, ppz, 0, ry, 0, 0.72, 0.1, 0.14);
+            const fc = r() < 0.5 ? 0xb84638 : 0xd8a846;
+            for (const fx of [-0.22, 0, 0.22]) b.add(BOXG, fc, alongX ? ppx + fx : ppx, y - 0.5, alongX ? ppz : ppz + fx, 0, ry, 0, 0.1, 0.08, 0.08);
+          }
           // (a timber house's frame shows between its windows: a post, and the braces either side of it — the crossed
           //  St Andrew's braces under the sills, a raking brace from post to beam above — as Hamburg's half-timbering is)
           if (!brick && i < nw - 1) {
@@ -181,6 +258,14 @@ function row(b, r, x0, z0, x1, z1, facades, win, lit, cols) {
         if (!brick && fl > 0) put(0, fl * 3 + 0.2, bw, 0.18, TIMBER);
       }
       if (!brick) { put(-bw / 2 + 0.1, h / 2, 0.18, h, TIMBER); put(bw / 2 - 0.1, h / 2, 0.18, h, TIMBER); }
+      // occasional hanging guild or merchant sign jutting over the cobbles
+      if (r() < 0.22) {
+        const sfo = f * (D / 2 + 0.38);
+        const sx = alongX ? cx - bw * 0.25 : cx + sfo, sz = alongX ? cz + sfo : cz - bw * 0.25;
+        b.add(BOXG, 0x262422, sx, 2.95, sz, 0, ry, 0, 0.05, 0.05, 0.72);
+        b.add(BOXG, r.pick([0x6b2f24, 0x2b4536, 0x384654]), alongX ? sx : cx + f * (D / 2 + 0.5), 2.66, alongX ? cz + f * (D / 2 + 0.5) : sz, 0, ry, 0, 0.05, 0.42, 0.52);
+        b.add(BOXG, 0xc9a660, alongX ? sx : cx + f * (D / 2 + 0.5), 2.66, alongX ? cz + f * (D / 2 + 0.5) : sz, 0, ry, 0, 0.06, 0.18, 0.24);
+      }
       // a window up in the gable
       const gy = h + roofH * 0.3;
       const isLit = r() < 0.3;
@@ -223,13 +308,20 @@ export class Hamburg extends WorldBase {
         float stN(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(stH(i), stH(i + vec2(1, 0)), f.x), mix(stH(i + vec2(0, 1)), stH(i + vec2(1, 1)), f.x), f.y); }
         float stF(vec2 p) { return stN(p) * 0.5 + stN(p * 2.1 + 3.0) * 0.3 + stN(p * 4.3 + 7.0) * 0.2; }`)
         .replace("#include <color_fragment>", `#include <color_fragment>
-          float stMud = smoothstep(0.42, 0.7, stF(vStW.xz * 0.18)), stPud = smoothstep(0.66, 0.74, stF(vStW.xz * 0.11 + 13.0));
+          float cobL = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));
+          float stMud = smoothstep(0.42, 0.7, stF(vStW.xz * 0.18)), stPud = smoothstep(0.64, 0.73, stF(vStW.xz * 0.11 + 13.0));
+          float quayWet = smoothstep(-39.0, -45.5, vStW.z);
           diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.5, 0.44, 0.36) + vec3(0.03, 0.025, 0.015), stMud * 0.75);
-          diffuseColor.rgb *= 1.0 - stPud * 0.35;
+          diffuseColor.rgb *= 1.0 - stPud * 0.36 - quayWet * 0.18;
           float stStraw = smoothstep(0.83, 0.9, stN(vStW.xz * 3.1)) * smoothstep(0.5, 0.75, stF(vStW.xz * 0.25 + 5.0));
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.42, 0.36, 0.2), stStraw * 0.6);`)
+        .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>
+          { vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), r1 = cross(sy, normal), r2 = cross(normal, sx);
+            float det = dot(sx, r1), bumpK = 0.022 * (1.0 - stPud * 0.85) * (1.0 - smoothstep(16.0, 40.0, length(vViewPosition)));
+            vec2 dh = vec2(dFdx(cobL), dFdy(cobL)) * bumpK;
+            if (abs(det) > 1e-6) normal = normalize(abs(det) * normal - sign(det) * (dh.x * r1 + dh.y * r2)); }`)
         .replace("#include <roughnessmap_fragment>", `#include <roughnessmap_fragment>
-          roughnessFactor = mix(roughnessFactor, 0.12, stPud * 0.9);`);
+          roughnessFactor = mix(roughnessFactor, 0.11, clamp(stPud * 0.92 + quayWet * 0.35, 0.0, 0.92));`);
     }, "street");
     root.add(ground);
     // the marsh, outside the wall
@@ -241,19 +333,29 @@ export class Hamburg extends WorldBase {
     // ---- the harbour ----
     // the Elbe, wide as a sea here, out past the ships to the horizon
     // (the Elbe: grey-green and silty, holding the sky, the quays and the ships dark along it, a slow swell running)
-    this.wm = new WaterMat({ deep: [0.03, 0.05, 0.055], round: [0.05, 0.045, 0.04], swell: 1.8 });
-    const water = new THREE.Mesh(new THREE.PlaneGeometry(1400, 900, 110, 60), this.wm.mat); trackWater(water, this.wm);
+    this.wm = new WaterMat({ deep: [0.025, 0.048, 0.052], round: [0.05, 0.045, 0.04], swell: 1.8 });
+    const wgeo = new THREE.PlaneGeometry(1400, 900, 110, 60);
+    // harbour bathymetry: lapping foam & silty shallows right along the z = -46 stone quay (ly = -450 -> z = -46)
+    this.wm.useDepth(wgeo, (lx, ly) => Math.max(0.06, (450 + ly) * 0.24));
+    const water = new THREE.Mesh(wgeo, this.wm.mat); trackWater(water, this.wm);
     water.rotation.x = -Math.PI / 2; water.position.set(0, -1.1, -496);
     water.receiveShadow = true;
     root.add(water);
     this.water = water;
     const wpos = water.geometry.attributes.position;
     this._wbase = Float32Array.from(wpos.array);
-    // quay wall
-    b.box(260, 3.2, 1.2, 0, -1.4, -46.6, 0x5a544c);
-    b.box(260, 0.3, 1.4, 0, 0.1, -46.2, 0x6e685e);
+    // quay wall (with wet tidal stone waterline along the Elbe + oak fender pilings)
+    b.box(260, 2.0, 1.2, 0, -0.8, -46.6, 0x5c564e);
+    b.box(260, 1.3, 1.24, 0, -2.0, -46.6, 0x35332d);
+    b.box(260, 0.3, 1.4, 0, 0.1, -46.2, 0x726b60);
     this.col.addBox(-130, -48, 130, -45.9, 1.2);
-    for (let x = -58; x <= 58; x += 7) { props.add(new THREE.CylinderGeometry(0.18, 0.22, 0.7, 8), 0x3a3632, x, 0.35, -45.5); this.col.addCircle(x, -45.5, 0.22, 0.7); }
+    for (let x = -58; x <= 58; x += 7) {
+      props.add(new THREE.CylinderGeometry(0.18, 0.22, 0.7, 8), 0x3a3632, x, 0.35, -45.5);
+      props.add(new THREE.CylinderGeometry(0.19, 0.21, 0.08, 8), 0x262422, x, 0.56, -45.5);
+      props.add(new THREE.TorusGeometry(0.24, 0.045, 6, 12), 0x8a7250, x, 0.04, -45.5, Math.PI / 2, 0, 0);
+      this.col.addCircle(x, -45.5, 0.22, 0.7);
+      props.add(new THREE.CylinderGeometry(0.16, 0.19, 3.2, 8), 0x453222, x + 3.5, -0.7, -47.25);
+    }
     // ships
     this.ships = [];
     for (const [x, len, s] of [[-34, 22, 4], [4, 18, 7], [44, 26, 9]]) {
@@ -272,10 +374,12 @@ export class Hamburg extends WorldBase {
       else if (k < 0.8) { P.crate(props, x, z, r.range(0.8, 1.1), 0, r() * 0.4); this.col.addCircle(x, z, 0.6, 1); }
       else { P.sack(props, x, z, 0, r() * 3); }
     }
-    // a treadwheel crane
+    // a treadwheel crane with hoisted rope & sling crate
     b.box(4, 5, 4, -12, 2.5, -43, 0x6a4a30);
     b.add(new THREE.ConeGeometry(3.3, 3, 4), 0x5a3a30, -12, 6.5, -43, 0, Math.PI / 4, 0);
     b.box(0.4, 0.4, 9, -12, 7.5, -47, 0x5a4030, 0);
+    b.add(new THREE.CylinderGeometry(0.03, 0.03, 4.4, 6), 0x8a7250, -12, 5.2, -50.8);
+    P.crate(props, -12, -50.8, 0.95, 2.1, 0.25);
     this.col.addRect(-12, -43, 4, 4, 5);
 
     // ---- blocks of houses ----
@@ -304,11 +408,18 @@ export class Hamburg extends WorldBase {
     // ---- the wall and the marsh gate ----
     this.buildWall(b, props, lit);
 
-    // ---- the square: a well, stalls, and (on the morning it is needed) the scaffold ----
-    props.add(new THREE.CylinderGeometry(1.1, 1.2, 0.9, 14), 0x6e685e, -9, 0.45, 36);
-    props.add(new THREE.CylinderGeometry(0.9, 0.9, 0.05, 14), 0x22303a, -9, 0.88, 36);
-    props.box(0.15, 2.2, 0.15, -10, 1.1, 36, TIMBER); props.box(0.15, 2.2, 0.15, -8, 1.1, 36, TIMBER);
-    props.box(2.3, 0.15, 0.15, -9, 2.2, 36, TIMBER);
+    // ---- the square: a roofed stone well, striped market stalls, and (on the morning it is needed) the scaffold ----
+    props.add(new THREE.CylinderGeometry(1.1, 1.2, 0.86, 14), 0x6e685e, -9, 0.43, 36);
+    for (let i = 0; i < 14; i++) { const a = i / 14 * TAU; props.add(BOXG, 0x827b6e, -9 + Math.cos(a) * 1.0, 0.9, 36 + Math.sin(a) * 1.0, 0, -a, 0, 0.34, 0.12, 0.5); }
+    props.add(new THREE.CylinderGeometry(0.82, 0.82, 0.3, 14), 0x161c22, -9, 0.78, 36);
+    props.add(new THREE.CylinderGeometry(0.8, 0.8, 0.02, 14), 0x1d2e38, -9, 0.935, 36);
+    props.box(0.15, 2.25, 0.15, -10.02, 1.15, 36, TIMBER); props.box(0.15, 2.25, 0.15, -7.98, 1.15, 36, TIMBER);
+    props.add(new THREE.CylinderGeometry(0.08, 0.08, 2.1, 8), 0x6a4e34, -9, 2.05, 36, 0, 0, Math.PI / 2);
+    props.add(new THREE.CylinderGeometry(0.018, 0.018, 0.28, 6), 0x3b3f46, -7.88, 2.05, 36, 0, 0, Math.PI / 2);
+    props.add(new THREE.CylinderGeometry(0.02, 0.02, 0.96, 6), 0x8a7250, -9, 1.56, 36);
+    props.add(new THREE.CylinderGeometry(0.14, 0.11, 0.24, 8), 0x5c3e26, -9, 1.12, 36);
+    props.box(2.54, 0.12, 0.12, -9, 2.86, 36, TIMBER);
+    for (const sd of [-1, 1]) props.add(BOXG, 0x5a3a30, -9, 2.55, 36 + sd * 0.48, sd * 0.56, 0, 0, 2.5, 0.1, 1.25);
     this.col.addCircle(-9, 36, 1.2, 1);
     this.stalls = new THREE.Group();
     const sb = new Builder();
@@ -316,6 +427,7 @@ export class Hamburg extends WorldBase {
       P.table(sb, x, z, 2.4, 1.2);
       for (const [px, pz] of [[-1.1, -0.6], [1.1, -0.6], [-1.1, 0.6], [1.1, 0.6]]) sb.box(0.08, 2.3, 0.08, x + px, 1.15, z + pz, TIMBER);
       sb.box(2.7, 0.06, 1.7, x, 2.35, z, c, 0, 0.05);
+      for (const sx of [-0.65, 0.65]) sb.box(0.42, 0.07, 1.72, x + sx, 2.355, z, 0xe8dec6, 0, 0.05);
       for (let i = 0; i < 4; i++) P.sack(sb, x - 0.8 + i * 0.5, z, 0.82);
     }
     this.stalls.add(sb.build());
@@ -347,6 +459,7 @@ export class Hamburg extends WorldBase {
       return new THREE.CanvasTexture(c);
     })();
     this.glowMat = new THREE.MeshBasicMaterial({ map: glowTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0 });
+    const headGlowMat = this.headGlowMat = new THREE.SpriteMaterial({ map: glowTex, color: 0xffc676, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0 });
     const glowGeo = new THREE.PlaneGeometry(7, 7).rotateX(-Math.PI / 2);
     for (const [x, z] of this.lampSpots) {
       lampB.add(new THREE.CylinderGeometry(0.08, 0.11, 3.4, 8), 0x3e3a36, x, 1.7, z);
@@ -361,6 +474,7 @@ export class Hamburg extends WorldBase {
       lampB.box(0.26, 0.04, 0.26, hx, 2.89, hz, 0x2a2622);
       this.col.addCircle(x, z, 0.12, 3.4);
       const gl = new THREE.Mesh(glowGeo, this.glowMat); gl.position.set(hx, 0.03, hz); gl.renderOrder = 1; root.add(gl); (this.lampGlows ||= []).push(gl);
+      const hg = new THREE.Sprite(headGlowMat); hg.position.set(hx, 3.02, hz); hg.scale.setScalar(1.35); hg.renderOrder = 2; root.add(hg); this.lampGlows.push(hg);
     }
     root.add(lampB.build(MAT.solid));
     this.lampHeadMat = new THREE.MeshBasicMaterial({ vertexColors: true, color: 0x4a4038 });
@@ -433,13 +547,24 @@ export class Hamburg extends WorldBase {
     this.t = 0;
   }
 
-  // Walls with gaps: from a to b along x (or z), with openings [[from,to],...]
-  wallX(b, x0, x1, z, t, h, gaps, color, colTop = h) {
-    let s = x0;
-    for (const [g0, g1, gTop] of [...gaps, [x1, x1]]) {
-      if (g0 > s) { b.box(g0 - s, h, t, (s + g0) / 2, h / 2, z, color); this.col.addBox(s, z - t / 2, g0, z + t / 2, colTop); }
-      if (gTop !== undefined && g1 > g0) b.box(g1 - g0, h - gTop, t, (g0 + g1) / 2, gTop + (h - gTop) / 2, z, color);
-      s = g1;
+  // Walls with door openings [[from,to,top]] and optional window openings [[from,to,yBot,yTop]]
+  wallX(b, x0, x1, z, t, h, gaps, color, colTop = h, wins = [], addCol = true) {
+    const ops = [
+      ...gaps.map(([g0, g1, gTop]) => [g0, g1, 0, gTop ?? h, false]),
+      ...wins.map(([w0, w1, y0, y1]) => [w0, w1, y0, y1, true]),
+    ].sort((a, c) => a[0] - c[0]);
+    let s = x0, cs = x0;
+    for (const [o0, o1, y0, y1, isWin] of [...ops, [x1, x1, 0, h, false]]) {
+      if (o0 > s) b.box(o0 - s, h, t, (s + o0) / 2, h / 2, z, color);
+      if (o1 > o0) {
+        if (y0 > 0) b.box(o1 - o0, y0, t, (o0 + o1) / 2, y0 / 2, z, color);
+        if (y1 < h) b.box(o1 - o0, h - y1, t, (o0 + o1) / 2, y1 + (h - y1) / 2, z, color);
+      }
+      if (addCol && !isWin) {
+        if (o0 > cs) this.col.addBox(cs, z - t / 2, o0, z + t / 2, colTop);
+        cs = Math.max(cs, o1);
+      }
+      s = Math.max(s, o1);
     }
   }
   wallZ(b, z0, z1, x, t, h, gaps, color, colTop = h) {
@@ -455,8 +580,10 @@ export class Hamburg extends WorldBase {
     const H = HOME, wallC = 0xd9c7a0, inner = 0xcdb994, floorC = 0x6a5038, h = 9.5, ih = 3.2;
     // outside: body to the eaves, the gable, the roof
     const W = H.x1 - H.x0, D = H.z1 - H.z0, cx = (H.x0 + H.x1) / 2, cz = (H.z0 + H.z1) / 2;
-    this.wallX(b, H.x0, H.x1, H.z1 - 0.15, 0.3, h, [[12.4, 13.6, 2.3]], wallC);
-    this.wallX(b, H.x0, H.x1, H.z0 + 0.15, 0.3, h, [], wallC);
+    const frontWins = [[9.45, 10.35, 1.05, 2.35], [15.65, 16.55, 1.05, 2.35]];
+    const backWins = [[9.6, 10.4, 1.25, 2.35], [15.55, 16.25, 1.5, 2.4]];
+    this.wallX(b, H.x0, H.x1, H.z1 - 0.15, 0.3, h, [[12.4, 13.6, 2.3]], wallC, h, frontWins, true);
+    this.wallX(b, H.x0, H.x1, H.z0 + 0.15, 0.3, h, [], wallC, h, backWins, true);
     this.wallZ(b, H.z0, H.z1, H.x0 + 0.15, 0.3, h, [], wallC);
     this.wallZ(b, H.z0, H.z1, H.x1 - 0.15, 0.3, h, [], wallC);
     b.box(W, 0.25, D, cx, ih + 0.12, cz, 0x5a4432);           // the ceiling of the ground floor
@@ -468,12 +595,11 @@ export class Hamburg extends WorldBase {
     for (const y of [3.4, 6.4, 9.4]) b.box(W, 0.2, 0.1, cx, y, H.z1 + 0.02, TIMBER);
     for (const x of [H.x0 + 0.1, 10.8, 15.2, H.x1 - 0.1]) b.box(0.2, h, 0.1, x, h / 2, H.z1 + 0.02, TIMBER);
     for (const [x, y] of [[9.9, 1.7], [16.1, 1.7], [9.9, 4.9], [13, 4.9], [16.1, 4.9], [9.9, 7.9], [13, 7.9], [16.1, 7.9], [13, 11]]) {
-      // (the glass a thin pane set back in its frame — as a box standing proud of the wall, its sides glowed with the
-      //  leaded panes smeared across them — and round it the frame, its mullion and transom, the sill under)
-      lit.box(0.84, 1.24, 0.02, x, y, H.z1 + 0.02, 0xffd9a0);
+      // ground-floor windows are real see-through openings; upper floors keep candlelit leaded panes
+      if (y > 3.5) lit.box(0.84, 1.24, 0.02, x, y, H.z1 + 0.02, 0xffd9a0);
       b.box(1.06, 0.1, 0.1, x, y + 0.67, H.z1 + 0.05, TIMBER);
       for (const sd of [-1, 1]) b.box(0.1, 1.44, 0.1, x + sd * 0.48, y, H.z1 + 0.05, TIMBER);
-      b.box(0.05, 1.24, 0.05, x, y, H.z1 + 0.045, TIMBER); b.box(0.84, 0.05, 0.05, x, y + 0.16, H.z1 + 0.045, TIMBER);
+      if (y > 3.5) { b.box(0.05, 1.24, 0.05, x, y, H.z1 + 0.045, TIMBER); b.box(0.84, 0.05, 0.05, x, y + 0.16, H.z1 + 0.045, TIMBER); }
       b.box(1.16, 0.09, 0.18, x, y - 0.68, H.z1 + 0.08, TIMBER);
     }
     // a sign over the door: a sheaf of wheat, for the grain the house dealt in
@@ -490,18 +616,36 @@ export class Hamburg extends WorldBase {
     //  other, so the house goes round in a ring: hall, counting room, storeroom, kitchen, bedroom, hall)
     this.wallX(b, H.x0 + 0.3, H.x1 - 0.3, -15, 0.2, ih, [[8.6, 9.6, 2.2], [15.4, 16.4, 2.2]], inner, ih);
     this.wallZ(b, H.z0 + 0.3, -15, 13.5, 0.2, ih, [[-19.2, -18.0, 2.2]], inner, ih);
-    // inner faces of the outer walls, a paler plaster
-    b.box(W - 0.62, ih, 0.02, cx, ih / 2, H.z0 + 0.31, inner);
+    // inner faces of the outer walls, a paler plaster — with the same window openings cut cleanly through
+    this.wallX(b, H.x0 + 0.31, H.x1 - 0.31, H.z0 + 0.31, 0.02, ih, [], inner, ih, backWins, false);
     b.box(0.02, ih, D - 0.62, H.x0 + 0.31, ih / 2, cz, inner);
     b.box(0.02, ih, D - 0.62, H.x1 - 0.31, ih / 2, cz, inner);
-    // (the front one stops either side of the door)
-    b.box(12.4 - (H.x0 + 0.31), ih, 0.02, (H.x0 + 0.31 + 12.4) / 2, ih / 2, H.z1 - 0.31, inner);
-    b.box((H.x1 - 0.31) - 13.6, ih, 0.02, (13.6 + H.x1 - 0.31) / 2, ih / 2, H.z1 - 0.31, inner);
-    b.box(1.2, ih - 2.3, 0.02, 13, 2.3 + (ih - 2.3) / 2, H.z1 - 0.31, inner);
+    this.wallX(b, H.x0 + 0.31, H.x1 - 0.31, H.z1 - 0.31, 0.02, ih, [[12.4, 13.6, 2.3]], inner, ih, frontWins, false);
     for (const x of [9.5, 12, 14.5, 17]) b.box(0.18, 0.22, D - 0.6, x, ih - 0.1, cz, 0x4a3626);   // beams
+    // warm dark oak wainscoting and dado rail around the hall walls (below window sills y=1.05, clear of doorways)
+    this.wallX(b, H.x0 + 0.33, H.x1 - 0.33, H.z1 - 0.325, 0.024, 0.98, [[12.4, 13.6, 0.98]], 0x4c3523, 0.98, [], false);
+    this.wallX(b, H.x0 + 0.33, H.x1 - 0.33, -8.885, 0.024, 0.98, [[10.5, 11.7, 0.98], [15, 16.2, 0.98]], 0x4c3523, 0.98, [], false);
+    b.box(0.024, 0.98, 5.55, H.x0 + 0.325, 0.49, -6.1, 0x4c3523);
+    b.box(0.024, 0.98, 5.55, H.x1 - 0.325, 0.49, -6.1, 0x4c3523);
+    // dado molding caps at y=1.0
+    for (const [xa, xb, zz] of [[H.x0 + 0.33, 12.4, H.z1 - 0.33], [13.6, H.x1 - 0.33, H.z1 - 0.33], [H.x0 + 0.33, 10.5, -8.88], [11.7, 15.0, -8.88], [16.2, H.x1 - 0.33, -8.88]])
+      b.box(xb - xa, 0.055, 0.055, (xa + xb) / 2, 1.0, zz, 0x382518);
+    b.box(0.055, 0.055, 5.55, H.x0 + 0.33, 1.0, -6.1, 0x382518);
+    b.box(0.055, 0.055, 5.55, H.x1 - 0.33, 1.0, -6.1, 0x382518);
+    // gilt-framed Dutch marine painting on the hall north partition (between counting-room & bedroom doors)
+    props.box(1.16, 0.84, 0.04, 13.35, 1.92, -8.87, 0xb89242);
+    props.box(1.0, 0.68, 0.045, 13.35, 1.92, -8.86, 0x5c6870);
+    props.box(1.0, 0.24, 0.05, 13.35, 1.7, -8.855, 0x2a3842);
+    props.box(0.32, 0.16, 0.055, 13.32, 1.84, -8.85, 0x3e2a1c);
+    props.box(0.18, 0.2, 0.055, 13.32, 1.98, -8.85, 0xd8cdb4);
     // the hall
     P.table(props, 12.7, -6.2, 2.4, 1.0);
     P.bench(props, 12.7, -5.3, 2.2); P.bench(props, 12.7, -7.1, 2.2);
+    // woven wool rug beneath the hall table and embroidered cloth runner atop it
+    props.box(3.3, 0.012, 2.5, 12.7, 0.022, -6.2, 0x6b2620);
+    props.box(3.0, 0.014, 2.2, 12.7, 0.024, -6.2, 0xa87e38);
+    props.box(2.7, 0.016, 1.9, 12.7, 0.026, -6.2, 0x56201c);
+    props.box(1.35, 0.01, 1.04, 12.7, 0.822, -6.2, 0x722b23);
     P.hearth(props, 8.7, -6.2, Math.PI / 2);
     P.barrel(props, 17.2, -8.4); P.sack(props, 16.9, -4.1); P.sack(props, 17.3, -4.4, 0, 1);
     // a round rye loaf on its board, at the end of the table (out of the line between your seat and Father's), and a
@@ -548,26 +692,41 @@ export class Hamburg extends WorldBase {
       this.col.addRect(x, -12.8, 1.15, 2.1, 0.6);
     }
     props.box(0.5, 0.5, 0.4, 17.3, 0.25, -9.6, 0x5a3e28);
-    // ---- windows, from inside: small leaded panes in deep frames, the day showing through them (or the dark) ----
-    // (old glass: the sky bright at the top of the pane, the yard's walls and roofs darker below, a little uneven)
-    const gc = document.createElement("canvas"); gc.width = 8; gc.height = 64;
-    { const x = gc.getContext("2d"), gr = x.createLinearGradient(0, 0, 0, 64);
-      gr.addColorStop(0, "#f4f7fa"); gr.addColorStop(0.45, "#dfe6ea"); gr.addColorStop(0.62, "#a8aea4"); gr.addColorStop(1, "#7c806e");
-      x.fillStyle = gr; x.fillRect(0, 0, 8, 64); }
-    const gt = new THREE.CanvasTexture(gc); gt.colorSpace = THREE.SRGBColorSpace;
-    this.winGlass = new THREE.MeshBasicMaterial({ color: 0xc8d4dc, map: gt });
+    // ---- windows, from inside & outside: real see-through leaded crown-glass panes in deep wall reveals ----
+    const gc = document.createElement("canvas"); gc.width = gc.height = 256;
+    { const c = gc.getContext("2d"), R = rng(47), S = 256, nx = 4, ny = 6, w = S / nx, h = S / ny;
+      c.clearRect(0, 0, S, S);
+      for (let j = -1; j <= ny; j++) for (let i = -1; i <= nx; i++) for (const o of [0, 0.5]) {
+        const x = (i + o) * w, y = (j + o) * h;
+        c.fillStyle = `rgba(205,224,220,${(0.09 + R() * 0.08).toFixed(3)})`;
+        c.beginPath(); c.moveTo(x, y - h / 2); c.lineTo(x + w / 2, y); c.lineTo(x, y + h / 2); c.lineTo(x - w / 2, y); c.closePath(); c.fill();
+        if (R() < 0.45) { c.fillStyle = "rgba(255,252,240,0.14)"; c.beginPath(); c.arc(x - w * 0.1, y - h * 0.1, 4 + R() * 5, 0, TAU); c.fill(); }
+      }
+      c.strokeStyle = "rgba(32,28,24,0.86)"; c.lineWidth = 5;
+      for (let k = -nx - ny; k <= nx + ny; k++) {
+        c.beginPath(); c.moveTo(k * w, 0); c.lineTo(k * w + S * w / h, S); c.stroke();
+        c.beginPath(); c.moveTo(k * w, 0); c.lineTo(k * w - S * w / h, S); c.stroke();
+      }
+      c.lineWidth = 8; c.strokeRect(0, 0, S, S);
+    }
+    const gt = new THREE.CanvasTexture(gc); gt.colorSpace = THREE.SRGBColorSpace; gt.anisotropy = 4;
+    this.winGlass = new THREE.MeshStandardMaterial({ color: 0xd8e4e6, map: gt, transparent: true, opacity: 0.94, roughness: 0.12, metalness: 0.25, depthWrite: false, side: THREE.DoubleSide });
     const pane = (x, y, z, w, hh, faceZ) => {
-      const g = new THREE.Mesh(new THREE.PlaneGeometry(w, hh), this.winGlass); g.position.set(x, y, z); g.rotation.y = faceZ > 0 ? 0 : Math.PI; this.root.add(g);
-      // (the frame, the sill, and the lead between the little panes)
-      const fz = z + faceZ * 0.03;
-      b.box(w + 0.16, 0.08, 0.1, x, y + hh / 2 + 0.04, fz, TIMBER); b.box(w + 0.16, 0.08, 0.16, x, y - hh / 2 - 0.04, fz + faceZ * 0.03, TIMBER);
-      b.box(0.08, hh, 0.1, x - w / 2 - 0.04, y, fz, TIMBER); b.box(0.08, hh, 0.1, x + w / 2 + 0.04, y, fz, TIMBER);
-      b.box(0.05, hh, 0.04, x, y, fz, TIMBER);
-      for (let i = 1; i < 4; i++) b.box(w, 0.012, 0.02, x, y - hh / 2 + hh * i / 4, fz - faceZ * 0.005, 0x2a2622);
-      for (const k of [-0.25, 0.25]) b.box(0.012, hh, 0.02, x + w * k, y, fz - faceZ * 0.005, 0x2a2622);
+      // glass sits in the middle of the 0.34m wall thickness so you look straight out into the street or yard
+      const gz = z + faceZ * -0.17, g = new THREE.Mesh(new THREE.PlaneGeometry(w, hh), this.winGlass);
+      g.position.set(x, y, gz); g.renderOrder = 3; this.root.add(g);
+      // deep timber/plaster wall reveal lining the opening + inner casing, sill & glazing bars
+      b.box(w + 0.04, 0.04, 0.34, x, y + hh / 2 + 0.02, gz, TIMBER);
+      b.box(w + 0.04, 0.04, 0.36, x, y - hh / 2 - 0.02, gz, TIMBER);
+      b.box(0.04, hh + 0.04, 0.34, x - w / 2 - 0.02, y, gz, TIMBER);
+      b.box(0.04, hh + 0.04, 0.34, x + w / 2 + 0.02, y, gz, TIMBER);
+      const fz = z + faceZ * 0.02;
+      b.box(w + 0.16, 0.08, 0.08, x, y + hh / 2 + 0.04, fz, TIMBER); b.box(w + 0.16, 0.08, 0.16, x, y - hh / 2 - 0.04, fz + faceZ * 0.03, TIMBER);
+      b.box(0.08, hh, 0.08, x - w / 2 - 0.04, y, fz, TIMBER); b.box(0.08, hh, 0.08, x + w / 2 + 0.04, y, fz, TIMBER);
+      b.box(0.04, hh, 0.04, x, y, gz, TIMBER); b.box(w, 0.04, 0.04, x, y + hh * 0.12, gz, TIMBER);
     };
     pane(9.9, 1.7, H.z1 - 0.33, 0.9, 1.3, -1); pane(16.1, 1.7, H.z1 - 0.33, 0.9, 1.3, -1);      // the hall, onto the street
-    pane(15.9, 1.95, H.z0 + 0.33, 0.7, 0.9, 1); pane(10.0, 1.8, H.z0 + 0.33, 0.8, 1.1, 1);      // the bedroom and the counting room, onto the yard
+    pane(15.9, 1.95, H.z0 + 0.33, 0.7, 0.9, 1); pane(10.0, 1.8, H.z0 + 0.33, 0.8, 1.1, 1);      // the kitchen and storeroom, onto the yard
     // ---- what a merchant's house has in it ----
     // the hall: a dresser of pewter on the east wall, a candlestick on it
     props.box(0.5, 0.95, 1.5, 17.42, 0.475, -6.4, 0x5a3e28, 0, 0.04); props.box(0.32, 0.95, 1.5, 17.5, 1.42, -6.4, 0x5a3e28, 0, 0.03);
@@ -634,6 +793,12 @@ export class Hamburg extends WorldBase {
     // skirting boards round the room, where the plaster meets the floor
     props.box(0.03, 0.14, 5.5, 14.11, 0.07, -11.9, 0x3e2c1e); props.box(0.03, 0.14, 5.5, H.x1 - 0.33, 0.07, -11.9, 0x3e2c1e);
     props.box(3.5, 0.14, 0.03, 15.9, 0.07, H.z0 + 0.33, 0x3e2c1e);
+    // rear courtyard detail visible through the kitchen & storeroom windows (flagstone apron, water butt, firewood, yard lantern)
+    b.box(9.6, 0.04, 3.3, cx, 0.02, -23.75, 0x5c554c);
+    P.barrel(props, 15.6, -24.5); this.col.addCircle(15.6, -24.5, 0.35, 1);
+    for (let k = 0; k < 5; k++) props.add(new THREE.CylinderGeometry(0.08, 0.085, 0.72, 7), 0x5e4530, 10.6 + k * 0.18, 0.09, -24.6, 0, 0, Math.PI / 2);
+    lit.box(0.18, 0.24, 0.18, 13.0, 2.35, H.z0 - 0.18, 0xffd48a);
+    b.box(0.06, 0.06, 0.32, 13.0, 2.52, H.z0 - 0.14, TIMBER);
     // the front door, on a hinge
     const door = new THREE.Group();
     // a door in old oxblood paint, weathered dark, in a darker frame
@@ -804,7 +969,7 @@ export class Hamburg extends WorldBase {
     //  squares drawn for nothing, and again in the water's reflection)
     { const on = this.glowMat && this.glowMat.opacity > 0.001; if (on !== this._glowOn) { this._glowOn = on; for (const g of this.lampGlows || []) g.visible = on; } }
     // (the window glass: the colour of the day outside, bright at noon and gone dark at night)
-    if (this.winGlass) { const f = G.scene.fog.color; this.winGlass.color.setRGB(f.r, f.g, f.b).multiplyScalar(0.8).lerp(new THREE.Color(0.75, 0.82, 0.9), 0.15 * Math.min(1, f.r * 2)); }
+    if (this.winGlass) { const f = G.scene.fog.color; this.winGlass.color.setRGB(Math.max(0.28, f.r), Math.max(0.3, f.g), Math.max(0.34, f.b)).multiplyScalar(0.85).lerp(new THREE.Color(0.82, 0.88, 0.94), 0.18 * Math.min(1, f.r * 2)); }
     this.t += dt;
     // the two street lamps nearest you actually light the street
     this._lampT -= dt;
@@ -855,14 +1020,15 @@ export class Hamburg extends WorldBase {
     }
     for (const s of this.ships) {
       s.position.y = -1.3 + Math.sin(this.t * 0.7 + s.userData.bob) * 0.1;
-      s.rotation.z = Math.sin(this.t * 0.5 + s.userData.bob) * 0.02;
+      s.rotation.z = Math.sin(this.t * 0.5 + s.userData.bob) * 0.022;
+      s.rotation.x = Math.cos(this.t * 0.42 + s.userData.bob) * 0.008;
     }
   }
 
   // which props exist depends on the day
   // the street lamps lit, as at night, whatever the chapter
   streetsAtNight(level = 3.2) {
-    this.lampLevel = level; this.glowMat.opacity = 0.18;
+    this.lampLevel = level; this.glowMat.opacity = 0.18; if (this.headGlowMat) this.headGlowMat.opacity = 0.42;
     this.lampHeadMat.color.set(0xffd48a);
   }
   setChapter(ch) {
@@ -888,6 +1054,7 @@ export class Hamburg extends WorldBase {
     // (the pool of light under a lamp only hints: the two nearest lamps' real light does the rest — at full it laid a flat
     //  beige disc over the cobbles that hid every stone)
     this.glowMat.opacity = { 1: 0.12, 2: 0.18, 3: 0, 4: 0.14 }[ch] ?? 0;
+    if (this.headGlowMat) this.headGlowMat.opacity = { 1: 0.34, 2: 0.48, 3: 0, 4: 0.38 }[ch] ?? 0;
     this.lampHeadMat.color.set(this.lampLevel > 0 ? 0xffd48a : 0x4a4038);
     for (const i of [7, 8]) this.pool[i].intensity = 0;
     this._lampT = 0;

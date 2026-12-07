@@ -8,7 +8,7 @@
 
 import "./keys.js";   // (first: your own keys turned into the game's before anything else hears them)
 import { SHADOW_SOFT } from "./aaa.js";   // (the finer light: soft shadows, light through leaves)
-import { THREE, renderer, camera, clamp, lerp, angDiff, makeSky, flicker, MAT, AUTO_FULL, noSnow, RELIEF, RIM, addDetail, ownGrain, NOTCH_M, NOTCH_P, FLAMES, ENVK, FIREDAY, WET, SKYLIT, SKYENV, setSkyEnv, CANOPY } from "./core.js";
+import { THREE, renderer, camera, clamp, lerp, angDiff, makeSky, flicker, MAT, AUTO_FULL, noSnow, RELIEF, RIM, INDOOR_K, TIME_UNI, addDetail, ownGrain, NOTCH_M, NOTCH_P, FLAMES, ENVK, FIREDAY, WET, SKYLIT, SKYENV, setSkyEnv, CANOPY } from "./core.js";
 import { Billboards } from "./billboards.js";
 import { renderFrame, post, warmViews, warmOnce } from "./post.js";
 import { reflectWater } from "./water.js";
@@ -52,7 +52,7 @@ function gripMesh(side) {
 }
 // (skin, not plastic: a soft reddish glow where the light grazes it, as light comes back out of real skin; the coat a
 //  wool, dull and soft at its edges; the shirt's linen thin enough to see both sides of)
-const ARMS_M = { get fpSkin() { return this._fps ??= this.skin.clone(); }, get fpSleeve() { return this._fpsl ??= this.sleeve.clone(); }, get fpCuff() { return this._fpc ??= this.cuff.clone(); }, get gripSkin() { const m = this._grip ??= this.skin.clone(); m.side = THREE.DoubleSide; m.vertexColors = true; m.color.copy(this.skin.color); return m; }, skin: new THREE.MeshPhysicalMaterial({ color: 0xe8c4a0, roughness: 0.55, sheen: 0.7, sheenRoughness: 0.45, sheenColor: new THREE.Color(0xff8f70) }), sleeve: new THREE.MeshPhysicalMaterial({ color: 0x4d5a3c, roughness: 0.95, sheen: 0.5, sheenRoughness: 0.8, sheenColor: new THREE.Color(0x9a9a8a), side: THREE.DoubleSide }), cuff: new THREE.MeshStandardMaterial({ color: 0xd9d2c3, roughness: 0.95, side: THREE.DoubleSide }) };
+const ARMS_M = { get fpSkin() { return this._fps ??= this.skin.clone(); }, get fpSleeve() { return this._fpsl ??= this.sleeve.clone(); }, get fpCuff() { return this._fpc ??= this.cuff.clone(); }, get gripSkin() { const m = this._grip ??= this.skin.clone(); m.side = THREE.DoubleSide; m.vertexColors = true; m.color.copy(this.skin.color); return m; }, skin: new THREE.MeshPhysicalMaterial({ color: 0xe8c4a0, roughness: 0.48, sheen: 0.8, sheenRoughness: 0.4, sheenColor: new THREE.Color(0xff8f70) }), sleeve: new THREE.MeshPhysicalMaterial({ color: 0x4d5a3c, roughness: 0.88, sheen: 0.65, sheenRoughness: 0.72, sheenColor: new THREE.Color(0xa6a894), side: THREE.DoubleSide }), cuff: new THREE.MeshStandardMaterial({ color: 0xd9d2c3, roughness: 0.82, side: THREE.DoubleSide }) };
 // a coat's sleeve, base at the shoulder, one long: round and full, with the soft creases of wool along it
 const SHOULDER_DROP = new THREE.Vector3(0, -0.14, 0.04);
 // (where the one-skin arms stand in the view model: their shoulders a little below and behind your eye)
@@ -271,13 +271,19 @@ function weathered(a) {
     sunI: a.sunI * (1 - c * 0.72), hemiI: a.hemiI * (1 + c * 0.15) + fl * 2.5, hemiS: a.hemiS.clone().lerp(new THREE.Color(0xdde4ff), fl),
     near: a.near * (1 - c * 0.5) * (1 - m * 0.85), far: a.far * (1 - c * 0.45) * (1 - m * 0.6), stars: a.stars * (1 - c), exp: a.exp * (1 - c * 0.06) + fl * 0.6, win: a.win + c * 0.35 };
 }
-// (what metal shows: the sky by the hour; indoors, a dim warm room)
+  // (what metal shows: the sky by the hour; indoors, a dim warm room)
 const envBase = new THREE.Color(), ENV_IN = new THREE.Color(0.07, 0.055, 0.045);
 // (and the rim of sky light on things' edges: indoors there's no sky round them — a dark shelf in a candlelit room had a
 //  bright blue rim)
 const rimBase = new THREE.Color();
 const ENV_LIVE = new THREE.Color(0.85, 0.85, 0.85);
-function setEnvK() { ENVK.value.copy(SKYENV.tex ? ENV_LIVE : envBase).lerp(ENV_IN, G.indoorK || 0); RIM.value.copy(rimBase).multiplyScalar(1 - 0.85 * (G.indoorK || 0)); }
+function setEnvK() {
+  const ik = G.indoorK || 0;
+  ENVK.value.copy(SKYENV.tex ? ENV_LIVE : envBase).lerp(ENV_IN, ik);
+  RIM.value.copy(rimBase).multiplyScalar(1 - 0.85 * ik);
+  INDOOR_K.value = ik;
+  fill.intensity = (G.fillBase ?? 0.1) + ik * 0.14;
+}
 // (under the trees the sky's light comes down through the needles, green and less of it; and back off the floor of the
 //  wood, brown: lit by the open blue sky, every trunk in the woods stood navy-black and the forest floor went lavender.
 //  G.canopyK, from the world: 0 in the open, 1 deep in the wood)
@@ -318,13 +324,17 @@ function applyAtmo(a00) {
   G.sunDir = a.sun.clone ? a.sun.clone().normalize() : new THREE.Vector3(...a.sun).normalize();
   hemi.color.copy(a.hemiS); hemi.groundColor.copy(a.hemiG); hemi.intensity = a.hemiI * (1 - 0.06 * dayK);
   hemiBase.s.copy(hemi.color); hemiBase.g.copy(hemi.groundColor); hemiBase.i = hemi.intensity; canopyTint();
-  fill.intensity = a.fill ?? 0.1;
+  fill.intensity = a.fill ?? 0.1; G.fillBase = fill.intensity;
   rimBase.copy(a.hemiS).multiplyScalar(0.55 * a.hemiI);
   envBase.copy(a.hemiS).multiplyScalar(0.75 * a.hemiI); setEnvK();
   FIREDAY.k = clamp(1.3 - a.sunI * 0.33, 0.35, 1);
   FIREDAY.sky = clamp(Math.pow(a.sunI / 2.4, 1.5) + 0.04, 0.06, 1); SKYLIT.value = FIREDAY.sky;
-  // (the sun for the post pass's shafts: where, how strong, what colour)
+  // (the sun for the post pass's shafts: where, how strong, what colour; and the low valley/river mist)
   post.sunDir = G.sunDir; post.sunI = a.sunI; (post.sunC ||= new THREE.Color()).copy(a.sunC);
+  const mistByAtmo = { dawn: 0.45, mist: 0.62, nightmist: 0.56, dusk: 0.34, evening: 0.28, morning: 0.24, night: 0.18, firelight: 0.2, snownight: 0.25, snowday: 0.18, afternoon: 0.08 };
+  const mk = clamp((mistByAtmo[G.atmoName] ?? 0.22) + (G.mist || 0) * 0.35 + (G.cloud || 0) * 0.12, 0, 0.72);
+  G.mistAtmo = { k: mk, col: a.mid.clone().lerp(a.fog, 0.55) };
+  post.mistCol.copy(G.mistAtmo.col); post.mistK = mk * (1 - (G.indoorK || 0));
   // (the draw distance booster pulls the fog in, and the camera stops drawing just beyond it)
   const dm = G.drawMul ?? 1;
   G.scene.fog.color.copy(a.fog); G.scene.fog.near = a.near * dm; G.scene.fog.far = a.far * dm;
@@ -3157,6 +3167,7 @@ export function frame(dt, skipRender) {
   updateExplore(dt);
   window.__frame = frame;
   G.time += dt;
+  TIME_UNI.value = G.time;
   const w = G.world;
   // (in a game with others the world doesn't stop for you: paused, or reading a card, it goes on — only your hands stop)
   // (and a battle played back — see replay.js — goes on with nobody in it to play)
@@ -3171,7 +3182,12 @@ export function frame(dt, skipRender) {
     // (under a roof, metal shows the dim room and not the sky: eased, so a step through the door doesn't snap it)
     { const p = G.player.pos, inn = (w.insideCabin && w.insideCabin(p.x, p.z)) || (w.inHome && w.inHome(p.x, p.z)) || (w.cave && w.cave.inside) || (w.floorIn && w.floorIn(p.x, p.z, p.y) !== null);
       const k0 = G.indoorK ?? 0; G.indoorK = k0 + ((inn ? 1 : 0) - k0) * Math.min(1, dt * 3);
-      if (Math.abs(G.indoorK - k0) > 1e-4 && G.atmoNow) { setEnvK(); canopyTint(); } }
+      if (Math.abs(G.indoorK - k0) > 1e-4 && G.atmoNow) { setEnvK(); canopyTint(); }
+      if (G.mistAtmo) {
+        post.mistK = G.mistAtmo.k * (1 - (G.indoorK || 0));
+        post.mistFloor = w.name === "hamburg" ? -1.1 : (w.pondLevel !== undefined ? Math.min(w.pondLevel, p.y - 1.4) : p.y - 1.4);
+        post.mistScale = w.name === "hamburg" ? 0.28 : 0.22;
+      } }
     // (the world wet in the rain, drying slowly after; not seen from indoors, where everything round you is dry)
     { const want = (w.rainK || 0) * (1 - (G.indoorK || 0)); WET.value += (want - WET.value) * Math.min(1, dt * (want > WET.value ? 0.4 : 0.05)); }
     { const want = w.canopyAt ? w.canopyAt(G.player.pos.x, G.player.pos.z) * (1 - (G.indoorK || 0)) : 0; G.canopyK = (G.canopyK || 0) + (want - (G.canopyK || 0)) * Math.min(1, dt * 0.8); post.shaftK = 0.45 + 1.05 * G.canopyK + (G.atmoName === "mist" || G.atmoName === "dawn" ? 0.4 : 0); if (Math.abs(G.canopyK - canopyNow) > 0.01) canopyTint(); }

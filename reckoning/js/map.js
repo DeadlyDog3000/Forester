@@ -30,15 +30,45 @@ function paperPattern(c) {
 }
 export function fillPaper(c, W, H) {
   c.fillStyle = paperPattern(c); c.fillRect(0, 0, W, H);
+  c.save();
+  // soft tea-stained edge darkening around the parchment sheet
+  const g = c.createRadialGradient(W * 0.5, H * 0.5, Math.min(W, H) * 0.25, W * 0.5, H * 0.5, Math.max(W, H) * 0.72);
+  g.addColorStop(0, "rgba(255,248,225,0.06)");
+  g.addColorStop(1, "rgba(88,58,28,0.18)");
+  c.fillStyle = g; c.fillRect(0, 0, W, H);
+  // 1683 copperplate double-ruled surveyor border on full maps
+  if (W > 260 && H > 260) {
+    c.strokeStyle = "rgba(59,42,26,0.68)"; c.lineWidth = 1.6; c.strokeRect(10.5, 10.5, W - 21, H - 21);
+    c.strokeStyle = "rgba(59,42,26,0.42)"; c.lineWidth = 0.85; c.strokeRect(15.5, 15.5, W - 31, H - 31);
+  }
+  c.restore();
 }
 
-// a stamped tree: a spruce is a pointed tuft on a stalk, a broadleaf a round one
+// a stamped tree: a spruce is a layered conifer on a stalk, a broadleaf a domed clump with cast shade
 export function tree(c, x, y, s, kind) {
+  c.save();
+  const baseFill = c.fillStyle;
+  // subtle ground shadow cast south-east (matching NW hill shading)
+  c.fillStyle = "rgba(59,42,26,0.18)";
+  c.beginPath(); c.ellipse(x + s * 0.16, y + s * 0.48, s * 0.52, s * 0.2, 0, 0, Math.PI * 2); c.fill();
+  c.fillStyle = baseFill;
   c.beginPath();
-  if (kind === "spruce") { c.moveTo(x, y - s * 1.3); c.lineTo(x + s * 0.7, y + s * 0.3); c.lineTo(x - s * 0.7, y + s * 0.3); c.closePath(); }
-  else { c.arc(x, y - s * 0.4, s * 0.62, 0, Math.PI * 2); }
+  if (kind === "spruce") {
+    c.moveTo(x, y - s * 1.42);
+    c.lineTo(x + s * 0.44, y - s * 0.48); c.lineTo(x + s * 0.24, y - s * 0.48);
+    c.lineTo(x + s * 0.72, y + s * 0.28); c.lineTo(x - s * 0.72, y + s * 0.28);
+    c.lineTo(x - s * 0.24, y - s * 0.48); c.lineTo(x - s * 0.44, y - s * 0.48);
+    c.closePath();
+  } else {
+    c.arc(x, y - s * 0.42, s * 0.6, 0, Math.PI * 2);
+    c.arc(x - s * 0.3, y - s * 0.18, s * 0.36, 0, Math.PI * 2);
+    c.arc(x + s * 0.3, y - s * 0.2, s * 0.34, 0, Math.PI * 2);
+  }
   c.fill();
-  c.fillRect(x - 0.5, y + s * 0.2, 1, s * 0.5);
+  c.strokeStyle = "rgba(44,30,16,0.42)"; c.lineWidth = Math.max(0.55, s * 0.11); c.stroke();
+  c.fillStyle = "rgba(59,42,26,0.75)";
+  c.fillRect(x - 0.6, y + s * 0.22, 1.2, s * 0.48);
+  c.restore();
 }
 
 // a road as a map shows one: two thin ink lines with brown between
@@ -51,11 +81,18 @@ export function road(c, pts, X, Z, width) {
   path(); c.strokeStyle = ROADC; c.lineWidth = Math.max(0.8, width * 0.35); c.setLineDash([width * 1.4, width * 1.1]); c.stroke(); c.setLineDash([]);
 }
 
-// water: a pale wash with a hatch of short ripples
+// water: a pale wash with soft bank tint and a hatch of engraved ripples
 export function water(c, x, y, w, h) {
-  c.fillStyle = WATERC; c.fillRect(x, y, w, h);
-  c.strokeStyle = WATERH; c.lineWidth = 0.8;
-  for (let yy = y + 4; yy < y + h; yy += 6) for (let xx = x + ((yy / 6) % 2) * 5; xx < x + w; xx += 12) { c.beginPath(); c.moveTo(xx, yy); c.quadraticCurveTo(xx + 2.5, yy - 2, xx + 5, yy); c.stroke(); }
+  c.save();
+  const wg = c.createLinearGradient(x, y, x, y + h);
+  wg.addColorStop(0, "rgba(134,154,148,0.92)");
+  wg.addColorStop(0.22, WATERC);
+  wg.addColorStop(0.78, WATERC);
+  wg.addColorStop(1, "rgba(134,154,148,0.92)");
+  c.fillStyle = wg; c.fillRect(x, y, w, h);
+  c.strokeStyle = WATERH; c.lineWidth = 0.85;
+  for (let yy = y + 4; yy < y + h; yy += 6) for (let xx = x + ((yy / 6) % 2) * 5; xx < x + w; xx += 12) { c.beginPath(); c.moveTo(xx, yy); c.quadraticCurveTo(xx + 2.8, yy - 2.1, xx + 5.6, yy); c.stroke(); }
+  c.restore();
 }
 
 // has this spot been seen? (the explored set holds 6 m cells as "i,j")
@@ -67,24 +104,34 @@ export function label(c, text, x, y, size = 13, color = INK, italic = true) {
   c.fillStyle = color; c.fillText(text, x, y);
 }
 
-// a compass rose, in ink with a red north
+// a compass rose, in ink with a red north and degree ticks
 export function compass(c, x, y, r) {
   c.save(); c.translate(x, y);
   c.strokeStyle = INK; c.lineWidth = 1;
   c.beginPath(); c.arc(0, 0, r * 0.62, 0, Math.PI * 2); c.stroke();
-  c.beginPath(); c.arc(0, 0, r * 0.68, 0, Math.PI * 2); c.stroke();
+  c.beginPath(); c.arc(0, 0, r * 0.72, 0, Math.PI * 2); c.stroke();
+  for (let t = 0; t < 32; t++) {
+    const a = t * Math.PI / 16, r0 = r * 0.62, r1 = r * (t % 4 === 0 ? 0.72 : 0.67);
+    c.beginPath(); c.moveTo(Math.sin(a) * r0, -Math.cos(a) * r0); c.lineTo(Math.sin(a) * r1, -Math.cos(a) * r1); c.stroke();
+  }
   for (let i = 0; i < 8; i++) {
-    const a = i * Math.PI / 4, long = i % 2 === 0, l = long ? r : r * 0.6, wv = long ? r * 0.16 : r * 0.1;
+    const a = i * Math.PI / 4, long = i % 2 === 0, l = long ? r : r * 0.62, wv = long ? r * 0.16 : r * 0.1;
     for (const half of [0, 1]) {
       c.beginPath(); c.moveTo(0, 0);
       c.lineTo(Math.sin(a) * l, -Math.cos(a) * l);
       c.lineTo(Math.sin(a + (half ? 1 : -1) * Math.PI / 2) * wv, -Math.cos(a + (half ? 1 : -1) * Math.PI / 2) * wv);
       c.closePath();
-      c.fillStyle = i === 0 ? (half ? "#9a2e22" : "#c9483a") : (half ? INK : "#e9dcb8");
+      c.fillStyle = i === 0 ? (half ? "#9a2e22" : "#c9483a") : (half ? INK : "#efe4c4");
       c.fill(); c.stroke();
     }
   }
+  c.fillStyle = INK; c.beginPath(); c.arc(0, 0, r * 0.08, 0, Math.PI * 2); c.fill();
   label(c, "N", 0, -r - 9, 14, "#9a2e22", false);
+  if (r >= 20) {
+    label(c, "E", r + 8, 0, 10, INK, false);
+    label(c, "S", 0, r + 9, 10, INK, false);
+    label(c, "W", -r - 9, 0, 10, INK, false);
+  }
   c.restore();
 }
 
