@@ -7,7 +7,7 @@
 
 import { THREE, rockGeo, mergeGeos, Builder, Collision, MAT, mat, rng, prismGeo, makeFlame, TAU, clamp, addDetail, SNOW, ROOFED, ROOFSIZE, ownGrainAll, fadeLimbs, skyLit, camera } from "./core.js";
 import { WorldBase, G } from "./engine.js";
-import { P, forestInstances, makeSpruce, TREE, FOL, modelCopy, ensureModel, SWAY, swayGeo, addSway, realPart, realMany, makeLogs } from "./models.js";
+import { P, forestInstances, makeSpruce, TREE, FOL, modelCopy, ensureModel, SWAY, swayGeo, addSway, realPart, realMany, makeLogs, brackenPart } from "./models.js";
 import { grassTexture } from "./hamburg.js";
 import { INK, TREEC, TOWN, tree, road, label, seen, oreIcon, caveIcon, relief } from "./map.js";
 import { FURNITURE, DEFAULT_HOME, DEFAULT_CHEST, ROOM, furnishClear, fitsRoom } from "./furnish.js";
@@ -305,6 +305,9 @@ export class Woods extends WorldBase {
     // undergrowth: bushes, ferns, stones. The bushes and the clumps of fern are each their own, so a stroke of the
     // axe (or a blade) cuts one down — and it stays down; the stones are fixed
     const ub = new Builder(), shrubs = [], stones = [];
+    // (the bushes hazel and bramble and young beech: taller than they're wide, a duller, greyer green than the hothouse
+    //  mounds they were — from what each already drew, so every other place in the wood stays where it was)
+    const bushLook = q => { const v = (q.ry * 7.3) % 1; q.sy = 0.75 + v * 0.7; q.sx *= 0.85; q.sz *= 0.85; q.col = [0x4d5c33, 0x56653a, 0x5c6a3e, 0x4a5832, 0x66703f][Math.floor(v * 5)]; };
     for (let i = 0; i < 800; i++) {
       const t = this.road[Math.floor(r() * this.road.length)];
       const a = r() * TAU, rad = 3.5 + r() * 45;
@@ -316,7 +319,7 @@ export class Woods extends WorldBase {
       { const bq = this.brookAt(x, z); if (bq && bq.d < bq.w + 0.8) continue; }
       const y = this.heightAt(x, z);
       const k = r();
-      if (k < 0.45) shrubs.push({ kind: "bush", x, z, y, col: r.pick([0x3e5a2e, 0x4a6a34, 0x55703a]), ry: r() * 3, sx: r.range(0.6, 1.3), sy: r.range(0.4, 0.8), sz: r.range(0.6, 1.3) });
+      if (k < 0.45) shrubs.push({ kind: "bush", x, z, y, col: r.pick([0x3e5a2e, 0x4a6a34, 0x55703a]), ry: r() * 3, sx: r.range(0.6, 1.3), sy: r.range(0.4, 0.8), sz: r.range(0.6, 1.3) }), bushLook(shrubs[shrubs.length - 1]);
       else if (k < 0.8) { const f = { kind: "fern", x, z, y, fronds: [] }; for (let j = 0; j < 5; j++) f.fronds.push([x + r.range(-0.4, 0.4), z + r.range(-0.4, 0.4), r.range(-0.5, 0.5), r.range(-0.5, 0.5)]); shrubs.push(f); }
       else stones.push({ x, y, z, a: r(), b: r(), c: r(), sx: r.range(0.5, 1.4), sy: r.range(0.3, 0.7), sz: r.range(0.5, 1.2), v: r() });
     }
@@ -357,12 +360,13 @@ export class Woods extends WorldBase {
       for (const q of logs) { const L = 2 * q.s, cx = Math.cos(q.ry), sz = -Math.sin(q.ry); for (let k = -1; k <= 1; k++) this.col.addCircle(q.x + cx * L * k * 0.66, q.z + sz * L * k * 0.66, 0.5 * q.s, q.y + 1); }
     }
     {
-      const leafM = this.shrubLeaf = new THREE.MeshStandardMaterial({ roughness: 1, map: FOL.leaf, alphaTest: 0.42, side: THREE.DoubleSide }); addDetail(leafM, { scale: 2, amount: 0.18, grain: 0.5, surface: "needles", rim: false, cards: true }); addSway(leafM);
+      const leafM = this.shrubLeaf = new THREE.MeshStandardMaterial({ roughness: 1, map: FOL.leaf, alphaTest: 0.42, alphaToCoverage: true, side: THREE.DoubleSide, vertexColors: true }); addDetail(leafM, { scale: 2, amount: 0.18, grain: 0.5, surface: "needles", rim: false, cards: true }); addSway(leafM);
       const bushes = shrubs.filter(q => q.kind === "bush"), ferns = shrubs.filter(q => q.kind === "fern");
       // (real ones, scanned: a bush of the woods, a fern — or the built clumps if those can't be had)
       // (Poly Haven's shrubs are the dry country's — sparse and twiggy, out of South Africa — not a European wood's dense
       //  green bushes: those stay as they're built)
-      const RB = null, RF = realPart("fern", true);
+      // (and the ferns bracken, drawn: the scanned fern was a hothouse one, and read as a jungle's floor)
+      const RB = null, RF = brackenPart() || realPart("fern", true);
       const bm = RB ? new THREE.InstancedMesh(swayGeo(RB.geo, bushes.length), RB.mat, bushes.length) : new THREE.InstancedMesh(swayGeo(TREE.blob, bushes.length), leafM, bushes.length);
       const fm = RF ? null : new THREE.InstancedMesh(swayGeo(TREE.coneSolid, ferns.length * 5), leafM, ferns.length * 5);
       // (a bush stirs in the wind, and a fern frond more)
@@ -377,7 +381,7 @@ export class Woods extends WorldBase {
       if (RF) { const by = new Map(); for (const q of ferns) { const k = Math.floor(q.x / 80) + "," + Math.floor(q.z / 80); (by.get(k) || by.set(k, []).get(k)).push(q); }
         for (const l of by.values()) {
           const m = new THREE.InstancedMesh(swayGeo(RF.geo, l.length), RF.mat, l.length);
-          l.forEach((q, n) => { sw(m, n, q, 1.2); d.position.set(q.x, q.y - 0.02, q.z); d.rotation.set(0, (q.x * 1.7 + q.z) % 6.28, 0); d.scale.setScalar(1.7 + ((q.x * 3.1 + q.z * 1.3) % 1 + 1) % 1 * 1.1); d.updateMatrix(); m.setMatrixAt(n, d.matrix); m.setColorAt(n, c.setHSL(0.24, 0.8, 0.5)); q.slots = [[m, n]]; });
+          l.forEach((q, n) => { sw(m, n, q, 1.2); d.position.set(q.x, q.y - 0.02, q.z); d.rotation.set(0, (q.x * 1.7 + q.z) % 6.28, 0); const h = ((q.x * 3.1 + q.z * 1.3) % 1 + 1) % 1; d.scale.setScalar(0.85 + h * 0.5); d.updateMatrix(); m.setMatrixAt(n, d.matrix); m.setColorAt(n, c.setHSL(0.17 + h * 0.06, 0.28 + h * 0.12, 0.36 + h * 0.1)); q.slots = [[m, n]]; });
           // (its bounds a little wider than the clumps, for their stir in the wind)
           m.computeBoundingSphere(); m.boundingSphere.radius += 1; m.userData.far = 110; fms.push(m);
         }

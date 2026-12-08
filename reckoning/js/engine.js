@@ -8,6 +8,8 @@
 
 import "./keys.js";   // (first: your own keys turned into the game's before anything else hears them)
 import { SHADOW_SOFT } from "./aaa.js";   // (the finer light: soft shadows, light through leaves)
+import { Motes } from "./motes.js";   // (dust in the sunlight)
+import "./face.js";   // (real faces, where one has been made: sets FACE.fit in models.js)
 import { THREE, renderer, camera, clamp, lerp, angDiff, makeSky, flicker, MAT, AUTO_FULL, noSnow, RELIEF, RIM, INDOOR_K, TIME_UNI, addDetail, ownGrain, NOTCH_M, NOTCH_P, FLAMES, ENVK, FIREDAY, WET, SKYLIT, SKYENV, setSkyEnv, CANOPY } from "./core.js";
 import { Billboards } from "./billboards.js";
 import { renderFrame, post, warmViews, warmOnce } from "./post.js";
@@ -18,7 +20,7 @@ import { addBayonet, makeMusket, makePistol, makeCrossbow, makeBow, bowString, s
 import { makeFPArms, gripAt, wrapHand, restArm, handAt, closeHand } from "./fparms.js";
 import { LOAD, loadPose, loadSteps, rodEnds } from "./reload.js";
 import { powderSmoke, muzzleFlash, panPuff } from "./powder.js";
-import { makePerson, makeAxe, makeArm, makeSaw, makeHammer, makeKnife, makeFood, makeSpade, makeLadle, makeSpatula, makeSickle, modelCopy, setToolSource, makeOwnArm , makeHorse, ensureModel } from "./models.js";
+import { makePerson, makeAxe, makeArm, makeSaw, makeHammer, makeKnife, makeFood, makeSpade, makeLadle, makeSpatula, makeSickle, modelCopy, setToolSource, makeOwnArm , makeHorse, ensureModel, SWAY } from "./models.js";
 import { fillPaper, you, INK, TOWN } from "./map.js";
 import { UI } from "./ui.js";
 import { Bugs } from "./bugs.js";
@@ -3191,6 +3193,11 @@ export function frame(dt, skipRender) {
     // (the world wet in the rain, drying slowly after; not seen from indoors, where everything round you is dry)
     { const want = (w.rainK || 0) * (1 - (G.indoorK || 0)); WET.value += (want - WET.value) * Math.min(1, dt * (want > WET.value ? 0.4 : 0.05)); }
     { const want = w.canopyAt ? w.canopyAt(G.player.pos.x, G.player.pos.z) * (1 - (G.indoorK || 0)) : 0; G.canopyK = (G.canopyK || 0) + (want - (G.canopyK || 0)) * Math.min(1, dt * 0.8); post.shaftK = 0.45 + 1.05 * G.canopyK + (G.atmoName === "mist" || G.atmoName === "dawn" ? 0.4 : 0); if (Math.abs(G.canopyK - canopyNow) > 0.01) canopyTint(); }
+    // (motes in the sunlight: more under the trees, and in a misty or dawn air; on High and Ultra, not indoors)
+    { const q = G.settings && G.settings.quality, on = (q === "ultra" || q === "high") && post.motes !== false;
+      const k = on ? (0.4 + 0.6 * (G.canopyK || 0)) * (1 - (G.indoorK || 0)) * (G.atmoName === "mist" || G.atmoName === "dawn" ? 1.4 : 1) : 0;
+      if (k > 0.01 && !G.motes) G.motes = new Motes(G.scene);
+      if (G.motes) G.motes.update(dt, { camera, lights: post.lights, sunDir: post.sunDir, sunC: post.sunC, sunI: post.sunI, k, height: renderer.domElement.height, wind: SWAY.dir.value }); }
     // (the shade under the trees, from the world's map of them, if it has one; eased off as you go in under them yourself)
     { const cm = w.canopyMap; CANOPY.on.value = cm ? 1 : 0; if (cm) { CANOPY.tex.value = cm.tex; CANOPY.box.value.copy(cm.box); } CANOPY.k.value = 1 - 0.7 * (G.canopyK || 0); }
     G.bugs.update(dt, G.player, () => AUDIO.buzz());

@@ -623,6 +623,8 @@ function warmSkin(m) {
   }, "warmskin");
 }
 const CROWD_MODELS = new Set(["townsman", "townswoman", "musketeer", "janissary", "strelets", "haiduk", "watchman", "watchman_tricorn", "watchwoman", "watchwoman_tricorn", "raider", "warrior", "warrior_braids"]);
+// (filled in by face.js when it loads: models.js can't import it, as it imports models.js)
+export const FACE = { fit: null };
 export function makePerson(o = {}) {
   const r = rng(o.seed ?? Math.floor(Math.random() * 1e9));
   const skin = o.skin ?? r.pick(SKIN), hair = o.hair ?? r.pick(HAIR);
@@ -874,6 +876,8 @@ export function makePerson(o = {}) {
     setHeadScale(k) { this.headK = k; neck.scale.setScalar(k); if (this.headBone) this.headBone.scale.setScalar(k); },
   };
   if (o.model && MODELS[o.model]) useModel(P, o.model, { coat, legs, vest: o.vest, cuff: o.cuff ?? o.vest, skirt: skirt ? (o.skirtColor ?? coat) : undefined, apron: o.apron, hat: o.hatColor, sash: o.sash, hide: o.hide, skin: o.skinColor, hair: o.hairColor, iris: o.eyeColor, stockings: o.stockingsColor, linen: o.linenColor });
+  // (a real face, where one's been made for them: see face.js)
+  if (o.model && MODELS[o.model] && MODELS[o.model + "_head"] && FACE.fit) FACE.fit(P, o.model, { hair: o.hairColor, hat: o.hat });
   // a hat of another outfit's than this one's own
   if (o.hatStyle && o.hatStyle !== o.model && P.modelScene) borrowHat(P, P.modelScene, o.hatStyle, o.hatColor);
   if (o.trim && o.trim.length && P.modelScene) trimHat(P, P.modelScene, o.trim);
@@ -2586,7 +2590,7 @@ function spruceTierCards(N = 16) {
     //  into one another — not a shelf with a lit rim, one over another)
     const y0 = 0.48 + r() * 0.32, r1 = 0.82 + r() * 0.28, y1 = -0.06 - r() * 0.22, w = 0.22 + r() * 0.08;
     // (drooping as a spruce's do: down from the trunk, sagging through the middle, the tip turned up a little)
-    const tilt = (r() - 0.5) * 0.5, sag = 0.08 + r() * 0.1;
+    const tilt = (r() - 0.5) * 0.3, sag = 0.08 + r() * 0.1;
     const p0 = new V(ca * 0.05, y0, sa * 0.05), pm = new V(ca * r1 * 0.58, y0 + (y1 - y0) * 0.78 - sag, sa * r1 * 0.58), p1 = new V(ca * r1, y1 + 0.05, sa * r1);
     const side = new V(tx * w, tilt * w, tz * w), sideM = side.clone().multiplyScalar(1.08), sideT = side.clone().multiplyScalar(0.8);
     // (shaded darker toward the trunk, the tips only a little lighter, each bough its own — no bright rim all round)
@@ -2676,6 +2680,79 @@ export function realPart(key, sway = false) {
   // (a plant: its leaves cut out of their cards by the texture's own alpha, both faces drawn, stirring in the wind)
   if (sway && !mesh.material.userData.swayed) { const m = mesh.material; m.userData.swayed = true; m.side = THREE.DoubleSide; m.alphaTest = 0.45; m.transparent = false; m.depthWrite = true; addSway(m); }
   return { geo: mesh.geometry, mat: mesh.material };
+}
+// bracken, as it grows in a European wood: each frond a stalk standing up out of the litter, then its blade — a broad
+// triangle, cut twice over into little lobes — arched out level and drooping at the tip; six or so to a clump. (The
+// scanned fern was a hothouse one, broad glossy fronds in a rosette, and the woods read as a jungle's floor.)
+function brackenTex() {
+  const S = 512, cv = document.createElement("canvas"); cv.width = cv.height = S; const c = cv.getContext("2d");
+  const r = rng(77), base = 0.3;               // (v below `base` is the bare stalk)
+  const at = v => S - v * S;                   // (v up the frond to the canvas's y)
+  c.lineCap = "round";
+  // the stalk and rachis
+  c.strokeStyle = "rgb(120,112,62)"; c.lineWidth = 5; c.beginPath(); c.moveTo(S / 2, at(0)); c.lineTo(S / 2, at(0.98)); c.stroke();
+  // the pinnae: in pairs a little out of step, longest near the blade's foot, curving up to the tip
+  const N = 15;
+  for (let i = 0; i < N; i++) {
+    const f = i / N, v0 = base + f * (0.95 - base), len = (1 - f) * 0.46 + 0.03;
+    for (const side of [-1, 1]) {
+      const vv = v0 + (side > 0 ? 0.012 : 0), ang = 0.5 + f * 0.5;        // (swept up toward the tip)
+      const x0 = S / 2, y0 = at(vv), dx = Math.cos(ang) * side, dy = -Math.sin(ang);
+      const L = len * S;
+      c.strokeStyle = "rgb(105,118,52)"; c.lineWidth = 2.2; c.beginPath(); c.moveTo(x0, y0); c.lineTo(x0 + dx * L, y0 + dy * L * 0.55); c.stroke();
+      // the pinnules: small rounded lobes both sides of the pinna, shrinking out to its tip
+      const n = Math.max(3, Math.round(L / 9));
+      for (let j = 0; j < n; j++) {
+        const g = (j + 0.5) / n, px = x0 + dx * L * g, py = y0 + dy * L * 0.55 * g, w = (1 - g * 0.75) * (5 + len * 26);
+        const gr = 96 + r() * 26 | 0, rr = 80 + r() * 24 | 0, bb = 42 + r() * 16 | 0;
+        c.fillStyle = `rgb(${rr},${gr},${bb})`;
+        for (const s2 of [-1, 1]) {
+          c.save(); c.translate(px, py); c.rotate(Math.atan2(dy * 0.55, dx) + s2 * (Math.PI / 2 - 0.5) * (side > 0 ? 1 : -1) * -1);
+          c.beginPath(); c.ellipse(w * 0.5, 0, w * 0.55, Math.max(1.6, w * 0.2), 0, 0, Math.PI * 2); c.fill(); c.restore();
+        }
+      }
+    }
+  }
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; t.generateMipmaps = true; return t;
+}
+function brackenGeo() {
+  const r = rng(4242), pos = [], uv = [], col = [], nrm = [], idx = [], V = THREE.Vector3;
+  const F = 5, SEG = 12, base = 0.3;
+  for (let f = 0; f < F; f++) {
+    const yaw = f / F * TAU + r() * 0.6, d = new V(Math.cos(yaw), 0, Math.sin(yaw)), side = new V(-d.z, 0, d.x);
+    const Ls = 0.6 + r() * 0.4, Lb = 0.6 + r() * 0.3, lean0 = 0.08 + r() * 0.15, ox = (r() - 0.5) * 0.25, oz = (r() - 0.5) * 0.25;
+    const tilt = (r() - 0.5) * 0.3, k = 0.85 + r() * 0.3, b0 = pos.length / 3;
+    let p = new V(ox, 0, oz);
+    for (let i = 0; i <= SEG; i++) {
+      const s = i / SEG, v = s;
+      // (the angle off the upright: near straight up the stalk, swinging out level along the blade, and over at the tip)
+      const bl = Math.max(0, (s - base) / (1 - base)), th = lean0 + (1.3 - lean0) * Math.min(1, bl * 2.2) + bl * bl * 0.2;
+      const dir = new V(0, Math.cos(th), 0).addScaledVector(d, Math.sin(th));
+      if (i > 0) p = p.clone().addScaledVector(dir, (s <= base ? Ls / (base * SEG) : Lb / ((1 - base) * SEG)));
+      const W = s < base - 0.03 ? 0.05 : Lb * 1.25, sd = side.clone().applyAxisAngle(dir, tilt);
+      const up = new V().crossVectors(sd, dir).normalize(); if (up.y < 0) up.negate();
+      for (const u of [0, 0.5, 1]) {
+        const q = p.clone().addScaledVector(sd, (u - 0.5) * W);
+        if (u === 0.5) q.addScaledVector(up, W * 0.06);          // (the rachis a ridge: the blade a shallow V)
+        pos.push(q.x, q.y, q.z); uv.push(u, v);
+        const n = up.clone().addScaledVector(sd, (u - 0.5) * -0.6).normalize(); nrm.push(n.x, n.y, n.z);
+        const g = (0.7 + 0.3 * s) * k; col.push(g, g, g);
+      }
+      if (i > 0) { const a = b0 + (i - 1) * 3, b = b0 + i * 3; idx.push(a, b, a + 1, a + 1, b, b + 1, a + 1, b + 1, a + 2, a + 2, b + 1, b + 2); }
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(nrm, 3));
+  g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
+  g.setIndex(idx); g.computeBoundingSphere(); g.computeBoundingBox(); return g;
+}
+let _bracken = null;
+export function brackenPart() {
+  if (_bracken) return _bracken;
+  if (typeof document === "undefined") return null;
+  const m = new THREE.MeshStandardMaterial({ map: brackenTex(), alphaTest: 0.45, alphaToCoverage: true, side: THREE.DoubleSide, roughness: 0.85, vertexColors: true });
+  leafLight(m); addSway(m); m.userData.leafLit = m.userData.swayed = true;
+  return _bracken = { geo: brackenGeo(), mat: m };
 }
 // many of one real thing, set down where `list` says ([{x, y, z, ry, s, sy?}]): one draw for all of them
 export function realMany(key, list, { shadow = false, cell = 0 } = {}) {
@@ -4061,7 +4138,7 @@ export function rigFar(P, far) {
 }
 export function mergeRig(root) {
   const parts = [];
-  root.traverse(o => { if (o.isSkinnedMesh && !Array.isArray(o.material) && o.geometry.attributes.skinIndex) { let v = true; for (let p = o; p && p !== root; p = p.parent) if (!p.visible) { v = false; break; } if (v) parts.push(o); } });
+  root.traverse(o => { if (o.isSkinnedMesh && !Array.isArray(o.material) && o.geometry.attributes.skinIndex && !o.userData.noMerge) { let v = true; for (let p = o; p && p !== root; p = p.parent) if (!p.visible) { v = false; break; } if (v) parts.push(o); } });
   if (parts.length < 3) return null;
   const bones = parts[0].skeleton.bones, bind = parts[0].bindMatrix;
   root.updateMatrixWorld(true);
