@@ -7,6 +7,20 @@
 
 export const CHANGELOG = [
   {
+    v: "1.99.304", date: "7 December 2026", title: "Real faces, and the light through the trees",
+    items: [
+      "Your sister, your brother, your father, Jakob, the magistrate, the watchman and Frau Albers have real faces: skin with pores, freckles and lines, eyes that look from one thing to another, brows, lashes, teeth, and their own hair and beards. They blink, now and then twice; their brows and mouths move a little as they listen; and when they speak their mouths make the shapes of the words.",
+      "Beams of sunlight come down through the trees, and dust drifts in them where the sun gets in.",
+      "Your eye adjusts as you go from bright day into a dark house or wood and back out again.",
+      "Shadows have softer edges, and a low sun glows through grass and leaves.",
+      "The grass parts round your feet and round anyone walking near you, and on Ultra it grows thicker.",
+      "A warm haze hangs toward the sun, and the whole picture has a warmer, more painted grade.",
+      "The ferns in the woods are bracken, as in a European wood, instead of hothouse ferns that made the forest floor look like a jungle's. The bushes are hazel and beech scrub: taller, and a greyer green.",
+      "The game's menus and panels are in dark forest green, the item icons are painted, and the portraits of your brother and sister are painted in oils.",
+      "The houses' ground-floor windows have real leaded glass you can see through, the rooms have oak panelling, and the harbour has bollards, crane rigging and a stone market well.",
+    ],
+  },
+  {
     v: "1.99.303", date: "5 December 2026", title: "The Siege of Vienna",
     items: [
       "A new historical battle: The Siege of Vienna, the whole of it, in three acts on the Burg front. In July you hold the walls against the Turks' storming parties while their guns pound the city. On 4 September their great mine blows the face off the Burg bastion, and you fight the Janissaries up the breach and back through the streets to the barricades across the square. On 12 September comes the last assault, and then the relief.",
