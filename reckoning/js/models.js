@@ -10,6 +10,7 @@ import { THREE, mat, MAT, Builder, prismGeo, makeFlame, rng, TAU, addDetail, add
 import { translucent } from "./aaa.js";
 import { mergeVertices, mergeGeometries } from "../lib/utils/BufferGeometryUtils.js";
 import { attachCloth, clothMerged, clothSrcOf, clothSimOf } from "./cloth.js";
+import { tailor } from "./garments.js";
 
 // ---------------------------------------------------------------------------
 //  people
@@ -1081,6 +1082,8 @@ async function fetchModel(k, url) {
     //  dark skirt it stood like a pale sack. Drawn in toward the front by the angle round the body — the same distance
     //  out, so it still lies on the skirt — below the waistband, which goes all the way round)
     MODELS[k].scene.traverse(o => { if (o.isMesh && /_apron$/.test(o.material.name || "") && !o.geometry.userData.narrowed) narrowApron(o.geometry); });
+    // (and the skirts, aprons and coat-skirts hung in folds: see garments.js)
+    if (!(typeof location !== "undefined" && /[?&]untailored/.test(location.search))) try { tailor(k, MODELS[k].scene); } catch (e) { console.warn("tailor", k, e); }
     if (k === "spruce") MODELS[k].scene.traverse(o => { if (o.isMesh && /needles/.test(o.material.name || "")) spruceCards(o); });
     // the same grain and weathering as everything built in code; a person's materials are named for
     // what they are, so cloth gets the weave and skin gets nothing
@@ -1234,7 +1237,7 @@ export function wornColour(c) {
   //  grime: darkened as well, every coat in the game went to a black silhouette)
   let l = h.l * 0.86 + 0.035, sat = h.s * 0.45;
   // (white and near-white: unbleached, greyed, a little yellow-brown)
-  if (h.l > 0.7) { l = 0.5 + (h.l - 0.7) * 0.3; sat = Math.min(Math.max(sat, 0.1), 0.18); c.setHSL(0.09, sat, l, S); return c; }
+  if (h.l > 0.7) { l = 0.55 + (h.l - 0.7) * 0.35; sat = Math.min(Math.max(sat, 0.1), 0.18); c.setHSL(0.09, sat, l, S); return c; }
   c.setHSL(h.h, sat, l, S); return c;
 }
 // ---- the cloth itself, close to: not one photograph of knitting laid over every coat at a centimetre a stitch — a
@@ -1261,12 +1264,13 @@ function clothMaterial(src, kind) {
 }
 export function unweave(m) { if (m && m.userData.weave) { m.defines = { ...(m.defines || {}), CLOTH_NOWEAVE: 1 }; m.userData.weave = 0; if (m.isMeshPhysicalMaterial) m.sheen = 0; m.needsUpdate = true; } return m; }
 const WEAVE_HOOKS = [];
-function weaveHook(kind) { return WEAVE_HOOKS[kind] || (WEAVE_HOOKS[kind] = sh => {
-  sh.fragmentShader = "#define CLOTH_WEAVE " + kind + "\n" + sh.fragmentShader;
-  sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vCwP; varying vec3 vCwN;")
-    .replace("#include <begin_vertex>", "#include <begin_vertex>\nvCwP = position; vCwN = normal;");
+// (arm: how far out the arm hangs from the middle in the model's own pose, for a sleeve's creases; legs: breeches')
+function weaveHook(kind, part = "", arm = 0, laced = false) { const key = kind + part + arm + (laced ? "L" : ""); return WEAVE_HOOKS[key] || (WEAVE_HOOKS[key] = sh => {
+  sh.fragmentShader = "#define CLOTH_WEAVE " + kind + "\n" + (part === "coat" && arm ? "#define CLOTH_ARM " + arm.toFixed(3) + "\n" : "") + (part === "coat" && laced ? "#define CLOTH_LACED\n" : "") + (part === "legs" ? "#define CLOTH_LEGS\n" : "") + sh.fragmentShader;
+  sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vCwP; varying vec3 vCwN; attribute vec2 aFold; varying vec2 vCwF;")
+    .replace("#include <begin_vertex>", "#include <begin_vertex>\nvCwP = position; vCwN = normal; vCwF = aFold;");
   sh.fragmentShader = sh.fragmentShader.replace("#include <common>", `#include <common>
-    varying vec3 vCwP; varying vec3 vCwN;
+    varying vec3 vCwP; varying vec3 vCwN; varying vec2 vCwF;
     float cwH = 0.0;
     float cwHash(vec3 p) { return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }
     float cwNoise(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
@@ -1298,7 +1302,18 @@ function weaveHook(kind) { return WEAVE_HOOKS[kind] || (WEAVE_HOOKS[kind] = sh =
     #if defined(CLOTH_WEAVE) && !defined(CLOTH_NOWEAVE)
     {
       int kind = CLOTH_WEAVE;
-      vec3 p = vCwP, an = abs(normalize(vCwN)); vec3 w = pow(an, vec3(4.0)); w /= (w.x + w.y + w.z);
+      vec3 p = vCwP, an = abs(normalize(vCwN));
+      // (lace at a cravat's ends: a net of thread round open diamonds, every third one worked solid as a little flower;
+      //  the holes left open, the coat seen through them)
+      if (kind == 2 && vCwF.y < -0.5) {
+        float lt = clamp(-vCwF.y - 1.0, 0.0, 1.0);   // (0 where the lace begins, 1 at its edge)
+        vec2 q = vec2(p.x + p.y, p.x - p.y) / 0.0032, f = abs(fract(q) - 0.5), cell = floor(q);
+        float solid = step(0.5, fract((cell.x + cell.y * 2.0) / 3.0 + 0.1)) * step(length(f), 0.3);
+        // (a worked band where it's sewn on, then the net, and its edge in scallops)
+        if (lt > 0.12 && max(f.x, f.y) < 0.33 && solid < 0.5) discard;
+        if (lt > 0.86 + 0.12 * abs(sin(p.x * 520.0))) discard;
+        diffuseColor.rgb *= 1.06;
+      } vec3 w = pow(an, vec3(4.0)); w /= (w.x + w.y + w.z);
       vec2 a = cwWeave(p.zy, kind), b = cwWeave(p.xz, kind), c = cwWeave(p.xy, kind);
       float wv = a.x * w.x + b.x * w.y + c.x * w.z, aa = a.y * w.x + b.y * w.y + c.y * w.z;
       // (the nap: fibres raised and felted, a fine fuzz of light and dark; and the fulling's broad unevenness)
@@ -1310,11 +1325,69 @@ function weaveHook(kind) { return WEAVE_HOOKS[kind] || (WEAVE_HOOKS[kind] = sh =
       float fold = 0.0;
       if (hang > 0.0) { vec2 d = p.xz / max(length(p.xz), 1e-4);   // (round the body, with no seam where the angle wraps)
         fold = (cwNoise(vec3(d * 3.5, p.y * 1.6)) * 0.7 + cwNoise(vec3(d * 8.5, p.y * 3.0 + 5.0)) * 0.3) * hang; }
-      // (height in metres, for the light: threads a fifth of a millimetre, folds a centimetre and more)
-      cwH = (wv - 0.5) * aa * weaveK * 0.00022 + (nap - 0.5) * napAA * napK * 0.00012 + fold * 0.03;
+      // (the gathers at the top of a skirt or an apron: drawn in on the waist-string into fine pleats a centimetre and a half
+      //  apart, opening out and fading as the cloth falls into its folds; counted round the body a whole number of times,
+      //  so they meet behind without a seam)
+      float gk = vCwF.y * smoothstep(0.8, 0.95, p.y), gat = 0.0;
+      if (gk > 0.0) { float ang = atan(p.x, p.z);
+        // (never quite even: each pleat its own depth, wandering a little as it falls, some running out sooner)
+        float g1 = sin(ang * 84.0 + sin(ang * 7.0) * 2.0 + sin(ang * 23.0 + p.y * 40.0) * 0.6);
+        float dep = cwNoise(vec3(ang * 13.4, p.y * 6.0, 7.0));
+        gat = (g1 > 0.0 ? sqrt(g1) : -g1 * g1) * gk * (0.35 + 0.65 * dep) * smoothstep(0.8 + dep * 0.08, 0.95, p.y); }
+      // (height in metres, for the light: threads a fifth of a millimetre, folds a centimetre and more — the folds' own
+      //  shape is in the cloth itself now (garments.js); this is the small give and drag over it)
+      cwH = (wv - 0.5) * aa * weaveK * 0.00022 + (nap - 0.5) * napAA * napK * 0.00012 + fold * 0.012 + gat * 0.0025;
       float shade = 1.0 + (wv - 0.5) * aa * weaveK * 0.34 + (nap - 0.5) * napAA * napK * 0.2 + (broad - 0.5) * 0.14;
-      // (and the hollows of the folds darker, the light not getting in)
-      shade *= 1.0 - (1.0 - fold / max(hang, 0.001)) * hang * 0.35;
+      shade *= 1.0 - (1.0 - fold / max(hang, 0.001)) * hang * 0.12;
+      // (and the hollows of the folds darker, the light not getting in, the crests catching a little more of it)
+      float fd = vCwF.x;
+      shade *= (1.0 - 0.38 * smoothstep(0.1, -0.9, fd)) * (1.0 + 0.06 * smoothstep(0.3, 1.0, fd)) * (1.0 - 0.16 * max(0.0, -gat));
+      #ifdef CLOTH_ARM
+      // (a sleeve worn a while keeps its creases: rings of them in the crook of the elbow, deepest in front where the arm
+      //  bends, and the sleeve bunched above the cuff; and its seam down the back of the arm. Round the arm as it hangs
+      //  in the model's own pose)
+      { float ax = abs(p.x) - CLOTH_ARM, az = p.z + 0.01, ar = length(vec2(ax, az));
+        float onArm = (1.0 - smoothstep(0.06, 0.08, ar)) * smoothstep(0.165, 0.185, abs(p.x)) * smoothstep(1.4, 1.34, p.y) * smoothstep(1.06, 1.085, p.y);
+        if (onArm > 0.0) {
+          float ang = atan(az, ax), front = 0.5 + 0.5 * az / max(ar, 1e-3);
+          float ey = p.y - 1.19, el = exp(-ey * ey / 0.003) * (0.3 + 0.7 * front * front);
+          float cr = sin(ey * 230.0 + sin(ang * 2.0) * 1.4 + cwNoise(vec3(ang * 2.0, p.y * 25.0, 3.0)) * 2.4);
+          float wy = p.y - 1.105, wr = exp(-wy * wy / 0.0009);
+          float cr2 = sin(wy * 320.0 + ang + cwNoise(vec3(ang * 3.0, p.y * 40.0, 5.0)) * 2.6);
+          float wrk = (cr * el * (0.5 + 0.5 * cwNoise(vec3(ang * 4.0, p.y * 12.0, 9.0))) + cr2 * wr * 0.6) * onArm;
+          float seam = (1.0 - smoothstep(0.004, 0.009, abs(ar * (ang + 1.9)))) * onArm;
+          cwH += wrk * 0.0016 - seam * 0.0005;
+          shade *= (1.0 - 0.14 * max(0.0, -wrk)) * (1.0 - 0.22 * seam);
+        }
+        // (the body's seams: down the middle of the back, and at each side a little behind the arm)
+        float body = (1.0 - onArm) * smoothstep(0.96, 0.99, p.y) * smoothstep(1.47, 1.42, p.y);
+        float back = (1.0 - smoothstep(0.0012, 0.0035, abs(p.x))) * step(p.z, 0.0);
+        float sa = abs(atan(p.x, p.z)), side = (1.0 - smoothstep(0.004, 0.009, abs(sa - 1.85) * length(p.xz))) * smoothstep(0.19, 0.17, abs(p.x));
+        float sm_ = max(back, side) * body;
+        cwH -= sm_ * 0.0006; shade *= 1.0 - 0.25 * sm_;
+        // (and the drag of the cloth across the small of the back, where the waist is drawn in)
+        float dragY = p.y - 1.03, drag = exp(-dragY * dragY / 0.002) * smoothstep(0.02, -0.06, p.z) * body;
+        float dw = sin(dragY * 140.0 + p.x * 9.0 + cwNoise(vec3(p.x * 20.0, p.y * 10.0, 1.0)) * 2.0) * drag;
+        cwH += dw * 0.0012; shade *= 1.0 - 0.08 * max(0.0, -dw);
+      }
+      #endif
+      #ifdef CLOTH_LACED
+      // (a laced bodice: its two fronts meeting not quite edge to edge down the middle, the shift showing dark between)
+      { float op = (1.0 - smoothstep(0.004, 0.007, abs(p.x))) * smoothstep(0.03, 0.06, p.z) * smoothstep(1.09, 1.12, p.y) * smoothstep(1.33, 1.3, p.y);
+        float edge = (1.0 - smoothstep(0.0, 0.0025, abs(abs(p.x) - 0.0075))) * smoothstep(0.03, 0.06, p.z) * smoothstep(1.09, 1.12, p.y) * smoothstep(1.33, 1.3, p.y);
+        cwH -= op * 0.0012 - edge * 0.0004; shade *= (1.0 - 0.55 * op) * (1.0 + 0.08 * edge); }
+      #endif
+      #ifdef CLOTH_LEGS
+      // (breeches: creased behind the knee where they bend, and in fine "whiskers" from the fork across the thigh)
+      { float lx = abs(p.x) - 0.09, lr = length(vec2(lx, p.z)), front = p.z / max(lr, 1e-3);
+        float ky = p.y - 0.56, kn = exp(-ky * ky / 0.0018) * smoothstep(0.2, -0.6, front);
+        float kc = sin(ky * 260.0 + lx * 30.0 + cwNoise(vec3(lx * 30.0, p.y * 30.0, 2.0)) * 2.4) * kn;
+        float wh = smoothstep(0.74, 0.8, p.y) * smoothstep(0.9, 0.84, p.y) * smoothstep(-0.1, 0.5, front) * smoothstep(0.1, 0.02, abs(p.x));
+        float wc = sin((p.y + abs(p.x) * 1.3) * 210.0 + cwNoise(vec3(p.x * 25.0, p.y * 25.0, 4.0)) * 2.0) * wh;
+        float lw = kc + wc * 0.8;
+        cwH += lw * 0.0014; shade *= 1.0 - 0.13 * max(0.0, -lw);
+      }
+      #endif
       diffuseColor.rgb *= shade;
     }
     #endif`)
@@ -1328,6 +1401,18 @@ function weaveHook(kind) { return WEAVE_HOOKS[kind] || (WEAVE_HOOKS[kind] = sh =
     }
     #endif`);
 }); }
+// how far out from the middle the arms hang in a model's own pose (its sleeves' creases are laid round them)
+const ARM_X = {};
+function armOf(key, scene) {
+  if (ARM_X[key] !== undefined) return ARM_X[key];
+  let sum = 0, n = 0;
+  scene.traverse(o => { if (!o.isMesh || !/_body/.test(o.name) || !/_coat$/.test(o.material?.name || "")) return; const P = o.geometry.attributes.position;
+    for (let i = 0; i < P.count; i++) { const y = P.getY(i), x = Math.abs(P.getX(i)); if (y > 1.1 && y < 1.3 && x > 0.17) { sum += x; n++; } } });
+  return (ARM_X[key] = n > 20 ? Math.round(sum / n * 200) / 200 : 0);
+}
+// (a bodice laced up the front: a woman's, whose model has a skirt, and her lacing re-made — see garments.js)
+const LACED = {};
+function lacedOf(key, scene) { if (LACED[key] !== undefined) return LACED[key]; let l = false; scene.traverse(o => { if (o.isMesh && o.geometry?.userData.bodice) l = true; }); return (LACED[key] = l); }
 function wornCloth(m, part) {
   m.userData.worn = true;
   if (m.color) {
@@ -1338,7 +1423,11 @@ function wornCloth(m, part) {
     if (vc) { m.color.r /= Math.max(0.04, vc[0]); m.color.g /= Math.max(0.04, vc[1]); m.color.b /= Math.max(0.04, vc[2]); }
   }
   m.roughness = Math.max(m.roughness ?? 0.9, 0.9);
+  // (a skirt's or an apron's hem in the mud of the street, a hand's breadth up it: mud to the knee, as on the stockings,
+  //  laid a brown wash over half an apron)
+  const mudTop = part === "apron" ? 0.2 : /^(skirt|coat)$/.test(part || "") ? 0.42 : 0.75;
   addHook(m, sh => {
+    sh.fragmentShader = "#define MUD_TOP " + mudTop.toFixed(2) + "\n" + sh.fragmentShader;
     sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vWornP;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvWornP = position;");
     sh.fragmentShader = sh.fragmentShader.replace("#include <common>", `#include <common>
       varying vec3 vWornP;
@@ -1351,7 +1440,7 @@ function wornCloth(m, part) {
           vec3 wp = vWornP;
           float n1 = wN(wp * 7.0), n2 = wN(wp * 23.0 + 4.0), n3 = wN(wp * 2.3 + 9.0);
           // (mud from the ground: up the hem and the stockings, ragged at its upper edge)
-          float mud = 1.0 - smoothstep(0.1, 0.75 + (n1 - 0.5) * 0.35, wp.y);
+          float mud = 1.0 - smoothstep(0.1, MUD_TOP + (n1 - 0.5) * 0.35, wp.y);
           vec3 mudC = vec3(0.24, 0.19, 0.13);
           diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 0.45 + mudC * 0.45, clamp(mud * (0.7 + n2 * 0.6), 0.0, 0.92));
           // (stains: broad blotches, darker and browner)
@@ -1360,7 +1449,7 @@ function wornCloth(m, part) {
           // (and the fine grime ground into the weave, never even)
           diffuseColor.rgb *= 0.8 + n2 * 0.2;
         }`);
-  }, "worn");
+  }, "worn" + mudTop);
 }
 // ---- skin as it was lived in: weathered by sun and wind, a little tanned, ruddy in the cheeks, the nose and the ears,
 // never one even colour; its pores and fine creases catching the light; less shine than a doll's, an oily sheen only on
@@ -1517,7 +1606,7 @@ function useModel(P, key, colors = {}) {
     if (!WORN_PARTS.has(part)) return;
     if (!own[part]) { const kind = CLOTH_KIND[part] || 0; own[part] = kind ? clothMaterial(o.material, kind) : o.material.clone();
       addDetail(own[part], { scale: 2, amount: 0.22, grain: 0.6, surface: kind ? "none" : o.material.userData.surface }); own[part].userData.part = part; }
-    if (!own[part].userData.worn) { wornCloth(own[part], part); if (own[part].userData.weave) { addHook(own[part], weaveHook(own[part].userData.weave), "weave" + own[part].userData.weave); if (own[part].sheenColor) own[part].sheenColor.copy(own[part].color).multiplyScalar(1.6); } }
+    if (!own[part].userData.worn) { wornCloth(own[part], part); if (own[part].userData.weave) { { const arm = part === "coat" ? armOf(key, m.scene) : 0, laced = part === "coat" && lacedOf(key, m.scene); addHook(own[part], weaveHook(own[part].userData.weave, part, arm, laced), "weave" + own[part].userData.weave + part + arm + (laced ? "L" : "")); } if (own[part].sheenColor) own[part].sheenColor.copy(own[part].color).multiplyScalar(1.6); } }
     o.material = own[part];
   });
   // (skin as it was in the 1680s, out of doors: see weatheredSkin)

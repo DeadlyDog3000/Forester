@@ -7,6 +7,18 @@
 
 export const CHANGELOG = [
   {
+    v: "1.99.307", date: "8 December 2026", title: "Clothes that hang",
+    items: [
+      "Skirts fall in deep folds that widen toward the hem, with the hem rising and falling with them and fine gathers at the waistband. Aprons lie on the skirt in their own soft folds.",
+      "Coat skirts are pleated behind each hip where the vents open, plain at the front. The forest men's tunics hang in a few loose folds.",
+      "Frau Albers' skirt fits her bodice at the waist instead of standing out like a barrel rim.",
+      "Every man's cravat is a soft knot under the collar with two ends falling over the waistcoat, finished in open lace. The magistrate wears proper bands.",
+      "Women's bodices are laced up the front with a crossed cord, and their kerchiefs lie in soft folds from the neck. White linen is a softer unbleached white.",
+      "Sleeves crease at the elbow and bunch above the cuff, coats have seams down the back and sides, and breeches crease behind the knee.",
+      "Mud on skirts and aprons stays near the hem.",
+    ],
+  },
+  {
     v: "1.99.306", date: "7 December 2026", title: "Necks and woollen coats",
     items: [
       "Everyone's neck now joins their shoulders at the back, going down into the collar instead of sitting on top of it with a gap underneath.",
