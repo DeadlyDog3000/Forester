@@ -7,6 +7,13 @@
 
 export const CHANGELOG = [
   {
+    v: "1.99.305", date: "7 December 2026", title: "Caps and bonnets",
+    items: [
+      "Frau Albers' bonnet sits over her head instead of coming through the back of her neck in dark patches, and its ties no longer cut across her throat.",
+      "Jakob's grey hair shows below his cap again, without coming through the top of it.",
+    ],
+  },
+  {
     v: "1.99.304", date: "7 December 2026", title: "Real faces, and the light through the trees",
     items: [
       "Your sister, your brother, your father, Jakob, the magistrate, the watchman and Frau Albers have real faces: skin with pores, freckles and lines, eyes that look from one thing to another, brows, lashes, teeth, and their own hair and beards. They blink, now and then twice; their brows and mouths move a little as they listen; and when they speak their mouths make the shapes of the words.",

@@ -15,9 +15,9 @@ const sstep = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a)
 // full-bottomed wig: nothing like it among MakeHuman's hair)
 const CAST = {
   sister: { hair: 0x6e4c30 }, brother: { hair: 0x654428 }, father: { hair: 0x5a4a3c, beard: 0x5e5248 },
-  jakob: { hair: 0x9a9a9a, beard: 0xa8a8a8, hatHides: ["hair"], skin: [0.8, 0.8, 0.88], brows: 0x8a8070 },
+  jakob: { hair: 0x9a9a9a, beard: 0xa8a8a8, hatTrim: true, skin: [0.8, 0.8, 0.88], brows: 0x8a8070 },
   magistrate: { hair: 0xd8d4cc, beard: 0xb8b4ac, keep: ["hair"], drop: ["beard"], skin: [0.84, 0.82, 0.84] },
-  watchman: { hair: 0x3a2a1e, beard: 0x3a2a1e }, albers: { hair: 0x8a8078, hatHides: ["hair"] },
+  watchman: { hair: 0x3a2a1e, beard: 0x3a2a1e }, albers: { hair: 0x8a8078, hatTrim: true },
 };
 // the skin's relief — pores, the fine creases, the lines of the brow — one map for every face (Mindfront's, the one CC0
 // MakeHuman skin with a normal map; every MakeHuman skin is laid out the same, so it fits any of them)
@@ -122,7 +122,19 @@ export function fitHead(P, key, opts = {}) {
   const keep = new Set(C.keep || []);
   // (what of the new head is left off: hair a cap or a bonnet sits close over would come through it — Jakob's grey crop,
   //  Frau Albers' bun — and the magistrate's curled moustache read, beside his old wig, as a black hook at the nose)
-  const drop = new Set([...(C.drop || []), ...(opts.hat && C.hatHides ? C.hatHides : [])]);
+  const drop = new Set(C.drop || []);
+  // (hair a close cap or bonnet sits over kept only below its edge: whole, it came through — Jakob's crop, Frau Albers'
+  //  bun — and left off altogether, the nape of the skin, painted for hair to lie over, showed bare in dark patches)
+  let hatLine = null;
+  if (opts.hat && C.hatTrim) scene.traverse(o => { if (o.isMesh && /_hat$/.test(o.name)) { o.geometry.computeBoundingBox(); hatLine = Math.min(hatLine ?? 9, o.geometry.boundingBox.min.y + 0.03); } });
+  // (a bonnet's back, cut to hang inside the old neck, came out through the fuller nape of the new one in dark spots:
+  //  what of it hangs below the ears drawn in, out of sight)
+  if (opts.hat === "bonnet") scene.traverse(o => { if (!o.isMesh || !/_hat$/.test(o.name)) return; const g = o.geometry.clone(), p = g.attributes.position;
+    for (let i = 0; i < p.count; i++) { const y = p.getY(i), z = p.getZ(i); if (y > 1.63) continue;
+      // (and its ties, which ran through her throat under the chin)
+      if (z > -0.01) { if (y < 1.56) { const f = 0.55; p.setX(i, p.getX(i) * f); p.setZ(i, z * f); } continue; }
+      const f = 1 - 0.35 * sstep(1.63, 1.55, y); p.setX(i, p.getX(i) * f); p.setZ(i, z * f); }
+    o.geometry = g; });
   // (an old wig kept carries the old beard in the same mesh: its triangles over the face taken out, or the old beard showed
   //  through the new face in grey patches)
   scene.traverse(o => { if (!o.isMesh || !keep.has((/_(hair)$/.exec(o.name) || [])[1]) || !o.geometry.index) return;
@@ -142,6 +154,9 @@ export function fitHead(P, key, opts = {}) {
     if (part === "teeth" || part === "tongue") { g.computeBoundingBox(); const c = g.boundingBox.getCenter(new THREE.Vector3());
       for (let i = 0; i < n; i++) pos.setXYZ(i, c.x + (pos.getX(i) - c.x) * 0.9, c.y + (pos.getY(i) - c.y) * 0.92, c.z + (pos.getZ(i) - c.z) * 0.95 - 0.003); }
     if (part === "skin") neckTrim(g, collarC);
+    if (part === "hair" && hatLine != null && g.index) { const ix = g.index.array, kept = [], low = i => pos.getY(i) < hatLine;
+      for (let t = 0; t < ix.length; t += 3) if (low(ix[t]) && low(ix[t + 1]) && low(ix[t + 2])) kept.push(ix[t], ix[t + 1], ix[t + 2]);
+      g.setIndex(kept); }
     const si = new Uint16Array(n * 4), sw = new Float32Array(n * 4);
     for (let i = 0; i < n; i++) {
       const w = sstep(yNeck + 0.02, yHead + 0.02, pos.getY(i));
