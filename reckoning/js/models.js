@@ -1237,6 +1237,97 @@ export function wornColour(c) {
   if (h.l > 0.7) { l = 0.5 + (h.l - 0.7) * 0.3; sat = Math.min(Math.max(sat, 0.1), 0.18); c.setHSL(0.09, sat, l, S); return c; }
   c.setHSL(h.h, sat, l, S); return c;
 }
+// ---- the cloth itself, close to: not one photograph of knitting laid over every coat at a centimetre a stitch — a
+// wool coat read as a jumper. Broadcloth is woven fine and fulled, its twill barely there under a felted nap, with the
+// soft sheen wool has where it turns from the eye; linen a plain weave of uneven thread, slubs in it; stockings knitted;
+// a hat felt. And below the waist — coat-skirts, petticoats, aprons — the cloth hangs in folds. (Worked in the cloth's
+// own frame, on its bind-pose shape, so the weave stays put on it as it moves; the fine weave fades out before it can
+// shimmer, and a crowd merged into one shape — skin and all under one material — is left without it.)
+const CLOTH_KIND = { coat: 1, cuff: 1, legs: 1, vest: 1, skirt: 1, sash: 1, cloth: 1, linen: 2, apron: 2, stockings: 3, hat: 4 };
+function clothMaterial(src, kind) {
+  let m = src.clone();
+  if (m.isMeshStandardMaterial && !m.isMeshPhysicalMaterial) {
+    const pm = new THREE.MeshPhysicalMaterial(); THREE.MeshStandardMaterial.prototype.copy.call(pm, m);
+    pm.defines = { ...(m.defines || {}), STANDARD: "", PHYSICAL: "" }; m = pm;
+  }
+  m.userData.weave = kind;
+  if (m.isMeshPhysicalMaterial) {
+    // (wool's sheen: a pale bloom along the edges turning away; linen and felt less of it)
+    m.sheen = kind === 2 ? 0.12 : 0.22; m.sheenRoughness = 0.8;
+    m.sheenColor = new THREE.Color().copy(m.color || new THREE.Color(1, 1, 1)).multiplyScalar(1.6);
+  }
+  m.roughness = kind === 2 ? 0.86 : 0.96;
+  return m;
+}
+export function unweave(m) { if (m && m.userData.weave) { m.defines = { ...(m.defines || {}), CLOTH_NOWEAVE: 1 }; m.userData.weave = 0; if (m.isMeshPhysicalMaterial) m.sheen = 0; m.needsUpdate = true; } return m; }
+const WEAVE_HOOKS = [];
+function weaveHook(kind) { return WEAVE_HOOKS[kind] || (WEAVE_HOOKS[kind] = sh => {
+  sh.fragmentShader = "#define CLOTH_WEAVE " + kind + "\n" + sh.fragmentShader;
+  sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vCwP; varying vec3 vCwN;")
+    .replace("#include <begin_vertex>", "#include <begin_vertex>\nvCwP = position; vCwN = normal;");
+  sh.fragmentShader = sh.fragmentShader.replace("#include <common>", `#include <common>
+    varying vec3 vCwP; varying vec3 vCwN;
+    float cwH = 0.0;
+    float cwHash(vec3 p) { return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }
+    float cwNoise(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+      return mix(mix(mix(cwHash(i), cwHash(i + vec3(1,0,0)), f.x), mix(cwHash(i + vec3(0,1,0)), cwHash(i + vec3(1,1,0)), f.x), f.y),
+                 mix(mix(cwHash(i + vec3(0,0,1)), cwHash(i + vec3(1,0,1)), f.x), mix(cwHash(i + vec3(0,1,1)), cwHash(i + vec3(1,1,1)), f.x), f.y), f.z); }
+    // (one plane's weave: u along the weft, v up the warp, in metres; returns the thread's height 0..1 and how much of
+    //  it is left after fading the finest of it out where a pixel covers several threads)
+    vec2 cwWeave(vec2 uv, int kind) {
+      if (kind == 1) { // twill, 1.7 mm, under a nap
+        float f = 1.0 / 0.0017; vec2 c = uv * f; float aa = 1.0 - smoothstep(0.3, 0.75, length(fwidth(c)));
+        float tw = 0.5 + 0.5 * sin(6.2832 * (c.x + c.y)), cr = 0.5 + 0.5 * sin(6.2832 * c.x) * sin(6.2832 * c.y);
+        return vec2(mix(tw, cr, 0.3), aa);
+      }
+      if (kind == 2) { // plain weave, 1.1 mm, thick and thin threads
+        float f = 1.0 / 0.0011; vec2 c = uv * f; float aa = 1.0 - smoothstep(0.3, 0.75, length(fwidth(c)));
+        float sx = cwNoise(vec3(floor(c.x) * 0.37, uv.y * 30.0, 1.0)), sy = cwNoise(vec3(uv.x * 30.0, floor(c.y) * 0.37, 2.0));
+        float a = abs(sin(3.1416 * c.x)) * (0.75 + sx * 0.5), b = abs(sin(3.1416 * c.y)) * (0.75 + sy * 0.5);
+        float over = step(0.5, fract((floor(c.x) + floor(c.y)) * 0.5));
+        return vec2(mix(a, b, over) * 0.8 + 0.1, aa);
+      }
+      if (kind == 3) { // stocking knit: columns of little V stitches, 2.6 mm
+        float f = 1.0 / 0.0026; vec2 c = uv * f; float aa = 1.0 - smoothstep(0.3, 0.75, length(fwidth(c)));
+        float col = fract(c.x), v = fract(c.y * 1.4 + abs(col - 0.5) * 1.2);
+        return vec2(sin(3.1416 * col) * (0.55 + 0.45 * sin(3.1416 * v)), aa);
+      }
+      return vec2(0.5, 0.0); // felt: nap only
+    }`)
+    .replace("#include <color_fragment>", `#include <color_fragment>
+    #if defined(CLOTH_WEAVE) && !defined(CLOTH_NOWEAVE)
+    {
+      int kind = CLOTH_WEAVE;
+      vec3 p = vCwP, an = abs(normalize(vCwN)); vec3 w = pow(an, vec3(4.0)); w /= (w.x + w.y + w.z);
+      vec2 a = cwWeave(p.zy, kind), b = cwWeave(p.xz, kind), c = cwWeave(p.xy, kind);
+      float wv = a.x * w.x + b.x * w.y + c.x * w.z, aa = a.y * w.x + b.y * w.y + c.y * w.z;
+      // (the nap: fibres raised and felted, a fine fuzz of light and dark; and the fulling's broad unevenness)
+      float nap = cwNoise(p * 420.0) * 0.6 + cwNoise(p * 1100.0) * 0.4, napAA = 1.0 - smoothstep(0.4, 1.0, length(fwidth(p * 420.0)));
+      float broad = cwNoise(p * 9.0 + 3.0) * 0.6 + cwNoise(p * 31.0) * 0.4;
+      float weaveK = kind == 1 ? 0.7 : kind == 2 ? 0.9 : kind == 3 ? 1.0 : 0.0, napK = kind == 2 ? 0.35 : kind == 4 ? 1.0 : 0.8;
+      // (folds where it hangs free below the waist: long soft runs down it, wider apart in a full skirt)
+      float hang = (kind == 1 || kind == 2) ? smoothstep(1.02, 0.86, p.y) : 0.0;
+      float fold = 0.0;
+      if (hang > 0.0) { vec2 d = p.xz / max(length(p.xz), 1e-4);   // (round the body, with no seam where the angle wraps)
+        fold = (cwNoise(vec3(d * 3.5, p.y * 1.6)) * 0.7 + cwNoise(vec3(d * 8.5, p.y * 3.0 + 5.0)) * 0.3) * hang; }
+      // (height in metres, for the light: threads a fifth of a millimetre, folds a centimetre and more)
+      cwH = (wv - 0.5) * aa * weaveK * 0.00022 + (nap - 0.5) * napAA * napK * 0.00012 + fold * 0.03;
+      float shade = 1.0 + (wv - 0.5) * aa * weaveK * 0.34 + (nap - 0.5) * napAA * napK * 0.2 + (broad - 0.5) * 0.14;
+      // (and the hollows of the folds darker, the light not getting in)
+      shade *= 1.0 - (1.0 - fold / max(hang, 0.001)) * hang * 0.35;
+      diffuseColor.rgb *= shade;
+    }
+    #endif`)
+    .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>
+    #if defined(CLOTH_WEAVE) && !defined(CLOTH_NOWEAVE)
+    {
+      vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition);
+      vec3 R1 = cross(sy, normal), R2 = cross(normal, sx); float det = dot(sx, R1);
+      vec3 grad = sign(det) * (dFdx(cwH) * R1 + dFdy(cwH) * R2);
+      normal = normalize(abs(det) * normal - grad);
+    }
+    #endif`);
+}); }
 function wornCloth(m, part) {
   m.userData.worn = true;
   if (m.color) {
@@ -1406,7 +1497,8 @@ function useModel(P, key, colors = {}) {
     if (colors.hide && colors.hide.includes(part)) { o.visible = false; return; }
     if (want === undefined || want === null) return;
     if (!own[part]) {
-      own[part] = o.material.clone(); own[part].color.set(want);
+      const kind = WORN_PARTS.has(part) && CLOTH_KIND[part] || 0;
+      own[part] = kind ? clothMaterial(o.material, kind) : o.material.clone(); own[part].color.set(want);
       // (a part painted in the model — skin, hair — has its colours in its vertices, and the tint multiplied them: a
       //  dark-haired model could only ever be darker. Divided by what's painted there, the colour asked for is the
       //  colour seen, its shading kept)
@@ -1414,7 +1506,7 @@ function useModel(P, key, colors = {}) {
       // (the iris tinted as it's painted, light to dark: brightened to its mean, a brown eye lit up amber)
       if (vc && part === "iris") { const mean = paintedMean(o.geometry); for (const c of ["r", "g", "b"]) own[part].color[c] /= Math.max(0.1, mean[c === "r" ? 0 : c === "g" ? 1 : 2] * 2.6); }
       if (vc && part !== "iris") { const mean = paintedMean(o.geometry); own[part].userData.vcMean = mean; own[part].color.r /= Math.max(0.04, mean[0]); own[part].color.g /= Math.max(0.04, mean[1]); own[part].color.b /= Math.max(0.04, mean[2]); }
-      addDetail(own[part], { scale: 2, amount: 0.22, grain: 0.6, surface: o.material.userData.surface });
+      addDetail(own[part], { scale: 2, amount: 0.22, grain: 0.6, surface: kind ? "none" : o.material.userData.surface });
     }
     o.material = own[part];
   });
@@ -1423,8 +1515,9 @@ function useModel(P, key, colors = {}) {
     if (!o.isMesh || !o.material || Array.isArray(o.material)) return;
     const part = o.material.userData.part;
     if (!WORN_PARTS.has(part)) return;
-    if (!own[part]) { own[part] = o.material.clone(); addDetail(own[part], { scale: 2, amount: 0.22, grain: 0.6, surface: o.material.userData.surface }); own[part].userData.part = part; }
-    if (!own[part].userData.worn) wornCloth(own[part], part);
+    if (!own[part]) { const kind = CLOTH_KIND[part] || 0; own[part] = kind ? clothMaterial(o.material, kind) : o.material.clone();
+      addDetail(own[part], { scale: 2, amount: 0.22, grain: 0.6, surface: kind ? "none" : o.material.userData.surface }); own[part].userData.part = part; }
+    if (!own[part].userData.worn) { wornCloth(own[part], part); if (own[part].userData.weave) { addHook(own[part], weaveHook(own[part].userData.weave), "weave" + own[part].userData.weave); if (own[part].sheenColor) own[part].sheenColor.copy(own[part].color).multiplyScalar(1.6); } }
     o.material = own[part];
   });
   // (skin as it was in the 1680s, out of doors: see weatheredSkin)
@@ -4165,7 +4258,7 @@ export function mergeRig(root) {
       return list.every(o => geoOf(o)) ? bakeShape(list, geoOf, gkey + "|far", shiny, !metal).geo : null; };
     const farGeo = farOf();
     // (the material: the first piece's own — its finish and its grain — white, so the baked colours show as they were)
-    const M0 = list.find(o => !/skin|eyes|iris/.test(o.name)) || list[0], mat = (clothSrcOf(M0.material) || M0.material).clone(); mat.color = new THREE.Color(0xffffff); mat.vertexColors = true; mat.map = null;
+    const M0 = list.find(o => !/skin|eyes|iris/.test(o.name)) || list[0], mat = unweave((clothSrcOf(M0.material) || M0.material).clone()); mat.color = new THREE.Color(0xffffff); mat.vertexColors = true; mat.map = null;
     if (!metal) { mat.metalness = 0; mat.roughness = Math.max(0.7, mat.roughness ?? 0.85); mat.envMap = null; }
     // (the steel of a crowd — pike heads, bayonets, locks — the sky in it as on one man's; its maps were the pieces' own)
     else { mat.metalnessMap = null; mat.roughnessMap = null; mat.metalness = Math.max(mat.metalness, 0.6); mat.roughness = Math.min(mat.roughness ?? 0.4, 0.45); mat.envMap = null;

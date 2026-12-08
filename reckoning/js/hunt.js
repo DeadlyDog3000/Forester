@@ -159,7 +159,11 @@ class Animal {
     else if (this.speed > 0.08) { a = this.play("walk"); a.timeScale = clamp(this.speed / (P.walk * sc), 0.4, 1.6); }
     else a = this.play("idle");
     if (a && this.state === "graze") a.timeScale = 1;
-    this.mix.update(dt);
+    // (out of sight, its legs moved a few times a second, not every frame: see inView in engine.js)
+    this._mAcc = (this._mAcc || 0) + dt; this._mN = (this._mN || 0) + 1;
+    const fr = G.cullFr; let seen = true;
+    if (fr && !G.noCull) { const s = Animal._s || (Animal._s = new THREE.Sphere()); s.center.copy(this.root.position); s.center.y += 0.6; s.radius = (this.K.r || 0.5) * 3 + 0.6; seen = fr.intersectsSphere(s); }
+    if (seen || this._mN % 6 === 0) { this.mix.update(this._mAcc); this._mAcc = 0; }
   }
   // (where its body is drawn: a hare in mid-bound is a third of a metre off the ground, and an arrow aimed at it there
   //  passed under a body still counted as sitting)

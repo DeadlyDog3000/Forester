@@ -7,6 +7,16 @@
 
 export const CHANGELOG = [
   {
+    v: "1.99.306", date: "7 December 2026", title: "Necks and woollen coats",
+    items: [
+      "Everyone's neck now joins their shoulders at the back, going down into the collar instead of sitting on top of it with a gap underneath.",
+      "Collars sit snugly round the neck, without dark scraps or bits of skin flickering through them.",
+      "Coats, waistcoats, breeches and skirts are woven wool with a soft sheen, instead of looking like chunky knitted jumpers. Shirts and aprons are woven linen, stockings are knitted, and hats are felt.",
+      "Skirts, petticoats and the tails of coats hang in folds.",
+      "Smoother play in crowded places: people and animals you can't see are animated less often, and aren't drawn when their shadows can't reach the screen.",
+    ],
+  },
+  {
     v: "1.99.305", date: "7 December 2026", title: "Caps and bonnets",
     items: [
       "Frau Albers' bonnet sits over her head instead of coming through the back of her neck in dark patches, and its ties no longer cut across her throat.",

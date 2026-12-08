@@ -218,6 +218,9 @@ def export(body, out):
         if not inb[v.index] or v.co.z <= zcut: return False
         if v.co.z > zjaw: return True
         if v.co.y < ny - 0.035 and v.co.z > ec.z - 0.17: return True
+        # (and all of it down to below the collar's line, the tops of the shoulders too: the game draws them into the neck
+        #  — see neckTrim in face.js — where a cut here left its stepped edge showing above the collar)
+        if v.co.z > ec.z - 0.195 and math.hypot(v.co.x, v.co.y - ny) < 0.16: return True
         return math.hypot(v.co.x, v.co.y - ny) < 0.09 + max(0.0, zjaw - 0.07 - v.co.z) * 0.8
     cut(body, keep)
     for o in meshes:

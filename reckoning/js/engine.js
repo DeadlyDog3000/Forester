@@ -2650,7 +2650,10 @@ export class Actor {
     // (a crowd far off — a battle's hundred men across the field — moved as often as the eye can tell: every frame
     //  close by, a few times a second further out; and only those near the eye throw a shadow)
     const cx = camera.position.x - p.x, cz = camera.position.z - p.z, far2 = cx * cx + cz * cz;
-    const every = G.arena && !this.lying ? (far2 > 6400 ? 6 : far2 > 1225 ? 3 : 1) : 1;
+    let every = G.arena && !this.lying ? (far2 > 6400 ? 6 : far2 > 1225 ? 3 : 1) : 1;
+    // (and anywhere, one out of sight posed only a few times a second: nobody sees him; his shadow, near enough to fall
+    //  in view, moves a little stiffly at worst)
+    if (!this.lying && !this.ragdoll && this !== G.player && !G.noCull && !inView(p, this.horse ? 2.6 : 1.6)) every = Math.max(every, far2 > 400 ? 8 : 4);
     this._animAcc = (this._animAcc || 0) + dt; this._animN = (this._animN || 0) + 1;
     if (this._animN % every === 0) { this.person.update(this._animAcc, this.horse ? 0 : stepTurn ? Math.max(this.speed, 0.65) : this.speed); this._animAcc = 0; }
     //  (in a town or the woods as well as a battle: thirty-odd yards off, a man's shadow is a smudge the map can't hold;
@@ -3163,6 +3166,27 @@ export function setWorld(w) {
 // ---------------------------------------------------------------------------
 //  the frame
 // ---------------------------------------------------------------------------
+// ---- entity culling: what the eye can't see isn't worked or drawn as if it could. Every man and beast is a skinned
+// shape three can't bound (frustumCulled off: bent by its bones, its box is wrong), so each went through the whole of
+// the drawing every frame, behind the camera or not, and was posed every frame wherever it stood. Now: posed a few times
+// a second when out of sight, and not drawn at all when out of sight and too far off for his shadow to fall into it.
+const CULL = { fr: new THREE.Frustum(), m: new THREE.Matrix4(), s: new THREE.Sphere(), hid: [] };
+function cullFrustum() { camera.updateMatrixWorld(); CULL.m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); CULL.fr.setFromProjectionMatrix(CULL.m); G.cullFr = CULL.fr; return CULL.fr; }
+export function inView(p, r = 1.6, up = 1) { const fr = G.cullFr; if (!fr) return true; CULL.s.center.set(p.x, p.y + up, p.z); CULL.s.radius = r; return fr.intersectsSphere(CULL.s); }
+function cullActors(w) {
+  const fr = cullFrustum(), hid = CULL.hid; hid.length = 0;
+  if (G.noCull || !w || !w.actors) return hid;
+  for (const a of w.actors) {
+    if (a === G.player || !a.root || !a.root.visible || a._cast) continue;
+    CULL.s.center.set(a.root.position.x, a.root.position.y + 1, a.root.position.z); CULL.s.radius = a.horse ? 2.6 : 1.6;
+    if (fr.intersectsSphere(CULL.s)) continue;
+    a.root.visible = false; hid.push(a.root);
+    if (a.horse && a.horse.root.visible) { a.horse.root.visible = false; hid.push(a.horse.root); }
+  }
+  G.culled = hid.length;
+  return hid;
+}
+function uncull(hid) { for (const r of hid) r.visible = true; hid.length = 0; }
 export function frame(dt, skipRender) {
   // (a fight's moments: a blow held for a heartbeat, a parry or the last man down in slow time)
   if (G.timeWarp) dt = G.timeWarp(dt);
@@ -3176,6 +3200,7 @@ export function frame(dt, skipRender) {
   const live = G.mode === "play" || G.mode === "theatre" || (G.mp && (G.mode === "pause" || G.mode === "lesson"));
   if (live && w) {
     if (!G.player.frozen && G.mode === "play") G.player.update(dt);
+    cullFrustum();
     for (const a of w.actors.slice()) a.update(dt);
     personalSpace(w.actors, dt);
     if (window.__foley) window.__foley.work(w.actors);
@@ -3258,7 +3283,8 @@ export function frame(dt, skipRender) {
     lodGuns(camera.position, G.scene);
     const placed = reflectWater(renderer, G.scene, camera);
     if (placed) G.scene.matrixWorldAutoUpdate = false;
-    try { renderFrame(G.scene, camera); } finally { G.scene.matrixWorldAutoUpdate = true; }
+    const hid = cullActors(G.world);
+    try { renderFrame(G.scene, camera); } finally { G.scene.matrixWorldAutoUpdate = true; uncull(hid); }
     // (eight frames into a new world, its light settled: the rest of it looked at once, out of sight — see warmViews)
     if (G.warmViews > 0 && --G.warmViews === 0) warmViews(G.scene, camera);
     if (G.warmFP > 0 && --G.warmFP === 0) warmFirstPerson();

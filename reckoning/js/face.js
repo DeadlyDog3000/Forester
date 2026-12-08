@@ -15,7 +15,7 @@ const sstep = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a)
 // full-bottomed wig: nothing like it among MakeHuman's hair)
 const CAST = {
   sister: { hair: 0x6e4c30 }, brother: { hair: 0x654428 }, father: { hair: 0x5a4a3c, beard: 0x5e5248 },
-  jakob: { hair: 0x9a9a9a, beard: 0xa8a8a8, hatTrim: true, skin: [0.8, 0.8, 0.88], brows: 0x8a8070 },
+  jakob: { hair: 0x9a9a9a, beard: 0xa8a8a8, drop: ["hair"], skin: [0.8, 0.8, 0.88], brows: 0x8a8070 },
   magistrate: { hair: 0xd8d4cc, beard: 0xb8b4ac, keep: ["hair"], drop: ["beard"], skin: [0.84, 0.82, 0.84] },
   watchman: { hair: 0x3a2a1e, beard: 0x3a2a1e }, albers: { hair: 0x8a8078, hatTrim: true },
 };
@@ -66,24 +66,24 @@ function shade(part, src, opts) {
 
 // the neck where it goes into the clothes: MakeHuman's runs on into the tops of its shoulders and back, and is fuller
 // behind than the coats' openings, so it stood out through them — in stepped patches where it was cut, in strips down
-// the back where it was drawn in and flared. So below the collar's line it narrows inside the opening and goes on down
-// out of sight, widening back to its own shape a few fingers above
-const NECK_RING = [1.5, 1.53], COLLAR = 1.475, R_IN = 0.049, BLEND = 0.07;
-function neckTrim(g, axis) {
-  const p = g.attributes.position, n = p.count; let cx = 0, cz = 0, k = 0;
-  const ring = i => { const y = p.getY(i); return y > NECK_RING[0] && y < NECK_RING[1]; };
-  for (let i = 0; i < n; i++) if (ring(i)) { cx += p.getX(i); cz += p.getZ(i); k++; }
-  if (!k) return; cx /= k; cz /= k;
-  // (about the middle of the clothes' opening, where there is one: Jakob stoops, and his head's neck stands forward of it)
-  if (axis) [cx, cz] = axis;
-  for (let i = 0; i < n; i++) { const y = p.getY(i); if (y >= COLLAR + BLEND) continue;
-    const dx = p.getX(i) - cx, dz = p.getZ(i) - cz, r = Math.hypot(dx, dz); if (r < 1e-5) continue;
-    // (the most it may stand out: the opening's own width below the collar line, easing out to no limit above)
-    const t = sstep(COLLAR + BLEND, COLLAR - 0.005, y), rmax = R_IN + (1 - t) * 0.06;
-    if (r <= rmax) continue;
-    // (a soft clamp: a neck only a little too full keeps its shape, one far outside is brought right in)
-    const want = rmax + (r - rmax) * (1 - t) * (1 - t), f = want / r;
-    p.setX(i, cx + dx * f); p.setZ(i, cz + dz * f); }
+// the back where it was drawn in and flared, in a notch where it was pinched in above the collar. So the whole of it,
+// shoulders and all (the head is cut well below the collar), is laid onto one smooth taper into the opening
+const NECK_RING = [1.53, 1.57], COLLAR = 1.468;
+// (the neck's own width, measured up where nothing's been done to it: a woman's slighter than a man's)
+function neckR(g, axis) {
+  const p = g.attributes.position; let s = 0, k = 0;
+  for (let i = 0; i < p.count; i++) { const y = p.getY(i); if (y > NECK_RING[0] && y < NECK_RING[1]) { s += Math.hypot(p.getX(i) - axis[0], p.getZ(i) - axis[1]); k++; } }
+  return k ? s / k : 0.06;
+}
+// (never narrower at the bottom than above — it was pinched in there, and from behind looked set on the collar, not
+//  grown out of the shoulders — and never wider than a neck flaring into them, so none of it shows through the coat)
+function neckTrim(g, axis, rn) {
+  const p = g.attributes.position, [cx, cz] = axis;
+  for (let i = 0; i < p.count; i++) { const y = p.getY(i); if (y > 1.56) continue;
+    const dx = p.getX(i) - cx, dz = p.getZ(i) - cz, r = Math.hypot(dx, dz); if (r < 1e-4) continue;
+    const up = y >= COLLAR - 0.018, rmax = up ? rn * (1 + Math.min(1, Math.max(0, y - COLLAR) / 0.03) * 0.04) : Math.min(rn * 0.95, 0.045 + Math.max(0, y - 1.43) * 1.2), rmin = up ? rn * 0.97 : 0;
+    const t = Math.min(rmax, Math.max(rmin, r)); if (t === r) continue;
+    const f = t / r; p.setX(i, cx + dx * f); p.setZ(i, cz + dz * f); }
 }
 
 export function fitHead(P, key, opts = {}) {
@@ -101,7 +101,7 @@ export function fitHead(P, key, opts = {}) {
     for (let i = 0; i < p.count; i++) if (p.getY(i) > 1.44) p.setY(i, 1.44); g.computeVertexNormals(); o.geometry = g; } });
   // (and the linen at the throat and the coat's collar, cut for that thicker neck, drawn in round the new one: they stood
   //  off it like a grey stovepipe)
-  let collarC = null;
+  let collarC = null; const rims = [];
   scene.traverse(o => { if (!o.isMesh || !o.material || /_head_/.test(o.name)) return; const part = o.material.userData.part;
     if (!/^(linen|coat|vest|shirt|collar)$/.test(part || "")) return;
     // (both faces drawn: past the new, slighter neck you looked into the opening and saw the sky through the coat)
@@ -116,7 +116,7 @@ export function fitHead(P, key, opts = {}) {
     if (part === "coat" || !collarC) { let x0 = 9, x1 = -9, z0 = 9, z1 = -9;
       for (let i = 0; i < p.count; i++) if (p.getY(i) > 1.465) { x0 = Math.min(x0, p.getX(i)); x1 = Math.max(x1, p.getX(i)); z0 = Math.min(z0, p.getZ(i)); z1 = Math.max(z1, p.getZ(i)); }
       if (x1 > x0) collarC = [(x0 + x1) / 2, (z0 + z1) / 2]; }
-    g.computeVertexNormals(); g.computeBoundingSphere(); o.geometry = g; });
+    g.computeVertexNormals(); g.computeBoundingSphere(); o.geometry = g; rims.push([g, part, o.name]); });
   // the old head away (its skin, eyes, irises and hair), the new one on its bones
   const C = CAST[key] || {}; opts = { hair: C.hair, beard: C.beard, skin: C.skin, brows: C.brows, ...Object.fromEntries(Object.entries(opts).filter(([, v]) => v != null)) };
   const keep = new Set(C.keep || []);
@@ -153,7 +153,24 @@ export function fitHead(P, key, opts = {}) {
     //  brother's — the gums showed pink at the chin)
     if (part === "teeth" || part === "tongue") { g.computeBoundingBox(); const c = g.boundingBox.getCenter(new THREE.Vector3());
       for (let i = 0; i < n; i++) pos.setXYZ(i, c.x + (pos.getX(i) - c.x) * 0.9, c.y + (pos.getY(i) - c.y) * 0.92, c.z + (pos.getZ(i) - c.z) * 0.95 - 0.003); }
-    if (part === "skin") neckTrim(g, collarC);
+    if (part === "skin") { const ax = collarC || [0, 0], rn = neckR(g, ax); neckTrim(g, ax, rn);
+      // (and the coat's top edge, which curled in to where the old neck was, opened out to sit on the new one: it sank
+      //  inside it, and from behind the neck stood up out of a hole)
+      // (each layer its own few millimetres out, shirt under waistcoat under coat: at one radius they fought through each
+      //  other, a flicker of dark scraps and skin round the back of the collar)
+      const LAYER = { linen: 1.01, shirt: 1.01, collar: 1.03, vest: 1.05, coat: 1.08 };
+      // (and under a coat of its own, the body's own coat-top tucked inside the neck, out of sight: its collar showed as a
+      //  dark tooth through the coat's)
+      const outer = rims.some(([, cp, cn]) => cp === "coat" && !/_body/.test(cn));
+      for (const [cg, cpart, cname] of rims) { const q = cg.attributes.position; let moved = false, tuck = outer && cpart === "coat" && /_body/.test(cname);
+        const lk = (LAYER[cpart] || 1.06) + (cpart === "coat" && !/_body/.test(cname) ? 0.03 : 0);
+        if (tuck) { for (let i = 0; i < q.count; i++) { const y = q.getY(i); if (y < 1.468) continue; const dx = q.getX(i) - ax[0], dz = q.getZ(i) - ax[1], r = Math.hypot(dx, dz), t = rn * 0.9;
+          if (r > t) { q.setX(i, ax[0] + dx * t / r); q.setZ(i, ax[1] + dz * t / r); moved = true; } }
+        }
+        for (let i = 0; i < q.count; i++) { const y = q.getY(i); if (y < 1.45) continue;
+          if (tuck && y >= 1.468) continue; const dx = q.getX(i) - ax[0], dz = q.getZ(i) - ax[1], r = Math.hypot(dx, dz), want = rn * (tuck ? 1.05 : lk);
+          if (r < 1e-4 || r >= want) continue; q.setX(i, ax[0] + dx * want / r); q.setZ(i, ax[1] + dz * want / r); moved = true; }
+        if (moved) { cg.computeVertexNormals(); cg.computeBoundingSphere(); } } }
     if (part === "hair" && hatLine != null && g.index) { const ix = g.index.array, kept = [], low = i => pos.getY(i) < hatLine;
       for (let t = 0; t < ix.length; t += 3) if (low(ix[t]) && low(ix[t + 1]) && low(ix[t + 2])) kept.push(ix[t], ix[t + 1], ix[t + 2]);
       g.setIndex(kept); }
