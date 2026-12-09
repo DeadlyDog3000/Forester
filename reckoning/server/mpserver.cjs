@@ -1493,6 +1493,8 @@ async function start(opts = {}) {
     // the website's reviews: accounts, and two reviews each on every game (see reviews.cjs)
     if (u.pathname.startsWith("/reviews/")) { reviews.handle(u, req, res).catch(e => { log("reviews:", e.message); if (!res.writableEnded) { res.statusCode = 500; res.end("{}"); } }); return; }
     // the mailing list: news of the games, for those who confirmed they want it (see list.cjs)
+    // the studio's admin page, signed in as a moderator from anywhere (see admin.cjs)
+    if (u.pathname.startsWith("/admin/")) { admin.handle(u, req, res).catch(e => { log("admin:", e.message); if (!res.writableEnded) { res.statusCode = 500; res.end("{}"); } }); return; }
     if (u.pathname.startsWith("/list/")) { mailList.handle(u, req, res).catch(e => { log("list:", e.message); if (!res.writableEnded) { res.statusCode = 500; res.end("{}"); } }); return; }
     // the battles fought, as they were: sent in when each is over; listed (the latest, or a commander's best); fetched
     if (u.pathname === "/replays" || u.pathname.startsWith("/replays/")) return replays(u, res, req);
@@ -1649,6 +1651,7 @@ async function start(opts = {}) {
   const counts = require("./stats.cjs")({ dataDir, tokenOk: t => shop.tokenOk(t), log });
   // (what went wrong in the games of those who agreed to send it: see crashes.cjs)
   const crashes = require("./crashes.cjs")({ dataDir, tokenOk: t => shop.tokenOk(t), log });
+  const admin = require("./admin.cjs")({ dataDir, reviews, shop, mailList, counts, crashes, status: () => stats(), log });
   function licence(u, res, req) {
     const op = u.searchParams.get("op"), key = String(u.searchParams.get("key") || "").slice(0, 80), inst = String(u.searchParams.get("inst") || "").slice(0, 80), name = String(u.searchParams.get("name") || "Forester Reckoning").slice(0, 60), user = String(u.searchParams.get("user") || "").slice(0, 32);
     if (!["activate", "validate", "deactivate"].includes(op) || !/^[A-Za-z0-9-]{8,80}$/.test(key)) { res.statusCode = 400; return res.end(JSON.stringify({ error: "bad request" })); }

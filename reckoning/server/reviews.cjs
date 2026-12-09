@@ -237,5 +237,7 @@ module.exports = function makeReviews({ dataDir, log = () => {} }) {
     }
     return send(res, 404, {});
   }
-  return { handle };
+  // (a moderator's own session, for the admin page: see admin.cjs)
+  const adminUser = req => { const w = whoIs(req); return w && ADMIN_USERS.has(w.key) ? w : null; };
+  return { handle, adminUser };
 };
