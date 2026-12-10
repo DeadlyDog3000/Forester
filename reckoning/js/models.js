@@ -1267,10 +1267,10 @@ const WEAVE_HOOKS = [];
 // (arm: how far out the arm hangs from the middle in the model's own pose, for a sleeve's creases; legs: breeches')
 function weaveHook(kind, part = "", arm = 0, laced = false) { const key = kind + part + arm + (laced ? "L" : ""); return WEAVE_HOOKS[key] || (WEAVE_HOOKS[key] = sh => {
   sh.fragmentShader = "#define CLOTH_WEAVE " + kind + "\n" + (part === "coat" && arm ? "#define CLOTH_ARM " + arm.toFixed(3) + "\n" : "") + (part === "coat" && laced ? "#define CLOTH_LACED\n" : "") + (part === "legs" ? "#define CLOTH_LEGS\n" : "") + sh.fragmentShader;
-  sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vCwP; varying vec3 vCwN; attribute vec2 aFold; varying vec2 vCwF;")
-    .replace("#include <begin_vertex>", "#include <begin_vertex>\nvCwP = position; vCwN = normal; vCwF = aFold;");
+  sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vCwP; varying vec3 vCwN; attribute vec2 aFold; varying vec2 vCwF; attribute float aOcc; varying float vCwO;")
+    .replace("#include <begin_vertex>", "#include <begin_vertex>\nvCwP = position; vCwN = normal; vCwF = aFold; vCwO = aOcc;");
   sh.fragmentShader = sh.fragmentShader.replace("#include <common>", `#include <common>
-    varying vec3 vCwP; varying vec3 vCwN; varying vec2 vCwF;
+    varying vec3 vCwP; varying vec3 vCwN; varying vec2 vCwF; varying float vCwO;
     float cwH = 0.0;
     float cwHash(vec3 p) { return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }
     float cwNoise(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
@@ -1388,9 +1388,41 @@ function weaveHook(kind, part = "", arm = 0, laced = false) { const key = kind +
         cwH += lw * 0.0014; shade *= 1.0 - 0.13 * max(0.0, -lw);
       }
       #endif
+      // (and cloth worn a while never lies quite smooth: it gives and bunches a little everywhere over the body under it,
+      //  a few millimetres in a hand's breadth — without it a coat was a painted shell. And its creases: rings of them
+      //  round the sleeves, long soft runs down the breast and back where it hangs from the shoulders, and the cloth
+      //  bunched in short creases over the hips where the waist is drawn in. Ridged noise stretched along each, so a
+      //  crease is a thin groove and not a ripple; patchy, never all over)
+      if (kind != 3) {
+        float lump = cwNoise(p * 16.0 + 11.0) * 0.65 + cwNoise(p * 38.0 + 2.0) * 0.35;
+        cwH += (lump - 0.5) * (kind == 4 ? 0.001 : 0.0026); shade *= 1.0 + (lump - 0.5) * 0.07;
+        float cwPatch = smoothstep(0.35, 0.75, cwNoise(p * 7.0 + 21.0));
+        float arm = 0.0;
+        #ifdef CLOTH_ARM
+        { float ax = abs(p.x) - CLOTH_ARM, ar = length(vec2(ax, p.z + 0.01));
+          arm = (1.0 - smoothstep(0.06, 0.08, ar)) * smoothstep(0.165, 0.185, abs(p.x)) * smoothstep(1.42, 1.36, p.y) * smoothstep(1.16, 1.2, p.y); }   // (not on a cuff: stiff, turned back, it never creases)
+        #endif
+        // (a sleeve's: each crease running only part way round, slanting, its spacing wandering — even rings all the way
+        //  round read as a quilted tube)
+        float wy = p.y + (cwNoise(vec3(p.x * 18.0, p.y * 6.0, p.z * 18.0) + 3.0) - 0.5) * 0.035 + (p.x + p.z) * 0.12;
+        float ring = (1.0 - abs(2.0 * cwNoise(vec3(p.x * 13.0, wy * 58.0, p.z * 13.0) + 5.0) - 1.0)) * smoothstep(0.3, 0.6, cwNoise(vec3(p.x * 40.0, wy * 22.0, p.z * 40.0) + 17.0));
+        float run = 1.0 - abs(2.0 * cwNoise(vec3(p.x * 34.0, p.y * 3.5, p.z * 34.0) + 8.0) - 1.0);
+        float bunch = 1.0 - abs(2.0 * cwNoise(vec3(p.x * 14.0, p.y * 75.0, p.z * 14.0) + 13.0) - 1.0);
+        float body = (kind == 1 || kind == 2) ? (1.0 - arm) * smoothstep(0.95, 1.0, p.y) * smoothstep(1.45, 1.38, p.y) : 0.0;
+        float hips = body * exp(-pow((p.y - 1.04) / 0.045, 2.0)) * smoothstep(0.08, 0.16, abs(p.x));
+        float cr = pow(ring, 5.0) * arm * (0.3 + 0.5 * cwPatch) + pow(run, 6.0) * body * (1.0 - hips) * cwPatch * 0.8 + pow(bunch, 5.0) * hips;
+        cwH -= cr * 0.0016; shade *= 1.0 - 0.16 * cr;
+      }
       diffuseColor.rgb *= shade;
     }
     #endif`)
+    // (the shade in the hollows, baked on the points as the model loaded — garments.js occlusion: the sky's light and its
+    //  sheen kept out of them, and the sun's a little, for the small shadows a shadow map is too coarse to cast)
+    .replace("#include <aomap_fragment>", `#if defined(CLOTH_WEAVE) && !defined(CLOTH_NOWEAVE)
+    { float ao = 1.0 - vCwO; reflectedLight.indirectDiffuse *= ao; reflectedLight.indirectSpecular *= ao;
+      reflectedLight.directDiffuse *= mix(1.0, ao, 0.5); reflectedLight.directSpecular *= ao; }
+    #endif
+    #include <aomap_fragment>`)
     .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>
     #if defined(CLOTH_WEAVE) && !defined(CLOTH_NOWEAVE)
     {
@@ -1426,8 +1458,11 @@ function wornCloth(m, part) {
   // (a skirt's or an apron's hem in the mud of the street, a hand's breadth up it: mud to the knee, as on the stockings,
   //  laid a brown wash over half an apron)
   const mudTop = part === "apron" ? 0.2 : /^(skirt|coat)$/.test(part || "") ? 0.42 : 0.75;
+  // (white linen at the throat washed more often than a coat: its grime and stains a good deal fainter — the coat's on
+  //  a cravat read as grey smudges)
+  const stainK = part === "linen" ? 0.35 : part === "apron" ? 0.6 : 1;
   addHook(m, sh => {
-    sh.fragmentShader = "#define MUD_TOP " + mudTop.toFixed(2) + "\n" + sh.fragmentShader;
+    sh.fragmentShader = "#define MUD_TOP " + mudTop.toFixed(2) + "\n#define STAIN_K " + stainK.toFixed(2) + "\n" + sh.fragmentShader;
     sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vWornP;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvWornP = position;");
     sh.fragmentShader = sh.fragmentShader.replace("#include <common>", `#include <common>
       varying vec3 vWornP;
@@ -1444,12 +1479,13 @@ function wornCloth(m, part) {
           vec3 mudC = vec3(0.24, 0.19, 0.13);
           diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 0.45 + mudC * 0.45, clamp(mud * (0.7 + n2 * 0.6), 0.0, 0.92));
           // (stains: broad blotches, darker and browner)
-          float st = smoothstep(0.5, 0.75, n3 * 0.7 + n1 * 0.3);
-          diffuseColor.rgb *= mix(vec3(1.0), vec3(0.62, 0.56, 0.47), st);
+          // (soaked in unevenly, its edge broken and fading: a hard-edged even blot read as a grey patch sewn on an apron)
+          float st = smoothstep(0.52, 0.8, n3 * 0.6 + n1 * 0.25 + n2 * 0.15) * (0.35 + 0.4 * wN(wp * 60.0));
+          diffuseColor.rgb *= mix(vec3(1.0), vec3(0.7, 0.63, 0.52), st * STAIN_K);
           // (and the fine grime ground into the weave, never even)
-          diffuseColor.rgb *= 0.8 + n2 * 0.2;
+          diffuseColor.rgb *= 1.0 - (1.0 - n2) * 0.2 * STAIN_K;
         }`);
-  }, "worn" + mudTop);
+  }, "worn" + mudTop + "|" + stainK);
 }
 // ---- skin as it was lived in: weathered by sun and wind, a little tanned, ruddy in the cheeks, the nose and the ears,
 // never one even colour; its pores and fine creases catching the light; less shine than a doll's, an oily sheen only on
@@ -4260,7 +4296,7 @@ function bakeShape(list, geoOf, gkey, shiny, plain) {
     parts.push({ part: o.material.userData && o.material.userData.part, start: v0, count: geoOf(o).attributes.position.count });
     if (clothSimOf(o)) sim = clothSimOf(o);
     // (a piece made to flow — see cloth.js — merged as it flows: the merged mesh swings with the same hem)
-    const g = geoOf(o), AC = g.attributes.aCloth, P = g.attributes.position, N = g.attributes.normal, C = g.attributes.color, SI = g.attributes.skinIndex, SW = g.attributes.skinWeight, m = o.material.color || c.set(0xffffff);
+    const g = geoOf(o), AO = g.attributes.aOcc, AC = g.attributes.aCloth, P = g.attributes.position, N = g.attributes.normal, C = g.attributes.color, SI = g.attributes.skinIndex, SW = g.attributes.skinWeight, m = o.material.color || c.set(0xffffff);
     const UV = g.attributes.uv, map = UV && o.material.map;
     // (its picture's colour under each vertex, read once for the piece and its picture)
     let T = null;
@@ -4276,6 +4312,8 @@ function bakeShape(list, geoOf, gkey, shiny, plain) {
       if (T) { r *= T[k * 3]; gg *= T[k * 3 + 1]; b *= T[k * 3 + 2]; }
       col[j * 3] = r; col[j * 3 + 1] = gg; col[j * 3 + 2] = b;
       // (the mud up a worn piece's hem baked in: a crowd's merged pieces have no shader of their own for it)
+      // (the hollows' shade, as on one man's: see garments.js occlusion)
+      if (AO) { const ao = 1 - AO.getX(k) * 0.55; col[j * 3] *= ao; col[j * 3 + 1] *= ao; col[j * 3 + 2] *= ao; }
       if (worn) { const y = P.getY(k), u = Math.max(0, Math.min(1, (y - 0.08) / 0.54)), mud = 1 - u * u * (3 - 2 * u), k2 = 1 - mud * 0.45; col[j * 3] = col[j * 3] * k2 + mud * 0.07; col[j * 3 + 1] = col[j * 3 + 1] * k2 + mud * 0.055; col[j * 3 + 2] = col[j * 3 + 2] * k2 + mud * 0.035; }
       if (!mk) continue;
       pos[j * 3] = P.getX(k); pos[j * 3 + 1] = P.getY(k); pos[j * 3 + 2] = P.getZ(k);

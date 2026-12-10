@@ -201,6 +201,60 @@ export function tailor(key, scene) {
       hang(mesh.coat.geometry, F, { top, bot, hem: 0.006, keep: (x, y) => Math.abs(x) > 0.2 && y > 0.94 });
     }
   }
+  if (near) try { occlusion(scene); } catch (e) { console.warn("occlusion", key, e); }
+}
+
+// ---- the shade in the cloth's hollows: under a collar, in the armpits, where a coat's skirts close over the breeches,
+// between the folds of a skirt, under an apron's band. The light of the sky gets in there less, and a tailor's dummy lit
+// evenly all over read as painted tin. Worked out once as the model loads, for every point of it: how much of the sky
+// above that point the rest of the person hides, each little patch of their surface close by taken as a disc (Bunnell's
+// way, after GPU Gems 2). Kept on the points as aOcc, 0 open to the sky, 1 shut in; the shaders darken by it. ----
+function occlusion(scene) {
+  scene.updateMatrixWorld(true);
+  const meshes = []; let dressed = false;
+  scene.traverse(o => { if (o.isMesh && o.geometry?.attributes.position && o.geometry.index && !o.geometry.attributes.aOcc) { meshes.push(o); if (/_(coat|skirt|linen|legs|vest|apron)(\.\d+)?$/.test(o.material?.name || "")) dressed = true; } });
+  if (!meshes.length || !dressed) return;   // (people only: a ship or a tree has its own)
+  // the emitters: the triangles, merged by 2 cm cells (each mesh apart, so a coat and the body under it never blend)
+  const R = 0.09, CELL = 0.02, em = new Map(), a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), n = new THREE.Vector3(), e1 = new THREE.Vector3(), e2 = new THREE.Vector3();
+  const ck = (x, y, z) => ((x + 1024) * 2048 + (y + 1024)) * 2048 + (z + 1024);
+  meshes.forEach((o, mi) => {
+    const P = o.geometry.attributes.position, I = o.geometry.index.array, M = o.matrixWorld;
+    for (let i = 0; i < I.length; i += 3) {
+      a.fromBufferAttribute(P, I[i]).applyMatrix4(M); b.fromBufferAttribute(P, I[i + 1]).applyMatrix4(M); c.fromBufferAttribute(P, I[i + 2]).applyMatrix4(M);
+      n.crossVectors(e1.subVectors(b, a), e2.subVectors(c, a)); const ar = n.length() / 2; if (ar < 1e-9) continue;
+      const cx = (a.x + b.x + c.x) / 3, cy = (a.y + b.y + c.y) / 3, cz = (a.z + b.z + c.z) / 3;
+      const k = ck(Math.floor(cx / CELL), Math.floor(cy / CELL), Math.floor(cz / CELL)) * 64 + mi;
+      let q = em.get(k); if (!q) em.set(k, q = [0, 0, 0, 0, 0, 0, 0]);
+      q[0] += cx * ar; q[1] += cy * ar; q[2] += cz * ar; q[3] += n.x / 2; q[4] += n.y / 2; q[5] += n.z / 2; q[6] += ar;
+    }
+  });
+  // (and filed by 9 cm cells, to find those near a point: sorted by cell into one array)
+  const ne = em.size, E = new Float32Array(ne * 7), cellOf = new Float64Array(ne); let j = 0;
+  for (const q of em.values()) { const ar = q[6], nl = Math.hypot(q[3], q[4], q[5]) || 1, o7 = j * 7;
+    E[o7] = q[0] / ar; E[o7 + 1] = q[1] / ar; E[o7 + 2] = q[2] / ar; E[o7 + 3] = q[3] / nl; E[o7 + 4] = q[4] / nl; E[o7 + 5] = q[5] / nl; E[o7 + 6] = ar / Math.PI;
+    cellOf[j] = ck(Math.floor(E[o7] / R), Math.floor(E[o7 + 1] / R), Math.floor(E[o7 + 2] / R)); j++; }
+  const order = Array.from({ length: ne }, (_, i) => i).sort((p, q) => cellOf[p] - cellOf[q]), S = new Float32Array(ne * 7), span = new Map();
+  order.forEach((id, k) => { S.set(E.subarray(id * 7, id * 7 + 7), k * 7); const cl = cellOf[id], sp = span.get(cl); if (sp) sp[1] = k + 1; else span.set(cl, [k, k + 1]); });
+  const nm = new THREE.Matrix3(), v = new THREE.Vector3(), vn = new THREE.Vector3(), R2 = R * R;
+  for (const o of meshes) {
+    const g = o.geometry; if (!g.attributes.normal) g.computeVertexNormals();
+    const P = g.attributes.position, N = g.attributes.normal, out = new Float32Array(P.count); nm.getNormalMatrix(o.matrixWorld);
+    for (let i = 0; i < P.count; i++) {
+      v.fromBufferAttribute(P, i).applyMatrix4(o.matrixWorld); vn.fromBufferAttribute(N, i).applyMatrix3(nm).normalize();
+      const gx = Math.floor(v.x / R), gy = Math.floor(v.y / R), gz = Math.floor(v.z / R), vx = v.x, vy = v.y, vz = v.z, nx = vn.x, ny = vn.y, nz = vn.z; let occ = 0;
+      for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) for (let dz = -1; dz <= 1; dz++) {
+        const sp = span.get(ck(gx + dx, gy + dy, gz + dz)); if (!sp) continue;
+        for (let k = sp[0] * 7, k1 = sp[1] * 7; k < k1; k += 7) { const X = S[k] - vx, Y = S[k + 1] - vy, Z = S[k + 2] - vz, d2 = X * X + Y * Y + Z * Z;
+          if (d2 < 1e-6 || d2 > R2) continue; const d = Math.sqrt(d2), cr = (X * nx + Y * ny + Z * nz) / d;
+          if (cr < 0.08) continue;   // (beside the point, in its own plane, or behind it: none of its sky)
+          // (a little disc of surface seen face on or edge on; either face of the cloth hides alike)
+          const ce = Math.max(0.25, Math.abs(X * S[k + 3] + Y * S[k + 4] + Z * S[k + 5]) / d);
+          occ += (1 - 1 / Math.sqrt(S[k + 6] / d2 + 1)) * Math.min(1, cr * 2) * ce * (1 - d2 / R2); }
+      }
+      out[i] = Math.min(1, occ * 1.6);
+    }
+    g.setAttribute("aOcc", new THREE.BufferAttribute(out, 1));
+  }
 }
 
 // ---- the cravat: the models' was a ball at the throat over two strips three points wide, and read as a mushroom on

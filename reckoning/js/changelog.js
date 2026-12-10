@@ -7,6 +7,17 @@
 
 export const CHANGELOG = [
   {
+    v: "1.99.308", date: "10 December 2026", title: "Necks and collars, cloth with depth",
+    items: [
+      "Necks are slimmer and the head sits a little lower, so nobody has a double chin or a neck as thick as their head.",
+      "Old Jakob's head sits over his shoulders again instead of floating behind a hollow neck.",
+      "Every collar is one clean band round the back of the neck, with no bare skin, black streaks or stray hair showing through.",
+      "Clothes are shaded in their hollows: under cravats and pocket flaps, in the armpits, between coat skirts and under collars.",
+      "Sleeves crease unevenly, coats hang in soft folds down the front and back and bunch over the hips, and cuffs stay stiff.",
+      "White shirts, cravats and kerchiefs are cleaner than the coats over them.",
+    ],
+  },
+  {
     v: "1.99.307", date: "8 December 2026", title: "Clothes that hang",
     items: [
       "Skirts fall in deep folds that widen toward the hem, with the hem rising and falling with them and fine gathers at the waistband. Aprons lie on the skirt in their own soft folds.",
