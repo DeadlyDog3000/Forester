@@ -12,12 +12,14 @@
 //                                             the shop, sales, players, error reports, the mailing list (counts only),
 //                                             the keys given away
 //   POST /admin/press      (signed in, admin) ?who= makes a key for a creator, ?revoke= takes one back
+//   POST /admin/alpha      (signed in, admin) ?make=<note>&game= makes an alpha tester's code, ?revoke= takes one back
+//                                             (alpha.cjs; the codes and the builds are in /admin/data as `alpha`)
 //
 // Nothing here is open to anyone else: a session that isn't a moderator's gets 403, as does no session.
 
 const fs = require("fs"), path = require("path");
 
-module.exports = function makeAdmin({ dataDir, reviews, shop, mailList, counts, crashes, status, log = () => {} }) {
+module.exports = function makeAdmin({ dataDir, reviews, shop, mailList, counts, crashes, status, alpha, log = () => {} }) {
   const file = dataDir ? path.join(dataDir, "admin-snapshot.json") : null;
   let snap = null;
   try { if (file && fs.existsSync(file)) snap = JSON.parse(fs.readFileSync(file, "utf8")); } catch (e) { log("admin: couldn't read the snapshot:", e.message); }
@@ -45,7 +47,7 @@ module.exports = function makeAdmin({ dataDir, reviews, shop, mailList, counts, 
     ]);
     // (the list: how many, never who)
     const list = all.error ? all : (() => { const by = {}, people = all.people || []; for (const p of people) for (const g of (p.games && p.games.length ? p.games : ["site"])) by[g] = (by[g] || 0) + 1; return { count: people.length, pending: all.pending | 0, by, week: people.filter(p => p.at > Date.now() - 7 * 86400000).length }; })();
-    return { online: status(), shop: shopNow, sales, players, crashes: crash, list, press };
+    return { online: status(), shop: shopNow, sales, players, crashes: crash, list, press, alpha: alpha ? { codes: alpha.list(), builds: alpha.builds() } : null };
   }
 
   async function handle(u, req, res) {
@@ -79,6 +81,7 @@ module.exports = function makeAdmin({ dataDir, reviews, shop, mailList, counts, 
       log(`admin: ${who.name} ${w ? "made a key" : "took back a key"}`);
       return send(res, r.error ? 400 : 200, r);
     }
+    if (route === "alpha" && req.method === "POST" && alpha) { const r = alpha.admin(u, who); return send(res, r.error ? 400 : 200, r); }
     return send(res, 404, { error: "not here" });
   }
   return { handle };
