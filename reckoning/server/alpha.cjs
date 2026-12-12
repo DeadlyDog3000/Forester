@@ -6,9 +6,11 @@
 // testers; with one, a game page on the website downloads that game's alpha build, which lives only here.
 //
 //   (the studio's: POST /admin/alpha, see admin.cjs — the list, ?make=<note> a new code, ?revoke= one taken back)
-//   POST /alpha/check     {code}           is it a code? → { ok, game, name, version, size }
-//   GET  /alpha/download  ?code=           the build itself (streamed from <data>/alpha/<game>/), counted against the code
-//   GET  /alpha/app.json                   the installed Peacekeeper app's update note (signed: version, zip SHA-256)
+//   POST /alpha/check     {code}           is it a code? → { ok, game, name, version, size, builds: { os: size } }
+//   GET  /alpha/download  ?code=&os=       the build itself for that system (streamed from <data>/alpha/<game>/),
+//                                          counted against the code; no os: the game's first (the Apple silicon Mac's)
+//   GET  /alpha/app.json                   the installed Peacekeeper app's update note (signed: version, zip SHA-256);
+//   GET  /alpha/app-<os>.json              the same for the other systems' apps
 //
 // What's kept (<data>/alpha.json): each code, the note the studio gave it, when it was made, how many times it was used
 // and when last. Nothing about who used it. A caller's address is held only in memory, for the limit on wrong guesses.
@@ -16,7 +18,8 @@
 const fs = require("fs"), path = require("path"), crypto = require("crypto"), ipOf = require("./ipof.cjs");
 
 // (the games with an alpha build: the folder under <data>/alpha/ and the file the tester gets)
-const GAMES = { peacekeeper: { name: "Peacekeeper", file: "Peacekeeper-mac.zip", type: "application/zip" } };
+// (each system's build its own file; the first is the one a download without ?os= gets)
+const GAMES = { peacekeeper: { name: "Peacekeeper", type: "application/zip", files: { mac: "Peacekeeper-mac.zip", "mac-x64": "Peacekeeper-mac-x64.zip", "win-x64": "Peacekeeper-win-x64.zip", "linux-x64": "Peacekeeper-linux-x64.zip" } } };
 const ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
 module.exports = function makeAlpha({ dataDir, log = () => {} }) {
@@ -29,8 +32,10 @@ module.exports = function makeAlpha({ dataDir, log = () => {} }) {
   const make = () => { let c; do { c = Array.from(crypto.randomBytes(10), b => ALPHABET[b % 32]).join(""); } while (D.codes[c]); return c; };
   const pretty = c => c.match(/.{1,5}/g).join("-");
   // (a build's details, if it's there: its version from the note beside it, its size)
-  const build = g => { const G = GAMES[g]; if (!G || !dir) return null; const f = path.join(dir, g, G.file);
-    try { const st = fs.statSync(f); let version = ""; try { version = fs.readFileSync(path.join(dir, g, "version.txt"), "utf8").trim().slice(0, 20); } catch (e) {} return { f, size: st.size, version }; } catch (e) { return null; } };
+  const build = (g, os) => { const G = GAMES[g]; if (!G || !dir) return null; const name = G.files[os || Object.keys(G.files)[0]]; if (!name) return null; const f = path.join(dir, g, name);
+    try { const st = fs.statSync(f); let version = ""; try { version = fs.readFileSync(path.join(dir, g, "version.txt"), "utf8").trim().slice(0, 20); } catch (e) {} return { f, name, size: st.size, version }; } catch (e) { return null; } };
+  // (which systems' builds are up, and each one's size)
+  const builtFor = g => Object.fromEntries(Object.keys(GAMES[g].files).map(os => [os, build(g, os)]).filter(([, B]) => B).map(([os, B]) => [os, B.size]));
 
   // wrong guesses: ten an address in ten minutes, then it waits
   const misses = new Map();
@@ -50,20 +55,22 @@ module.exports = function makeAlpha({ dataDir, log = () => {} }) {
       let b = {}; try { b = await new Promise((ok, no) => { let s = ""; req.on("data", d => { s += d; if (s.length > 2000) { no(new Error("too big")); req.destroy(); } }); req.on("end", () => { try { ok(JSON.parse(s || "{}")); } catch (e) { no(e); } }); req.on("error", no); }); } catch (e) { return send(res, 400, { error: "bad request" }); }
       const { c, err } = lookup(req, b.code); if (err) return send(res, err[0], { error: err[1] });
       const B = build(c.game);
-      return send(res, 200, { ok: true, game: c.game, name: GAMES[c.game].name, version: B ? B.version : "", size: B ? B.size : 0, ready: !!B });
+      return send(res, 200, { ok: true, game: c.game, name: GAMES[c.game].name, version: B ? B.version : "", size: B ? B.size : 0, ready: !!B, builds: builtFor(c.game) });
     }
     // (the installed app asking whether there's a newer app: the signed note of its version and its zip's SHA-256 —
     //  nothing of the build itself; the zip still comes only through /alpha/download with a code)
-    if (route === "app.json" && req.method === "GET") {
-      const f = dir && path.join(dir, "peacekeeper", "app.json");
+    const note = /^app(-(mac-x64|win-x64|linux-x64))?\.json$/.exec(route);
+    if (note && req.method === "GET") {
+      const f = dir && path.join(dir, "peacekeeper", note[0]);
       try { const j = fs.readFileSync(f, "utf8"); res.statusCode = 200; res.setHeader("Content-Type", "application/json"); return res.end(j); } catch (e) { return send(res, 404, { error: "no app note" }); }
     }
     if (route === "download" && req.method === "GET") {
       const { c, err } = lookup(req, u.searchParams.get("code")); if (err) return send(res, err[0], { error: err[1] });
-      const B = build(c.game); if (!B) return send(res, 503, { error: "The build isn't up yet. Try again soon." });
+      const os = u.searchParams.get("os"); if (os && !GAMES[c.game].files[os]) return send(res, 400, { error: "There's no build for that system." });
+      const B = build(c.game, os); if (!B) return send(res, 503, { error: "The build isn't up yet. Try again soon." });
       c.uses = (c.uses || 0) + 1; c.last = Date.now(); save();
       res.statusCode = 200; res.setHeader("Content-Type", GAMES[c.game].type); res.setHeader("Content-Length", B.size);
-      res.setHeader("Content-Disposition", `attachment; filename="${GAMES[c.game].file}"`);
+      res.setHeader("Content-Disposition", `attachment; filename="${B.name}"`);
       const s = fs.createReadStream(B.f); s.on("error", () => res.destroy()); return s.pipe(res);
     }
     return send(res, 404, { error: "not here" });
