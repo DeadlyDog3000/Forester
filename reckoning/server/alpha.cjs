@@ -8,6 +8,7 @@
 //   (the studio's: POST /admin/alpha, see admin.cjs — the list, ?make=<note> a new code, ?revoke= one taken back)
 //   POST /alpha/check     {code}           is it a code? → { ok, game, name, version, size }
 //   GET  /alpha/download  ?code=           the build itself (streamed from <data>/alpha/<game>/), counted against the code
+//   GET  /alpha/app.json                   the installed Peacekeeper app's update note (signed: version, zip SHA-256)
 //
 // What's kept (<data>/alpha.json): each code, the note the studio gave it, when it was made, how many times it was used
 // and when last. Nothing about who used it. A caller's address is held only in memory, for the limit on wrong guesses.
@@ -50,6 +51,12 @@ module.exports = function makeAlpha({ dataDir, log = () => {} }) {
       const { c, err } = lookup(req, b.code); if (err) return send(res, err[0], { error: err[1] });
       const B = build(c.game);
       return send(res, 200, { ok: true, game: c.game, name: GAMES[c.game].name, version: B ? B.version : "", size: B ? B.size : 0, ready: !!B });
+    }
+    // (the installed app asking whether there's a newer app: the signed note of its version and its zip's SHA-256 —
+    //  nothing of the build itself; the zip still comes only through /alpha/download with a code)
+    if (route === "app.json" && req.method === "GET") {
+      const f = dir && path.join(dir, "peacekeeper", "app.json");
+      try { const j = fs.readFileSync(f, "utf8"); res.statusCode = 200; res.setHeader("Content-Type", "application/json"); return res.end(j); } catch (e) { return send(res, 404, { error: "no app note" }); }
     }
     if (route === "download" && req.method === "GET") {
       const { c, err } = lookup(req, u.searchParams.get("code")); if (err) return send(res, err[0], { error: err[1] });
