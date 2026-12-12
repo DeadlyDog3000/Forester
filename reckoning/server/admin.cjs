@@ -12,7 +12,8 @@
 //                                             the shop, sales, players, error reports, the mailing list (counts only),
 //                                             the keys given away
 //   POST /admin/press      (signed in, admin) ?who= makes a key for a creator, ?revoke= takes one back
-//   POST /admin/alpha      (signed in, admin) ?make=<note>&game= makes an alpha tester's code, ?revoke= takes one back
+//   POST /admin/alpha      (signed in, admin; or X-Studio-Token, from the studio's panel) ?make=<note>&game= makes an alpha
+//                                             tester's code, ?revoke= takes one back
 //                                             (alpha.cjs; the codes and the builds are in /admin/data as `alpha`)
 //
 // Nothing here is open to anyone else: a session that isn't a moderator's gets 403, as does no session.
@@ -67,6 +68,8 @@ module.exports = function makeAdmin({ dataDir, reviews, shop, mailList, counts, 
       return send(res, 200, { ok: true });
     }
 
+    // (alpha codes, from the panel on the studio's own computer: its studio key is enough, no sign-in)
+    if (route === "alpha" && req.method === "POST" && alpha && shop.tokenOk(req.headers["x-studio-token"])) { const r = alpha.admin(u, { name: "studio" }); return send(res, r.error ? 400 : 200, r); }
     const who = reviews.adminUser(req);
     if (!who) return send(res, 403, { error: "Sign in as the studio's account to see this." });
 
