@@ -7,6 +7,13 @@
 
 export const CHANGELOG = [
   {
+    v: "1.99.309", date: "15 December 2026", title: "Time played counts real play",
+    items: [
+      "The count of time played that the game sends now only counts time you're really playing: the game window in front and a key, the mouse or a pad used in the last minute.",
+      "Left open behind another window, or with nobody at it, the game isn't counted as played.",
+    ],
+  },
+  {
     v: "1.99.308", date: "10 December 2026", title: "Necks and collars, cloth with depth",
     items: [
       "Necks are slimmer and the head sits a little lower, so nobody has a double chin or a neck as thick as their head.",

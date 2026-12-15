@@ -612,15 +612,21 @@ if (location.protocol === "app:") setTimeout(() => {
     fetch(`${SHOP.server}/hello?i=${id}&v=${encodeURIComponent(CHANGELOG[0] ? CHANGELOG[0].v : "?")}&p=${p}&f=${full() ? 1 : 0}`, { mode: "no-cors", cache: "no-store" }).catch(() => {});
   } catch (e) {}
 }, 5000);
-// (and how long it is played: a beat a minute with the same number while a game is open and the window in front — not
-//  on the title screen, not paused, not hidden. Only minutes, nothing about the game itself. See server/stats.cjs)
+// (and how long it is played: each second counts only while a game is open (not the title screen, not paused), the
+//  window in front and the player at it: a key, the mouse, a touch or a pad's button in the last minute. Every sixty
+//  such seconds a beat goes with the same number, a minute played. Left open behind something else, or walked away
+//  from, it isn't counted. Only minutes, nothing about the game itself. See server/stats.cjs)
+const PLAYTIME = { s: 0, at: Date.now() };
+for (const e of ["keydown", "mousedown", "mousemove", "wheel", "pointerdown", "touchstart"]) addEventListener(e, () => { PLAYTIME.at = Date.now(); }, { passive: true, capture: true });
 if (location.protocol === "app:") setInterval(() => {
   try {
-    if (G.mode !== "play" || document.hidden) return;
+    if (navigator.getGamepads && [...navigator.getGamepads()].some(p => p && p.buttons.some(b => b.pressed))) PLAYTIME.at = Date.now();
+    if (G.mode !== "play" || document.hidden || !document.hasFocus() || Date.now() - PLAYTIME.at > 60e3) return;
+    if (++PLAYTIME.s < 60) return; PLAYTIME.s = 0;
     const id = localStorage.getItem("reckoning.anon.id"); if (!/^[0-9a-f]{16}$/.test(id || "")) return;
     fetch(`${SHOP.server}/play?g=reckoning&i=${id}`, { mode: "no-cors", cache: "no-store" }).catch(() => {});
   } catch (e) {}
-}, 60000);
+}, 1000);
 function buildChapters() {
   const s = loadSave() || {}, u = s.unlocked || 1;
   const list = $("chapterList");
