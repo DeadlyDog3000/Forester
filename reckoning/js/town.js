@@ -32,7 +32,8 @@ import { makeTannery } from "./tannery.js";
 import { FAITHS, faithOf, dedication, dailyConversion } from "./faith.js";
 import { NATIONS, NEAR, ensureEurope, europeDay, strengthOf, the, The } from "./europe.js";
 import { DISEASES, catchSomething, sicken, diseaseName } from "./disease.js";
-import { ensurePerson, gainSkill, workSkill, armSkill, temperWork, temperArm, JOB_SKILL, SKILL_NAME, MARKS, moodOf, skillLvl, MASTER_AT, trainCost } from "./people.js";
+import { ensurePerson, gainSkill, workSkill, armSkill, temperWork, temperArm, JOB_SKILL, SKILL_NAME, MARKS, moodOf, skillLvl, MASTER_AT, trainCost, govBonus } from "./people.js";
+import { mercLook } from "./tribes.js";
 import { CLEARING, CABIN, STACK, BLOCK, FIRE, RING, HUNT, inPoly, POND, pondK } from "./woods.js";
 import { FURNITURE, ROOM, halfSize, fitsRoom, ghostOf } from "./furnish.js";
 import { TECH, START_TECH, BUILD_GATES, JOB_GATES, CIVIC, CIVIC_UPKEEP, techCost, techTime } from "./gov.js";
@@ -285,6 +286,8 @@ export function watchLook(p, S) {
     skirt: f, skirtColor: f ? u.legs : undefined, vest: f ? undefined : u.vest, sash: u.sash ?? undefined, hide: u.sash == null ? ["sash"] : undefined, hatColor: tri ? u.hatColor : undefined };
 }
 export function settlerLook(p, S) {
+  // (a hired man: in his own tribe's coat, not the watch's)
+  if (p.merc) return mercLook(p);
   if (p.job === "watch" && !p.child && S) return watchLook(p, S);
   const r = p.seed;
   const pick = (a, k) => a[(r * 7 + k * 13) % a.length];
@@ -364,6 +367,8 @@ export class Town {
   playerArm() { return ARM_KINDS.find(k => this.S[ARMS[k].key] > 0) || null; }
   // who gets what, best first: you, then the watch, then everyone else in turn; woodcutters have their axes, the rest their fists
   armFor(p) {
+    // (a hired man brings his own)
+    if (p && p.merc && p.merc.arm) return p.merc.arm;
     const order0 = this.S.people.filter(q => !q.child).sort((x, y) => (y.job === "watch") - (x.job === "watch"));
     const gi = order0.indexOf(p), guns = this.S.muskets || 0;
     if (gi >= 0 && gi < guns) return "musket";
@@ -604,6 +609,24 @@ export class Town {
   // every tree gives two logs; a good saw and the sawing crafts make the felling quicker instead
   get logsPerTree() { return LOGS_PER_TREE; }
   // the town hall, the grander the better (1 logs to 4 stucco; nothing without one): its clerk, its council, its say
+  // the council, once a town hall stands: whoever holds each office (p.office "gov" or "amb")
+  officer(k) { return this.hallTier > 0 ? this.S.people.find(p => p.office === k && !p.child && !p.merc) || null : null; }
+  get governor() { return this.officer("gov"); }
+  get ambassador() { return this.officer("amb"); }
+  setOffice(k, p) {
+    for (const q of this.S.people) if (q.office === k) delete q.office;
+    if (p) { delete p.office; p.office = k; if (p.follow) p.follow = false; }
+    this.persist();
+  }
+  // something brought into the stores: n of it, and what the governor's eye on the trade adds (a share of one more
+  // each time, up to the whole of one, kept count of until it makes a whole one)
+  gainRes(k, n) {
+    let add = 0; const g = this.governor, b = g ? govBonus(g, k) : 0;
+    if (b > 0 && n > 0) { const acc = (this.S.govAcc ??= {}); acc[k] = (acc[k] || 0) + b; add = Math.floor(acc[k] + 1e-9); acc[k] = +(acc[k] - add).toFixed(3); }
+    this.S[k] = (this.S[k] || 0) + n + add;
+    if (add) this.S.govGot = { ...(this.S.govGot || {}), [k]: ((this.S.govGot || {})[k] || 0) + add };
+    return add;
+  }
   get hallTier() { return Math.max(0, ...this.S.buildings.filter(b => b.done && b.type === "townhall").map(b => b.tier || 1)); }
   // how much stone the stores have room for: fifty, doubled with every step the town hall is rebuilt
   get stoneCap() { return 50 * 2 ** Math.max(0, (this.hallTier || 0) - 1); }
@@ -746,7 +769,7 @@ export class Town {
     let v = 50;
     v += add(S.hungry ? -20 : 10, S.hungry ? "hungry" : "fed");
     if (this.winter) v += add(S.cold ? -20 : 8, S.cold ? "cold" : "warm by the hearth");
-    const homeless = Math.max(0, S.people.length - (this.beds - 2));
+    const homeless = Math.max(0, S.people.filter(q => !q.merc).length - (this.beds - 2));   /* (hired men sleep rolled in their own cloaks by the fire) */
     v += add(-Math.min(20, homeless * 3), `no bed for ${homeless}`);
     if (S.lootedDay != null && this.day - S.lootedDay < 3) v += add(-12, "raiders took from the stores");
     if (this.has("church")) v += add(10, "a church");
@@ -2272,6 +2295,14 @@ export class Town {
     // a watchman can be asked to come with you — into the woods, into the caves — and fight at your side
     const follow = p.job === "watch" ? [{ icon: "weapon", label: p.follow ? "Go back to your watch" : "Follow me", note: p.follow ? "Back to guarding the settlement." : "Stay at my side and fight with me — anywhere, even down in the caves.", get: "", can: () => true, done: () => false,
       do: () => { p.follow = !p.follow; this.persist(); UI.bark(p.name, p.follow ? "Lead on. I'm right behind you." : "Back to the road, then.", 3); G.closeTrade && G.closeTrade(); } }] : [];
+    // a hired man: no trade of yours to put him to — he follows you or keeps the watch, and is paid off when you've done with him
+    if (p.merc) {
+      const m = p.merc;
+      G.openTrade(`${fullName(p)}, hired`, `of ${m.tribeName || "the tribes"} · ${m.wage} DM a day${m.owed ? ` · ${m.owed} day${m.owed > 1 ? "s" : ""} unpaid` : ""}`, [...follow,
+        { icon: "coin", label: "Pay him off", note: "Done with him: he takes his day's wage and goes home to his tribe.", get: `${m.wage} DM`,
+          do: () => { this.S.coin = Math.max(0, (this.S.coin || 0) - m.wage); UI.bark(p.name, "Fair dealing. Send to my lord if you need us again.", 3.5); window.__foley && window.__foley.strike && window.__foley.strike("coinsCount", null, 0.5); this.leave("paid off", p); G.closeTrade && G.closeTrade(); } }]);
+      return;
+    }
     const peace = peaceOffer(this, p);
     G.openTrade(`${fullName(p)}'s work`, `of ${this.homeName(p)} · now a ${JOBS[p.job || "hauler"].name}`, (peace ? [peace] : []).concat(follow).concat(this.jobsOpen().map(j => ({
       icon: "axe", label: JOBS[j].name[0].toUpperCase() + JOBS[j].name.slice(1), note: `${JOBS[j].ask[0].toUpperCase() + JOBS[j].ask.slice(1)}${WORKS[j] ? ` — ${this.costText(WORKS[j].need) || "nothing"} in, ${this.costText(WORKS[j].give)} out` : ""}`,
@@ -2362,6 +2393,20 @@ export class Town {
     });
     w.root.add(g);
   }
+  // the hired men: each his wage in the morning; two mornings unpaid, and he goes home to his tribe
+  payMercs() {
+    const men = this.S.people.filter(p => p.merc); if (!men.length) return;
+    let coin = this.S.coin || 0, paid = 0; const left = [];
+    for (const p of men) {
+      const w = p.merc.wage || 1;
+      if (coin >= w) { coin -= w; paid += w; p.merc.owed = 0; p.merc.days = (p.merc.days || 0) + 1; }
+      else if ((p.merc.owed = (p.merc.owed || 0) + 1) >= 2) left.push(p);
+    }
+    this.S.coin = +coin.toFixed(2); this.S.mercPaid = paid;
+    if (men.some(p => p.merc.owed === 1)) UI.hint(`The treasury couldn't pay every hired man today. Unpaid tomorrow, they go home.`, 6);
+    for (const p of left) { this.leave("unpaid", p); }
+    if (left.length) G.report && G.report(`${left.length === 1 ? `${left[0].name}, a hired man,` : `${left.length} hired men`} went home unpaid to ${left[0].merc.tribeName || "their tribe"}.`, "big");
+  }
   // the newest to come goes back down the road (hunger does this) — or, named, someone who can't bear it here
   // the first to go when there isn't enough: the sick, the sickly and the children, then anyone
   weakest() {
@@ -2391,7 +2436,7 @@ export class Town {
   // the watch's uniform, as the government has it (G, Taxes & trade): everyone on the watch put into it
   // (checked every few seconds: whoever is dressed wrong for their work — put on the watch, taken off it, the uniform
   // changed while they were indoors — changes as soon as they're out and not in a fight)
-  dressOf(p) { return p.job === "watch" && !p.child ? JSON.stringify(watchLook(p, this.S)) : "own"; }
+  dressOf(p) { return p.merc ? "merc" : p.job === "watch" && !p.child ? JSON.stringify(watchLook(p, this.S)) : "own"; }
   refreshWatch() {
     if ((this.raids && this.raids.active) || (this.S.revolt && this.S.revolt.active)) return;
     for (const a of this.actors.slice()) if (a.settler && !a.gone && !a.dead && !a.inside && !a.lying && !a.fighting && !a.summoned && (a.dress ?? "own") !== this.dressOf(a.settler)) this.rebuildActor(a);
@@ -2438,7 +2483,7 @@ export class Town {
   }
   // what wants doing next, in a word to the player
   advice() {
-    const S = this.S, pop = S.people.length + 2, need = Math.ceil(pop / 2);
+    const S = this.S, pop = S.people.filter(q => !q.merc).length + 2, need = Math.ceil(pop / 2);
     // (a building that waits on knowledge is advised as the research, not the building)
     const build = (type, text) => { const g = this.gated(type); return g ? this.researchAdvice(g.id, `a ${BUILDINGS[type].name.toLowerCase()}`) : text; };
     const site = S.buildings.find(b => !b.done && b.type !== "field");
@@ -2538,7 +2583,7 @@ export class Town {
       }
       // (once there is Policing, the watch does the fighting and everyone else takes cover)
       // (once beaten down, they've had enough: up again, they take cover with the rest)
-      if (raid && !a.wasKnocked && !a.settler.child && !(a.settler.name && FAITHS[faithOf(a.settler)].pacifist) && (!this.knows("policing") || job === "watch")) {
+      if (raid && !a.settler.child && (a.settler.merc || (!a.wasKnocked && !(a.settler.name && FAITHS[faithOf(a.settler)].pacifist))) && (!this.knows("policing") || job === "watch")) {
         // one raider each: the one they've squared up to, or the nearest nobody has yet
         const mine = a.duel && a.duel.alive && a.duel.duel === a ? a.duel : null;
         const r = mine || this.raids.claim(a) || null, near = r || this.raids.nearest(a.pos);
@@ -2586,6 +2631,22 @@ export class Town {
         await a.walkTo(FIRE.x + Math.cos(a.settler.seed || 0) * 3, FIRE.z + Math.sin(a.settler.seed || 0) * 3, 2.6); alive();
         a.person.setPose("armsCrossed"); await sleep(2); alive(); a.person.setPose("idle");
         continue;
+      }
+      // the council: the governor and the ambassador spend the working day at the town hall, over the ledgers and
+      // the letters, and not at their old work (the ambassador away now and then to the tribes)
+      if (a.settler.office && !a.settler.child && !this.isNight()) {
+        const hall = this.hallTier > 0 && this.S.buildings.find(b => b.done && b.type === "townhall");
+        if (!hall) { delete a.settler.office; this.persist(); }
+        else {
+          const gov = a.settler.office === "gov", away = !gov && this.day % 5 === (a.settler.seed || 0) % 5;
+          a.doing = gov ? "governing, at the town hall" : away ? "away to the tribes, as your ambassador" : "writing to the tribes, at the town hall";
+          const dx = hall.x + Math.sin(hall.ry) * (BUILDINGS.townhall.d / 2 + 0.9), dz = hall.z + Math.cos(hall.ry) * (BUILDINGS.townhall.d / 2 + 0.9);
+          await Promise.race([a.walkTo(dx, dz, 1.0), sleep(50)]); alive();
+          a.root.visible = false; a.inside = true;
+          await sleep(14); alive();
+          if (!gov) this.learn(a, "diplomacy", 0.6);
+          continue;
+        }
       }
       const fv = this.frac;
       // the Lord's day (every fourth): in the morning the bell, and the faithful of the church's own creed go in to the
@@ -2714,7 +2775,7 @@ export class Town {
         alive();
         if (this.afford(works.need)) {
           this.pay(works.need);
-          for (const [k, n] of Object.entries(works.give)) { this.S[k] = (this.S[k] || 0) + n * (works.at === "smelter" && this.knows("blastfurnace") ? 2 : 1) + (deep ? 1 : 0); if (k === "stone") this.S.stone = Math.min(this.S.stone, this.stoneCap); }
+          for (const [k, n] of Object.entries(works.give)) { this.gainRes(k, n * (works.at === "smelter" && this.knows("blastfurnace") ? 2 : 1) + (deep ? 1 : 0)); if (k === "stone") this.S.stone = Math.min(this.S.stone, this.stoneCap); }
           this.persist(); this.sfxAt(a, "build"); this.learn(a, skill, 1);
         }
         a.person.setPose("idle");
@@ -2783,7 +2844,7 @@ export class Town {
         a.person.setPose("hold");
         await Promise.race([a.walkTo(this.stackAt.x + 1.1, this.stackAt.z + 0.4, 1.2), sleep(80)]); alive();
         a.person.setPose("idle");
-        this.S.store = Math.min(this.storeCap, this.S.store + this.logsPerTree); this.showStore(); this.persist(); this.sfxAt(a, "logsDrop");
+        this.gainRes("store", this.logsPerTree); this.S.store = Math.min(this.storeCap, this.S.store); this.showStore(); this.persist(); this.sfxAt(a, "logsDrop");
         await sleep(3 + Math.random() * 3);
       } else if (job === "carter") {
         // the carter goes where they are wanted: loads up at the stores that can spare it, and hauls it by road to the ones that can't
@@ -2882,7 +2943,7 @@ export class Town {
             H.takeBy(got); cur = null;
             a.person.setPose("hold"); a.doing = `carrying a ${got.K.name}'s meat home`;
             await a.walkTo(this.stackAt.x + 1.4, this.stackAt.z - 0.6, 1.2); alive(); a.person.setPose("idle");
-            this.S.meat = (this.S.meat || 0) + meat; this.S.hide = (this.S.hide || 0) + (got.kind === "boar" ? 2 : 1); this.persist(); this.sfxAt(a, "pickup"); this.learn(a, "hunting", 1);
+            this.gainRes("meat", meat); this.gainRes("hide", got.kind === "boar" ? 2 : 1); this.persist(); this.sfxAt(a, "pickup"); this.learn(a, "hunting", 1);
           } else a.doing = "coming back from the hunt with nothing";
           await sleep(2);
         } finally {
@@ -2916,7 +2977,7 @@ export class Town {
         a.doing = "baking";
         a.faceTo(bk.x + Math.cos(bk.ry) * 3.6, bk.z - Math.sin(bk.ry) * 3.6); a.person.setPose("hammer");
         await sleep(9 * this.pace(a, "crafting")); alive();
-        if (this.S.rye >= BAKE_RYE) { this.S.rye -= BAKE_RYE; this.S.bread += BAKE_LOAVES; this.persist(); this.sfxAt(a, "pickup"); this.learn(a, "crafting", 1); }
+        if (this.S.rye >= BAKE_RYE) { this.S.rye -= BAKE_RYE; this.gainRes("bread", BAKE_LOAVES); this.persist(); this.sfxAt(a, "pickup"); this.learn(a, "crafting", 1); }
         a.person.setPose("idle");
         await sleep(2);
       } else if (job === "gunsmith" && benchFront(this)) {
@@ -2963,7 +3024,7 @@ export class Town {
             a.person.setPose("hold"); a.doing = "carrying the rye to the store chest";
             // (whatever stops them on the way, the rye still goes in: it's never lost on the road)
             try { await a.walkTo(ch.x, ch.z, 1.1); alive(); a.faceTo(ch.cx, ch.cz); a.person.setPose("reach"); await sleep(0.9); }
-            finally { a.person.held.remove(sheaf); a.person.setPose("idle"); this.S.rye += got; this.S.seed = +((this.S.seed || 0) + SEED_BACK).toFixed(2); this.persist(); }
+            finally { a.person.held.remove(sheaf); a.person.setPose("idle"); this.gainRes("rye", got); this.S.seed = +((this.S.seed || 0) + SEED_BACK).toFixed(2); this.persist(); }
             this.sfxAt(a, "pickup"); this.emit("reaped", f, got);
             alive();
             continue;
@@ -3078,6 +3139,10 @@ export class Town {
         }
       }
       this.growChildren();
+      // the hired men's wages, every morning, out of the treasury
+      this.payMercs();
+      // (the governor's day: what their eye on the trades brought in yesterday, told once)
+      if (this.S.govGot) { const g = this.S.govGot; this.S.govGot = null; this.S.govYest = g; }
       // everyone eats: a day's food each — a dish you cooked, or three loaves, or two meat, or five rye, the best there is first;
       // two days with nothing, and the newest to come leaves
       // (Horse Feed: hunger fades 20% slower)

@@ -7,7 +7,7 @@
 // the lids blink, now and then twice; the eyes go from one thing to another; the brows and mouth move a little at rest,
 // and when she talks the mouth makes the shapes of speech. ----
 import { THREE } from "./core.js";
-import { MODELS, FACE } from "./models.js";
+import { MODELS, FACE, ensureModel, mergeRig } from "./models.js";
 
 const sstep = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
@@ -106,8 +106,11 @@ function neckTrim(g, axis, rn, below = axis) {
     const f = t / r; p.setX(i, cx + dx * f); p.setZ(i, cz + dz * f); }
 }
 
-export function fitHead(P, key, opts = {}) {
-  const H = MODELS[key + "_head"], scene = P.modelScene; if (!H || !scene) return false;
+// (made at once: the cast's; see fitSteps for a crowd face's, a stage a frame)
+export function fitHead(P, key, opts = {}) { const g = fitSteps(P, key, opts); let r; while (!(r = g.next()).done); return r.value; }
+function* fitSteps(P, key, opts = {}) {
+  // (opts.headModel and opts.cfg: a crowd face — see crowdFace below — in place of the cast's own)
+  const H = opts.headModel || MODELS[key + "_head"], scene = P.modelScene; if (!H || !scene) return false;
   const old = skinOf(scene); if (!old) return false;
   const bones = old.skeleton.bones, bi = n => bones.findIndex(b => b.name === n);
   const iHead = bi("head"), iNeck = bi("neck"); if (iHead < 0 || iNeck < 0) return false;
@@ -141,8 +144,9 @@ export function fitHead(P, key, opts = {}) {
       for (let i = 0; i < p.count; i++) if (p.getY(i) > 1.465) { x0 = Math.min(x0, p.getX(i)); x1 = Math.max(x1, p.getX(i)); z0 = Math.min(z0, p.getZ(i)); z1 = Math.max(z1, p.getZ(i)); }
       if (x1 > x0) collarC = [(x0 + x1) / 2, (z0 + z1) / 2]; }
     g.computeVertexNormals(); g.computeBoundingSphere(); o.geometry = g; rims.push([g, part, o.name]); });
+  yield;
   // the old head away (its skin, eyes, irises and hair), the new one on its bones
-  const C = CAST[key] || {}; opts = { hair: C.hair, beard: C.beard, skin: C.skin, brows: C.brows, ...Object.fromEntries(Object.entries(opts).filter(([, v]) => v != null)) };
+  const C = opts.cfg || CAST[key] || {}; opts = { hair: C.hair, beard: C.beard, skin: C.skin, brows: C.brows, ...Object.fromEntries(Object.entries(opts).filter(([, v]) => v != null)) };
   const keep = new Set(C.keep || []);
   // (what of the new head is left off: hair a cap or a bonnet sits close over would come through it — Jakob's grey crop,
   //  Frau Albers' bun — and the magistrate's curled moustache read, beside his old wig, as a black hook at the nose)
@@ -150,7 +154,7 @@ export function fitHead(P, key, opts = {}) {
   // (hair a close cap or bonnet sits over kept only below its edge: whole, it came through — Jakob's crop, Frau Albers'
   //  bun — and left off altogether, the nape of the skin, painted for hair to lie over, showed bare in dark patches)
   let hatLine = null;
-  if (opts.hat && C.hatTrim) scene.traverse(o => { if (o.isMesh && /_hat$/.test(o.name)) { o.geometry.computeBoundingBox(); hatLine = Math.min(hatLine ?? 9, o.geometry.boundingBox.min.y + 0.03); } });
+  if (opts.hat && C.hatTrim) scene.traverse(o => { if (o.isMesh && /_hat$/.test(o.name) && o.visible) { o.geometry.computeBoundingBox(); hatLine = Math.min(hatLine ?? 9, o.geometry.boundingBox.min.y + 0.03); } });
   // (a bonnet's back, cut to hang inside the old neck, came out through the fuller nape of the new one in dark spots:
   //  what of it hangs below the ears drawn in, out of sight)
   if (opts.hat === "bonnet") scene.traverse(o => { if (!o.isMesh || !/_hat$/.test(o.name)) return; const g = o.geometry.clone(), p = g.attributes.position;
@@ -176,17 +180,19 @@ export function fitHead(P, key, opts = {}) {
   // (the whole of it, neck and all, as one: bent forward above the collar only, the nape trailed back behind in a fin)
   const shiftZ = g => { if (headDZ) { const p = g.attributes.position; for (let i = 0; i < p.count; i++) p.setZ(i, p.getZ(i) + headDZ); } };
   // (the hat, and any old wig kept, come down with the head)
-  scene.traverse(o => { if (!o.isMesh || !(/_hat$/.test(o.name) || keep.has((/_(hair)$/.exec(o.name) || [])[1]))) return;
+  scene.traverse(o => { if (!o.isMesh || !(/_hat$/.test(o.name) || /^trim_/.test(o.name) || keep.has((/_(hair)$/.exec(o.name) || [])[1]))) return;
     const g = o.geometry.clone(), p = g.attributes.position; if (/_hat$/.test(o.name)) shiftZ(g); for (let i = 0; i < p.count; i++) moveAt(p, i);
     g.computeBoundingBox(); g.computeBoundingSphere(); o.geometry = g; });
   if (hatLine != null) hatLine -= NECK_DROP;
-  scene.traverse(o => { const m = o.isMesh && /_(skin|eyes|iris|hair|beard|tash)$/.exec(o.name); if (m && !/hand/i.test(o.name) && !keep.has(m[1])) o.visible = false; });
+  if (!opts.hidden) scene.traverse(o => { const m = o.isMesh && /_(skin|eyes|iris|hair|beard|tash)$/.exec(o.name); if (m && !/hand/i.test(o.name) && !keep.has(m[1])) o.visible = false; });
   let neckAx = null;
   const face = { meshes: [], keyed: [], eyes: null, t: Math.random() * 10, blink: 2 + Math.random() * 3, blinkT: -1, look: new THREE.Vector2(), lookTo: new THREE.Vector2(), lookT: 1, talk: 0, vis: 0 };
-  H.scene.traverse(o => {
-    if (!o.isMesh) return;
+  if (opts.track) opts.track.face = face;
+  const parts = []; H.scene.traverse(o => { if (o.isMesh) parts.push(o); });
+  for (const o of parts) {
+    yield;
     const part = (o.name.match(/_head_(\w+)$/) || [, (o.material.name || "").split("_").pop()])[1];
-    if (drop.has(part)) return;
+    if (drop.has(part)) continue;
     const g = o.geometry.clone(), pos = g.attributes.position, n = pos.count;
     shiftZ(g);
     // (the teeth and tongue drawn in a little: MakeHuman's are cut for its middling jaw, and through a slighter one — the
@@ -224,13 +230,31 @@ export function fitHead(P, key, opts = {}) {
       si[i * 4] = iHead; si[i * 4 + 1] = iNeck; sw[i * 4] = w; sw[i * 4 + 1] = 1 - w;
     }
     g.setAttribute("skinIndex", new THREE.Uint16BufferAttribute(si, 4)); g.setAttribute("skinWeight", new THREE.Float32BufferAttribute(sw, 4));
-    const m = new THREE.SkinnedMesh(g, shade(part, o.material, opts));
+    const m = new THREE.SkinnedMesh(g, (opts.shade || shade)(part, o.material, opts));
     m.name = `${key}_head_${part}`; m.userData.noMerge = true; m.frustumCulled = false; m.castShadow = true; m.receiveShadow = true;
     if (o.morphTargetDictionary) { m.morphTargetDictionary = { ...o.morphTargetDictionary }; m.morphTargetInfluences = new Array(o.morphTargetInfluences.length).fill(0); face.keyed.push(m); }
-    old.parent.add(m); m.bind(old.skeleton, old.bindMatrix);
+    old.parent.add(m); m.bind(old.skeleton, old.bindMatrix); if (opts.hidden) m.visible = false;
     face.meshes.push(m);
     if (part === "eyes") face.eyes = m;
-  });
+  }
+  // (a hat that comes down about the face — a fur hat's flaps — kept off it: cut for the old head, slighter, they hung
+  //  in front of the new one's cheeks in black patches)
+  //  (the crowd's only — the cast's hats are as they were made to sit — and never a bonnet, whose back is tucked in
+  //  out of sight above)
+  if (opts.cfg && opts.hat !== "bonnet") { const sk = face.meshes.find(m => /_head_skin$/.test(m.name));
+    if (sk) { const sq = sk.geometry.attributes.position; let cx = 0, cz = 0, k = 0;
+      for (let i = 0; i < sq.count; i++) { const y = sq.getY(i); if (y > 1.6 && y < 1.7) { cx += sq.getX(i); cz += sq.getZ(i); k++; } }
+      if (k) { cx /= k; cz /= k; const NA = 48, HY0 = 1.44, NY = 28, rmax = new Float32Array(NA * NY), bin = (dx, dz) => ((Math.round(Math.atan2(dz, dx) / (Math.PI * 2) * NA) % NA) + NA) % NA;
+        for (let i = 0; i < sq.count; i++) { const y = sq.getY(i); if (y < HY0 || y >= HY0 + NY * 0.01) continue; const dx = sq.getX(i) - cx, dz = sq.getZ(i) - cz, a = bin(dx, dz), yb = Math.floor((y - HY0) / 0.01); rmax[a * NY + yb] = Math.max(rmax[a * NY + yb], Math.hypot(dx, dz)); }
+        scene.traverse(o => { if (!o.isMesh || !o.visible || !/_hat$/.test(o.name)) return; const q = o.geometry.attributes.position; let moved = false;
+          for (let i = 0; i < q.count; i++) { const y = q.getY(i); if (y < HY0 || y >= HY0 + NY * 0.01 || y > 1.7) continue; const dx = q.getX(i) - cx, dz = q.getZ(i) - cz, r = Math.hypot(dx, dz); if (r < 1e-4) continue;
+            const a = bin(dx, dz), yb = Math.floor((y - HY0) / 0.01); let lim = 0;
+            for (const aa of [a, (a + 1) % NA, (a + NA - 1) % NA]) for (let d = -1; d <= 1; d++) { const b2 = yb + d; if (b2 >= 0 && b2 < NY) lim = Math.max(lim, rmax[aa * NY + b2]); }
+            // (in front of the face below the brow, on it or a little off it: drawn into the head, out of sight)
+            const front = dz > 0 && Math.abs(Math.atan2(dx, dz)) < 1.35;
+            if (lim > 0 && front && y < 1.655 && r < lim + 0.012) { const f = Math.min(1, (lim * 0.55) / r); q.setX(i, cx + dx * f); q.setZ(i, cz + dz * f); moved = true; } }
+          if (moved) { o.geometry.computeBoundingSphere(); } }); } } }
+  yield;
   // (and below the collar's edge the head kept inside the clothes, all the way round: its neck, cut long for any
   //  collar, stood as far back as the coat's own collar and came through it behind in bare patches; and the hair of
   //  the nape, hanging on down inside the collar, came through a kerchief in dark stripes. The inside of the clothes
@@ -253,6 +277,7 @@ export function fitHead(P, key, opts = {}) {
         if (r > want && want > 0.01) { q.setX(i, ax + dx * want / r); q.setZ(i, az + dz * want / r); moved = true; } }
       if (moved) m.geometry.computeBoundingSphere(); }   // (its own normals kept: worked out again, the face's seams showed)
   }
+  yield;
   // ---- a collar band. The clothes at the neck are layer on layer — shirt, kerchief, waistcoat, the body's own coat-top,
   // the coat's collar — each cut for the old, thicker neck and drawn in round the new one, and behind the neck they met
   // and fought in black streaks, slivers of shirt and bare patches. One clean band of the outermost cloth laid round the
@@ -318,10 +343,11 @@ export function fitHead(P, key, opts = {}) {
           const col = new Float32Array(n * 3); for (let i = 0; i < n; i++) { col[i * 3] = cr / Math.max(1, ck); col[i * 3 + 1] = cgr / Math.max(1, ck); col[i * 3 + 2] = cb / Math.max(1, ck); } g.setAttribute("color", new THREE.BufferAttribute(col, 3)); }
         g.setIndex(T); g.computeVertexNormals(); g.computeBoundingSphere();
         const m = new THREE.SkinnedMesh(g, outer.material); m.name = key + "_collarband"; m.userData.noMerge = true; m.frustumCulled = false; m.castShadow = true; m.receiveShadow = true;
-        outer.parent.add(m); m.bind(outer.skeleton, outer.bindMatrix); face.band = m;
+        outer.parent.add(m); m.bind(outer.skeleton, outer.bindMatrix); face.band = m; face.bandOuter = outer; if (opts.hidden) m.visible = false;
       }
     }
   } catch (e) { console.warn("collar band", key, e); }
+  yield;
   // (the eyes turn in their sockets: their own vertices turned about each eyeball's middle, by a small shader of their own)
   if (face.eyes) {
     const g = face.eyes.geometry, pos = g.attributes.position, c = [new THREE.Vector3(), new THREE.Vector3()], k = [0, 0];
@@ -329,28 +355,11 @@ export function fitHead(P, key, opts = {}) {
     c[0].divideScalar(Math.max(1, k[0])); c[1].divideScalar(Math.max(1, k[1]));
     // (the middle of each ball a little behind the middle of its front: the mesh is the front of the ball and its cornea)
     for (const v of c) v.z -= 0.004;
-    face.look3 = { value: new THREE.Vector2() };
-    const em = face.eyes.material;
-    em.onBeforeCompile = sh => {
-      sh.uniforms.uLook = face.look3; sh.uniforms.uEyeL = { value: c[1] }; sh.uniforms.uEyeR = { value: c[0] };
-      sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nuniform vec2 uLook; uniform vec3 uEyeL, uEyeR; varying vec2 vEyeQ;")
-        .replace("#include <begin_vertex>", `#include <begin_vertex>
-          { vec3 ec = transformed.x > 0.0 ? uEyeL : uEyeR; vec3 q = transformed - ec; vEyeQ = q.xy;
-            float cy = cos(uLook.x), sy = sin(uLook.x), cx = cos(uLook.y), sx = sin(uLook.y);
-            q = vec3(cy * q.x + sy * q.z, q.y, -sy * q.x + cy * q.z);
-            q = vec3(q.x, cx * q.y - sx * q.z, sx * q.y + cx * q.z);
-            transformed = ec + q; }`);
-      // (the white in the shadow of the lids and the socket toward its edges, darkest under the upper lid: the eyeball as
-      //  a ball set into a face, not a white disc on it)
-      sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec2 vEyeQ;")
-        .replace("#include <map_fragment>", `#include <map_fragment>
-          // (the iris's colour quieter: MakeHuman's are painted, and read as glass beads at a step off)
-          diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11))), diffuseColor.rgb, 0.45);
-          { float r = length(vEyeQ); diffuseColor.rgb *= mix(1.0, 0.5, smoothstep(0.0065, 0.0115, r)) * mix(1.0, 0.72, smoothstep(0.002, 0.009, vEyeQ.y)); }`);
-    };
-    em.customProgramCacheKey = () => "eyesTurn";
+    turnEyes(face, face.eyes.material, c);
+    face.eyeC = c;
   }
   P.face = face;
+  if (opts.noWrap) return true;
   const up0 = P.update;
   P.update = function (dt, speed = 0) {
     const r = up0 ? up0.call(this, dt, speed) : undefined;
@@ -358,6 +367,29 @@ export function fitHead(P, key, opts = {}) {
     return r;
   };
   return true;
+}
+
+// (the eyes' turning, in a small shader of their own: c, each eyeball's middle)
+function turnEyes(face, em, c) {
+  face.look3 = { value: new THREE.Vector2() };
+  em.onBeforeCompile = sh => {
+    sh.uniforms.uLook = face.look3; sh.uniforms.uEyeL = { value: c[1] }; sh.uniforms.uEyeR = { value: c[0] };
+    sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nuniform vec2 uLook; uniform vec3 uEyeL, uEyeR; varying vec2 vEyeQ;")
+      .replace("#include <begin_vertex>", `#include <begin_vertex>
+        { vec3 ec = transformed.x > 0.0 ? uEyeL : uEyeR; vec3 q = transformed - ec; vEyeQ = q.xy;
+          float cy = cos(uLook.x), sy = sin(uLook.x), cx = cos(uLook.y), sx = sin(uLook.y);
+          q = vec3(cy * q.x + sy * q.z, q.y, -sy * q.x + cy * q.z);
+          q = vec3(q.x, cx * q.y - sx * q.z, sx * q.y + cx * q.z);
+          transformed = ec + q; }`);
+    // (the white in the shadow of the lids and the socket toward its edges, darkest under the upper lid: the eyeball as
+    //  a ball set into a face, not a white disc on it)
+    sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec2 vEyeQ;")
+      .replace("#include <map_fragment>", `#include <map_fragment>
+        // (the iris's colour quieter: MakeHuman's are painted, and read as glass beads at a step off)
+        diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11))), diffuseColor.rgb, 0.45);
+        { float r = length(vEyeQ); diffuseColor.rgb *= mix(1.0, 0.5, smoothstep(0.0065, 0.0115, r)) * mix(1.0, 0.72, smoothstep(0.002, 0.009, vEyeQ.y)); }`);
+  };
+  em.customProgramCacheKey = () => "eyesTurn";
 }
 
 const set = (face, name, v) => { for (const m of face.keyed) { const i = m.morphTargetDictionary[name]; if (i !== undefined) m.morphTargetInfluences[i] = v; } };
@@ -392,6 +424,315 @@ function liveFace(P, face, dt) {
     if (face.vis <= 0) { face.visName = VIS[(Math.random() * VIS.length) | 0]; face.visAmt = 0.45 + Math.random() * 0.5; face.vis = 0.07 + Math.random() * 0.1; }
     for (const v of VIS) set(face, v, v === face.visName ? face.visAmt * face.talk : 0);
   } else for (const v of VIS) set(face, v, 0);
+  // (a crowd face's teeth and tongue drawn only while it talks: shut, they're out of sight, and they were a third of a
+  //  face's facets)
+  if (face.mouth) { const open = face.talk > 0.02; if (face.mouth[0].visible !== open) for (const m of face.mouth) m.visible = open; }
 }
+
+// ===========================================================================
+// ---- the crowd's faces: everyone without a face of their own (the townsfolk and settlers, soldiers, raiders, the
+// bots, the other players) gets one of the MakeHuman heads in models/faces/ (tools/blender/mpfb_head.py, the same
+// pipeline as the cast's): picked from their seed for their sex, their age (grey hair is old) and their skin, the
+// moustache and beard kept as their outfit has them, the hair in their colour and kept under their hat. Fitted as the
+// cast's are (fitHead), but only for those near the eye — the nearest dozen or so within eleven yards (see crowdFaces);
+// past that, and for everyone else, the old head modelled with the body. The fitting of each body and head and hat is
+// worked out once and shared (FITS); the heads' shapes, textures and materials too, so a crowd's faces cost no new
+// shaders and little memory ----
+const FDIR = new URL("../models/faces/", import.meta.url).href;
+let BOOK = null, bookT = 0;
+// (fetched when first wanted, and again a little later if it didn't come)
+function book() {
+  if (BOOK || performance.now() < bookT) return BOOK; bookT = performance.now() + 5000;
+  fetch(FDIR + "faces.json", { cache: "no-cache" }).then(r => r.ok ? r.json() : null).then(j => { if (j && j.heads) BOOK = j.heads; }).catch(() => {});
+  return null;
+}
+// (the cast's own faces are only for the cast themselves: a woodsman of the builder's in the brother's coat has a face
+//  of his own)
+const OWN = { brother: ["Brother"], sister: ["Sister"], father: ["Father"], jakob: ["Jakob"], magistrate: ["The magistrate"], watchman: ["Watchman"], albers: ["Frau Albers"] };
+// each outfit's own: a woman's or not, and the hair and skin it was made in (tools/blender/people.py)
+const LOOK0 = {
+  townsman: [0, 0x4a3a2a, 0xdcb08a], townswoman: [1, 0x6a4a30, 0xe2b894], musketeer: [0, 0x3a2a1e, 0xd4a07a], janissary: [0, 0x2a1c12, 0xc89870],
+  strelets: [0, 0x6e4a2a, 0xe2b896], haiduk: [0, 0x4a3020, 0xe2b896], watchman: [0, 0x3a2a1e, 0xd4a07a], watchman_tricorn: [0, 0x3a2a1e, 0xd4a07a],
+  watchwoman: [1, 0x6a4a30, 0xe2b894], watchwoman_tricorn: [1, 0x6a4a30, 0xe2b894], raider: [0, 0x4a3624, 0xc8946c], warrior: [0, 0x141010, 0xa8704a],
+  warrior_braids: [0, 0x141010, 0xa8704a], brother: [0, 0x5a3d25, 0xe8c4a0], sister: [1, 0x5a3d25, 0xe8c4a0], father: [0, 0x5a4a3c, 0xd9ab84],
+  jakob: [0, 0x9a9a9a, 0xd8a888], magistrate: [0, 0xd8d4cc, 0xe0b898], albers: [1, 0x8a8078, 0xe0b898],
+};
+const BONNET = new Set(["townswoman", "albers"]);
+// (the paint across a warrior's eyes, as his outfit's old head has it)
+const PAINT = { warrior: 0x9a1e14, warrior_braids: 0x1a1412 };
+const hash = (n, k) => { let h = (n * 2654435761 + k * 40503) >>> 0; h ^= h >>> 15; h = Math.imul(h, 2246822519) >>> 0; h ^= h >>> 13; return (h >>> 0) / 4294967296; };
+const rgbOf = hex => [(hex >> 16 & 255) / 255, (hex >> 8 & 255) / 255, (hex & 255) / 255];
+const lumOf = hex => { const [r, g, b] = rgbOf(hex); return 0.3 * r + 0.59 * g + 0.11 * b; };
+const satOf = hex => { const c = rgbOf(hex), mx = Math.max(...c), mn = Math.min(...c); return mx > 0 ? (mx - mn) / mx : 0; };
+
+// a person made: the cast their own face now; anyone else marked for a crowd face, made when they first come near
+function person(P, o) {
+  if (o.face !== "crowd" && MODELS[o.model + "_head"] && (OWN[o.model] || []).includes(o.name)) return fitHead(P, o.model, { hair: o.hairColor, hat: o.hat });
+  if (!P.modelScene || o.face === "none") return false;
+  const L = LOOK0[o.model] || [0, 0x4a3a2a, 0xdcb08a], hide = o.hide || [];
+  // (the beard as the outfit wears it: a moustache, a beard, or neither)
+  let beard = false, tash = false;
+  P.modelScene.traverse(x => { if (!x.isMesh || !x.visible) return; if (/_beard$/.test(x.name)) beard = true; if (/_tash$/.test(x.name)) tash = true; });
+  P.crowd = { model: o.model, f: !!(o.skirt || L[0]), seed: o.seed ?? Math.floor(Math.random() * 1e9), skin: o.skinColor ?? L[2], hair: o.hairColor ?? L[1], eyes: o.eyeColor,
+    beard: beard ? "full" : tash ? "tash" : "clean", native: /^warrior/.test(o.model), paint: PAINT[o.model] ?? null,
+    bonnet: o.hatStyle ? BONNET.has(o.hatStyle) : BONNET.has(o.model) && !hide.includes("hat"), head: null, on: false, st: null };
+  return true;
+}
+
+// which head: by sex; by age (grey or white hair is an old face, and an old face never has dark hair); by skin (the
+// dark-skinned faces for dark skin, the nations' faces for their men); then by the seed among those left
+function pickHead(c) {
+  const all = Object.entries(BOOK || {}); if (!all.length) return null;
+  const lum = lumOf(c.skin), grey = satOf(c.hair) < 0.14 && lumOf(c.hair) > 0.3;
+  let pool = all.filter(([, h]) => (h.sex === "f") === c.f);
+  const by = f => { const p = pool.filter(f); if (p.length) pool = p; };
+  if (c.native) by(([, h]) => h.native); else by(([, h]) => !h.native || (c.f && lum < 0.5));
+  if (lum < 0.3) by(([, h]) => h.dark); else by(([, h]) => !h.dark);
+  by(([, h]) => grey ? h.age === "old" : h.age !== "old");
+  if (!pool.length) return null;
+  pool.sort((a, b) => a[0] < b[0] ? -1 : 1);
+  return pool[Math.floor(hash(c.seed, 7) * pool.length)][0];
+}
+// the eyes' colour nearest what they're given (the builder's swatches): brown, light brown, blue, light blue, green, grey
+const IRIS = [[0x3a2a1a, "brown"], [0x5a3a20, "brownlight"], [0x3a5a7a, "blue"], [0x6a7a8a, "lightblue"], [0x4a6a4a, "green"], [0x2a2a2a, "brown"], [0x8a8a8a, "grey"]];
+function eyesTex(c, h) {
+  if (c.eyes == null) return h.tex.eyes;
+  const [r, g, b] = rgbOf(c.eyes); let best = null, bd = 9;
+  for (const [hx, n] of IRIS) { const [r2, g2, b2] = rgbOf(hx), d = (r - r2) ** 2 + (g - g2) ** 2 + (b - b2) ** 2; if (d < bd) { bd = d; best = n; } }
+  const name = `eyes_${best}_eye.png`; return Object.values(BOOK).some(x => x.tex.eyes === name) ? name : h.tex.eyes;
+}
+// (a dark skin on a face whose own texture is a light one: a dark skin's texture in its place — MakeHuman's skins are
+//  all laid out the same)
+function skinTex(c, h) {
+  if (lumOf(c.skin) >= 0.3 || h.dark) return h.tex.skin;
+  const d = Object.values(BOOK).find(x => x.dark && x.sex === h.sex) || Object.values(BOOK).find(x => x.dark);
+  return d ? d.tex.skin : h.tex.skin;
+}
+
+// the textures, loaded once each
+const TEX = new Map();
+function tex(name, colour) {
+  let T = TEX.get(name);
+  if (!T) { T = { ok: false, fn: [] }; TEX.set(name, T);
+    T.t = new THREE.TextureLoader().load(FDIR + name, t => { T.ok = true; for (const f of T.fn) f(t); T.fn = null; }, undefined, () => { T.bad = true; });
+    T.t.flipY = false; T.t.anisotropy = 4; if (colour) T.t.colorSpace = THREE.SRGBColorSpace; T.t.name = name; }
+  return T;
+}
+// (the skin's own colour, under the face — the textures are of a whole body, most of it not the face — so a face can be
+//  brought to the colour of the hands and the body)
+const MEAN = new Map();
+function skinMean(name, uv) {
+  if (MEAN.has(name)) return MEAN.get(name);
+  const T = tex(name, true); if (!T.ok) return null;
+  const im = T.t.image, W = 256, cv = document.createElement("canvas"); cv.width = cv.height = W;
+  const cx = cv.getContext("2d", { willReadFrequently: true }); cx.drawImage(im, 0, 0, W, W); const d = cx.getImageData(0, 0, W, W).data;
+  const lin = v => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
+  let r = 0, g = 0, b = 0, k = 0;
+  for (let i = 0; i < uv.count; i += 5) { const x = Math.min(W - 1, Math.max(0, Math.floor(uv.getX(i) * W))), y = Math.min(W - 1, Math.max(0, Math.floor(uv.getY(i) * W))), j = (y * W + x) * 4;
+    r += lin(d[j]); g += lin(d[j + 1]); b += lin(d[j + 2]); k++; }
+  const m = k ? [r / k, g / k, b / k] : [0.5, 0.4, 0.35]; MEAN.set(name, m); return m;
+}
+// the materials, shared by every face of the same texture and colour (only the eyes each their own: they turn)
+const MATS = new Map(), SKIN_K = [0.64, 0.39, 0.4];
+function crowdShade(c, h, uv) {
+  return (part, src, opts) => {
+    const file = part === "skin" ? c.skinT : part === "eyes" ? c.eyesT : h.tex[part];
+    const map = file ? tex(file, true).t : null;
+    if (part === "eyes") return shade(part, { map }, opts);
+    const col = part === "skin" ? c.skin : part === "teeth" || part === "tongue" ? 0 : c.hair, k = `${part}|${file}|${col}|${part === "skin" ? c.paint : ""}`;
+    let m = MATS.get(k); if (m) return m;
+    if (part === "skin") {
+      // (the face's skin the colour of the person's own: the texture's colour under the face brought to theirs, as the
+      //  cast's are to theirs — the sister's face, her skin 0xe8c4a0, is her texture's own colour times 0.9, 0.85, 0.83:
+      //  SKIN_K is that, over her skin's colour and with her texture's under it)
+      const want = new THREE.Color(c.skin), mean = skinMean(file, uv) || [0.58, 0.25, 0.17];
+      m = shade(part, { map }, { ...opts, skin: [want.r, want.g, want.b].map((v, i) => Math.min(2, SKIN_K[i] * v / Math.max(0.02, mean[i]))) });
+      if (c.paint != null) paintFace(m, c.paint);
+    } else m = shade(part, { map }, opts);
+    MATS.set(k, m); return m;
+  };
+}
+// (a warrior's paint across the eyes, from temple to temple, as his old head had it painted: a band about the eyes'
+//  height on the front of the face, its edges a little broken)
+function paintFace(m, hex) {
+  const pc = new THREE.Color(hex), pre = m.onBeforeCompile;
+  m.onBeforeCompile = sh => { pre(sh);
+    sh.uniforms.uPaint = { value: pc };
+    sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vFaceP;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvFaceP = position;");
+    sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec3 vFaceP; uniform vec3 uPaint;").replace("#include <map_fragment>", `#include <map_fragment>
+      { float e = sin(vFaceP.x * 310.0) * 0.003 + sin(vFaceP.x * 830.0 + 1.3) * 0.0015;
+        float band = smoothstep(0.03, 0.0, abs(vFaceP.y - ${(1.645 - NECK_DROP + 0.002).toFixed(4)} + e) - 0.012) * smoothstep(-0.02, 0.03, vFaceP.z);
+        diffuseColor.rgb = mix(diffuseColor.rgb, uPaint, 0.85 * band); }`);
+  };
+  m.customProgramCacheKey = () => "faceSkinPaint";
+}
+
+// a fitting worked out once for a body, a head, its beard and its hat, and kept: what the clothes, hat and neck become,
+// and the head's pieces. Keyed by the very shapes it changes, so two men of one outfit and one hat share it
+const FITS = new Map();
+const TOUCHED = o => /_hat$|^trim_|_(skin|eyes|iris|hair|beard|tash)$|_body(_\d+)?$/.test(o.name) || /^(linen|coat|vest|shirt|collar)$/.test(o.material && o.material.userData && o.material.userData.part || "");
+function sigOf(P, c) {
+  const ids = []; P.modelScene.traverse(o => { if (o.isMesh && o.geometry && TOUCHED(o) && !/_head_/.test(o.name)) ids.push(o.name + ":" + o.geometry.uuid + (o.visible ? "" : "-")); });
+  return `${c.head}|${c.beard}|${c.bonnet ? 1 : 0}|${ids.join(",")}`;
+}
+// (the outfit's own hair kept, where it's more than a crop: the nations' scalp locks and braids — so a man is the same
+//  man near and far. Not a rover's: its long strands hang over where the new face is)
+const OWN_HAIR = new Set(["warrior", "warrior_braids"]);
+const cfgOf = c => ({ hatTrim: true, drop: [...(c.beard === "full" ? [] : c.beard === "tash" ? ["beard"] : ["beard", "tash"]), ...(OWN_HAIR.has(c.model) ? ["hair"] : [])], keep: OWN_HAIR.has(c.model) ? ["hair"] : [] });
+const fitOpts = (c, h, uv, hat) => ({ headModel: MODELS["faces/" + c.head], cfg: cfgOf(c), noWrap: true, shade: crowdShade(c, h, uv), hair: c.hair, beard: c.hair,
+  hat: c.bonnet ? "bonnet" : hat ? "hat" : undefined, skin: null });
+const skinUV = H => { let uv = null; H.scene.traverse(o => { if (!uv && o.isMesh && /_head_skin$/.test(o.name)) uv = o.geometry.attributes.uv; }); return uv; };
+const hasHat = P => { let y = false; P.modelScene.traverse(o => { if (o.isMesh && o.visible && /_hat$/.test(o.name)) y = true; }); return y; };
+const share = g => { if (g) g._shared = true; return g; };
+
+// the first of its kind: fitted on this person, a stage at a time (see crowdFaces: a few milliseconds a frame, not a
+// hitch), and what it did kept
+function startBuild(P, c, h, key) {
+  const scene = P.modelScene, H = MODELS["faces/" + c.head], uv = skinUV(H);
+  const before = new Map(), sides = new Map();
+  scene.traverse(o => { if (o.isMesh) { before.set(o, o.geometry); if (o.material && !Array.isArray(o.material)) sides.set(o, o.material.side); } });
+  const keep = new Set(cfgOf(c).keep), hid = [];
+  scene.traverse(o => { const m = o.isMesh && o.visible && /_(skin|eyes|iris|hair|beard|tash)$/.exec(o.name); if (m && !/hand/i.test(o.name) && !keep.has(m[1])) hid.push(o); });
+  const was = P.face;
+  const track = {};
+  return { P, c, h, key, before, sides, hid, was, track, gen: fitSteps(P, "crowd_" + c.head, { ...fitOpts(c, h, uv, hasHat(P)), hidden: true, track }) };
+}
+// a stage of it; true when it's done (well or not)
+function stepBuild(J) {
+  let r; try { r = J.gen.next(); } catch (e) { console.warn("face", e); r = { done: true, value: false }; }
+  if (!r.done) return false;
+  const { P, c } = J, face = P.face;
+  if (!r.value || !face || face === J.was) { P.face = J.was; c.none = true; for (const [o, g] of J.before) o.geometry = g; return true; }
+  const F = { swaps: new Map(), heads: [], band: null, eyeC: face.eyeC, double: new Set() };
+  for (const [o, g] of J.before) if (o.geometry !== g) { F.swaps.set(g.uuid, share(o.geometry)); if (J.sides.get(o) !== o.material.side) F.double.add(g.uuid); }
+  for (const m of face.meshes) F.heads.push({ part: m.name.split("_head_").pop(), geo: share(m.geometry), dict: m.morphTargetDictionary || null, n: m.morphTargetInfluences ? m.morphTargetInfluences.length : 0 });
+  if (face.band && face.bandOuter) F.band = { geo: share(face.band.geometry), outer: J.before.get(face.bandOuter).uuid };
+  FITS.set(J.key, F);
+  // (this person's own state, as anyone's after them: the swaps undone again when the face is let go)
+  const st = { sw: [], hid: J.hid, meshes: [...face.meshes, ...(face.band ? [face.band] : [])], face };
+  for (const [o, g] of J.before) if (o.geometry !== g) st.sw.push([o, g, o.geometry]);
+  face.mouth = face.meshes.filter(m => /_(teeth|tongue)$/.test(m.name)); if (!face.mouth.length) face.mouth = null;
+  for (const m of face.meshes) m.castShadow = /_(skin|hair|beard|tash)$/.test(m.name);
+  // (left as it was until it's wanted: the face's own switch puts it on)
+  for (const [o, g0] of st.sw) o.geometry = g0;
+  P.face = J.was; c.st = st; c.on = false; wrapUpdate(P);
+  return true;
+}
+// the same fitting given to another: their clothes' shapes swapped for the fitted ones, and the head's pieces put on
+// their bones
+function applyFit(P, c, h, F) {
+  const scene = P.modelScene, old = skinOf(scene); if (!old) return null;
+  const keep = new Set(cfgOf(c).keep), st = { sw: [], hid: [], meshes: [] };
+  let outer = null;
+  scene.traverse(o => { if (!o.isMesh) return;
+    if (F.band && o.geometry.uuid === F.band.outer) outer = o;
+    const g = F.swaps.get(o.geometry.uuid); if (g) { st.sw.push([o, o.geometry, g]); if (F.double.has(o.geometry.uuid) && o.material) o.material.side = THREE.DoubleSide; } });
+  scene.traverse(o => { const m = o.isMesh && o.visible && /_(skin|eyes|iris|hair|beard|tash)$/.exec(o.name); if (m && !/hand/i.test(o.name) && !keep.has(m[1])) st.hid.push(o); });
+  const H = MODELS["faces/" + c.head], sh = crowdShade(c, h, skinUV(H));
+  const face = { meshes: [], keyed: [], eyes: null, t: Math.random() * 10, blink: 2 + Math.random() * 3, blinkT: -1, look: new THREE.Vector2(), lookTo: new THREE.Vector2(), lookT: 1, talk: 0, vis: 0 };
+  const opts = { hair: c.hair, beard: c.hair };
+  for (const hd of F.heads) {
+    const m = new THREE.SkinnedMesh(hd.geo, sh(hd.part, null, opts));
+    m.name = `crowd_${c.head}_head_${hd.part}`; m.userData.noMerge = true; m.frustumCulled = false; m.receiveShadow = true;
+    m.castShadow = /^(skin|hair|beard|tash)$/.test(hd.part);
+    if (hd.dict) { m.morphTargetDictionary = { ...hd.dict }; m.morphTargetInfluences = new Array(hd.n).fill(0); face.keyed.push(m); }
+    old.parent.add(m); m.bind(old.skeleton, old.bindMatrix); face.meshes.push(m);
+    if (hd.part === "eyes") { face.eyes = m; turnEyes(face, m.material, F.eyeC); }
+  }
+  st.meshes = [...face.meshes];
+  face.mouth = face.meshes.filter(m => /_(teeth|tongue)$/.test(m.name)); if (!face.mouth.length) face.mouth = null;
+  if (F.band && outer) { const m = new THREE.SkinnedMesh(F.band.geo, outer.material); m.name = "crowd_collarband"; m.userData.noMerge = true; m.frustumCulled = false; m.castShadow = true; m.receiveShadow = true;
+    outer.parent.add(m); m.bind(outer.skeleton, outer.bindMatrix); st.meshes.push(m); }
+  st.face = face;
+  return st;
+}
+function wrapUpdate(P) {
+  if (P._faceWrapped) return; P._faceWrapped = true;
+  const up0 = P.update;
+  P.update = function (dt, speed = 0) { const r = up0 ? up0.call(this, dt, speed) : undefined; const c = P.crowd; if (c && c.on && c.st) liveFace(P, c.st.face, dt); return r; };
+}
+// on and off: the fitted shapes or the old, the new head or the old one
+function setOn(P, on) {
+  const c = P.crowd, st = c && c.st; if (!st || c.on === on) return;
+  for (const [o, g0, g1] of st.sw) o.geometry = on ? g1 : g0;
+  for (const o of st.hid) o.visible = !on;
+  for (const m of st.meshes) m.visible = on;
+  c.on = on; P.crowdOn = on; P.face = on ? st.face : null;
+}
+// ready to be made: the head's shape and its textures all come
+function ready(c) {
+  if (!book()) return false;
+  if (!c.head) { c.head = pickHead(c); if (!c.head) { c.none = true; return false; } }
+  const h = BOOK[c.head]; if (!h) { c.none = true; return false; }
+  if (!MODELS["faces/" + c.head]) { ensureModel("faces/" + h.file.replace(/\.glb$/, "")); return false; }
+  c.skinT = c.skinT || skinTex(c, h); c.eyesT = c.eyesT || eyesTex(c, h);
+  let ok = true;
+  for (const f of [c.skinT, c.eyesT, ...Object.entries(h.tex).filter(([p]) => p !== "skin" && p !== "eyes").map(([, f]) => f)]) { const T = tex(f, true); if (T.bad) { c.none = true; return false; } if (!T.ok) ok = false; }
+  return ok;
+}
+// made, and on: false if it can't be yet (cheap: only from a fitting already worked out, this time; now: worked out
+// at once, wherever it's wanted outside the game's own frames)
+function make(P, cheap, now) {
+  const c = P.crowd; if (!c || c.none) return false;
+  if (c.st) { setOn(P, true); return true; }
+  if (LOD.job && LOD.job.P === P) return false;
+  if (!ready(c)) return false;
+  const h = BOOK[c.head], key = sigOf(P, c), F = FITS.get(key);
+  if (!F && (cheap || (LOD.job && !now))) return false;
+  // (a man of a battle's company, made one mesh: his own pieces again while his face is on)
+  if (P.unmerge && P.root.userData.merged) { P.unmerge(); P.unmerge = null; P._reMerge = true; }
+  if (F) { c.st = applyFit(P, c, h, F); if (!c.st) { c.none = true; return false; } c.on = false; for (const m of c.st.meshes) m.visible = false; wrapUpdate(P); setOn(P, true); return true; }
+  const J = startBuild(P, c, h, key);
+  if (now) { while (!stepBuild(J)); if (c.st) setOn(P, true); return !!c.st; }
+  LOD.job = J; return false;
+}
+function off(P) {
+  setOn(P, false);
+  // (and made one mesh again, if he was before and isn't hurt: blood goes on his own pieces)
+  if (P._reMerge) { P._reMerge = false; if (!(P.woundN > 0) && !P._soaked && !P.ragdolled) try { P.unmerge = mergeRig(P.root); } catch (e) { P.unmerge = null; } }
+}
+// ---- which faces are on: each fifth of a second, the nearest within eleven yards (twelve and a half to let one go),
+// ahead of the eye before behind it, as many as the graphics setting allows ----
+const LOD = { t: 0, live: new Set(), job: null };
+const _d = new THREE.Vector3();
+export function crowdFaces(actors, player, camera, dt, q) {
+  // (a face being worked out: on with it for a few milliseconds a frame)
+  if (LOD.job) { const t0 = performance.now(); while (LOD.job && performance.now() - t0 < 4) if (stepBuild(LOD.job)) LOD.job = null; }
+  // (by the clock, not the game's time: a battle's slowed moments don't hold the faces back)
+  const now = performance.now(); if (now < LOD.t) return; LOD.t = now + 200; void dt;
+  const MAX = FACE.max ?? (q === "performance" ? 4 : q === "balanced" ? 8 : q === "ultra" ? 18 : 12);   /* (FACE.max: a test's own cap) */
+  const cp = camera.position; camera.getWorldDirection(_d);
+  const cand = [];
+  const add = (P, root) => { const c = P && P.crowd; if (!c || c.none || !root || !root.parent || !root.visible) return;
+    if (P._lod && P._lod.far) return;
+    const p = root.position, dx = p.x - cp.x, dz = p.z - cp.z, d2 = dx * dx + dz * dz + (p.y + 1.5 - cp.y) ** 2, lim = c.on ? 156 : 121; if (d2 > lim) return;
+    cand.push([P, d2 * ((dx * _d.x + dz * _d.z) < -1 ? 4 : 1)]); };
+  for (const a of actors || []) if (a && a.person && !a.dead) add(a.person, a.root);
+  if (player && player.model && !player.model._fpOn) add(player.model, player.model.root);
+  cand.sort((a, b) => a[1] - b[1]);
+  const want = new Set(cand.slice(0, MAX).map(x => x[0]));
+  for (const P of LOD.live) if (!want.has(P) || !P.crowd) { off(P); LOD.live.delete(P); }
+  let applies = 4;
+  for (const P of want) { const c = P.crowd;
+    if (c.on) { LOD.live.add(P); for (const o of c.st.hid) o.visible = false; continue; }
+    if (!c.st && !applies) continue;
+    const had = !!c.st;
+    if (make(P, false, false)) { LOD.live.add(P); if (!had) applies--; } }
+  // (one being worked out for someone no longer near: let go of, and him put back as he was)
+  if (LOD.job && !want.has(LOD.job.P)) { const J = LOD.job, f = J.track.face; LOD.job = null; for (const [o, g] of J.before) o.geometry = g;
+    if (f) for (const m of [...f.meshes, ...(f.band ? [f.band] : [])]) m.parent && m.parent.remove(m); J.P.face = J.was; }
+}
+// let go of before he's made one mesh far off (see models.js rigLod)
+function faceOff(P) { if (P && P.crowd && P.crowd.on) { off(P); LOD.live.delete(P); } }
+// a face shown at once, wherever it is: the character builder's, a troop's card
+export function showFace(P) {
+  if (!P || !P.crowd) return;
+  const tryIt = () => { if (P.crowd.none) return; if (!make(P, false, true)) setTimeout(tryIt, 150); };
+  tryIt();
+}
+
+FACE.person = person;
+FACE.off = faceOff;
+FACE.show = showFace;
 
 FACE.fit = fitHead;

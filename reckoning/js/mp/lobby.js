@@ -6,7 +6,7 @@
 // form for hosting one, and the character builder you pass through on the way in.
 
 import { THREE } from "../core.js";
-import { makePerson } from "../models.js";
+import { makePerson, FACE } from "../models.js";
 import { $ } from "../ui.js";
 import { AUDIO } from "../audio.js";
 import { Net, addressOf, listRooms, globalServer, HOST, whoAmI, myUser, setUser, cleanUser } from "./net.js";
@@ -332,6 +332,8 @@ function showLook() {
   if (pv.P) pv.scene.remove(pv.P.root);
   pv.P = makePerson(lookOpts(me.look, me.name));
   pv.P.setPose("idle");
+  // (your face as it is, close to)
+  if (FACE.show) FACE.show(pv.P);
   pv.P.root.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
   pv.scene.add(pv.P.root);
 }

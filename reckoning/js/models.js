@@ -625,7 +625,7 @@ function warmSkin(m) {
 }
 const CROWD_MODELS = new Set(["townsman", "townswoman", "musketeer", "janissary", "strelets", "haiduk", "watchman", "watchman_tricorn", "watchwoman", "watchwoman_tricorn", "raider", "warrior", "warrior_braids"]);
 // (filled in by face.js when it loads: models.js can't import it, as it imports models.js)
-export const FACE = { fit: null };
+export const FACE = { fit: null, person: null, off: null, show: null };
 export function makePerson(o = {}) {
   const r = rng(o.seed ?? Math.floor(Math.random() * 1e9));
   const skin = o.skin ?? r.pick(SKIN), hair = o.hair ?? r.pick(HAIR);
@@ -877,8 +877,9 @@ export function makePerson(o = {}) {
     setHeadScale(k) { this.headK = k; neck.scale.setScalar(k); if (this.headBone) this.headBone.scale.setScalar(k); },
   };
   if (o.model && MODELS[o.model]) useModel(P, o.model, { coat, legs, vest: o.vest, cuff: o.cuff ?? o.vest, skirt: skirt ? (o.skirtColor ?? coat) : undefined, apron: o.apron, hat: o.hatColor, sash: o.sash, hide: o.hide, skin: o.skinColor, hair: o.hairColor, iris: o.eyeColor, stockings: o.stockingsColor, linen: o.linenColor });
-  // (a real face, where one's been made for them: see face.js)
-  if (o.model && MODELS[o.model] && MODELS[o.model + "_head"] && FACE.fit) FACE.fit(P, o.model, { hair: o.hairColor, hat: o.hat });
+  // (a real face, where one's been made for them: see face.js
+  //  — or, for anyone else, one of the crowd's, made when they first come near: see face.js crowdFaces)
+  if (o.model && MODELS[o.model] && FACE.person) FACE.person(P, o);
   // a hat of another outfit's than this one's own
   if (o.hatStyle && o.hatStyle !== o.model && P.modelScene) borrowHat(P, P.modelScene, o.hatStyle, o.hatColor);
   if (o.trim && o.trim.length && P.modelScene) trimHat(P, P.modelScene, o.trim);
@@ -4413,6 +4414,8 @@ export function mergeRig(root) {
 // stains are on his own pieces). far: whether he's far now; returns whether it made one (one a frame is enough)
 export function rigLod(P, far, canMake) {
   let L = P._lod;
+  // (a crowd face let go of first: made one mesh with it on, he'd have no head far off)
+  if (far && P.crowdOn && FACE.off) FACE.off(P);
   if (L && L.none) return false;
   const sig = `${P._gripL}${P._gripR}`;
   if (far && (P.woundN > 0 || P._soaked)) far = false;

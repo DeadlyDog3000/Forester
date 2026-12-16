@@ -23,6 +23,7 @@ import { UI } from "./ui.js";
 import { AUDIO } from "./audio.js";
 import { Hamburg, SPOTS, ROUTES, HOME } from "./hamburg.js";
 import { Camps, Bandit, swingAt } from "./camps.js";
+import { Tribes } from "./tribes.js";
 import { Woods, CLEARING, CABIN, STACK, BLOCK, FIRE, FORKS, HUNT } from "./woods.js";
 import { Hunt } from "./hunt.js";
 import { Raids } from "./raid.js";
@@ -3596,6 +3597,9 @@ async function chFree(w) {
   onFrame(dt => guns.update(dt));
   const racks = new Tannery(w, town);
   onFrame(dt => racks.update(dt));
+  // the tribes, out at the edge of the woods, each with its lord and men for hire (placed first: the raiders camp clear of them)
+  const tribes = new Tribes(w, town); G.tribes = tribes;
+  onFrame(dt => tribes.update(dt));
   // and their camps in the woods, one near each settlement
   const camps = new Camps(w, town);
   onFrame(dt => camps.update(dt));
@@ -3631,7 +3635,7 @@ async function chFree(w) {
   town.recruit = (job, where = "") => {
     // (to the first settlement, or to one out in the forest: they live, work and eat there)
     const c = where ? (S.colonies || []).find(k => k.name === where) : null;
-    const V = town.viewFor(c), pop = V.S.people.length + (c ? 0 : 2), beds = town.bedsIn(c), sent = (town.sentTo ??= {})[where] || 0;
+    const V = town.viewFor(c), pop = V.S.people.filter(q => !q.merc).length + (c ? 0 : 2), beds = town.bedsIn(c), sent = (town.sentTo ??= {})[where] || 0;
     if (beds <= pop + sent) return c ? `There's no bed free in ${c.name} — raise a cabin there first.` : "There's no bed free for anyone new — raise a cabin first.";
     const cost = town.recruitCost();
     if ((S.coin || 0) < cost) return `Sending for someone costs ${cost} DM.`;
@@ -3656,7 +3660,7 @@ async function chFree(w) {
     restock();
     const pop = S.people.length + 2;
     // (nobody settles where the people are miserable: contentment under 40 turns them back down the road)
-    if (town.bedsIn(null) > S.people.filter(p => !p.home).length + 2 && town.foodDays() >= 3 && town.contentment().value >= 40) {
+    if (town.bedsIn(null) > S.people.filter(p => !p.home && !p.merc).length + 2 && town.foodDays() >= 3 && town.contentment().value >= 40) {
       const n = nextNewcomer(S, town.onRoad || []);
       if (n) {
         const p = { ...n, seed: 400 + S.people.length * 11 };

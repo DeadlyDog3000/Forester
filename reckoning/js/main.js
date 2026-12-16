@@ -10,7 +10,7 @@ import { reflections } from "./water.js";
 import { renderer, clamp } from "./core.js";
 import { G, Player, frame, setAtmo, input, drawMap, setGraphics, dm, post } from "./engine.js";
 import { INK as MAPINK, SERIF as MAPSERIF, compass as mapCompass } from "./map.js";
-import { BUILDINGS as TOWN_BUILDINGS, JOBS, MAT_NAME, YEAR, UPGRADES, WORKS, SHED_BAYS, UNIFORM_DEFAULT } from "./town.js";
+import { BUILDINGS as TOWN_BUILDINGS, JOBS, MAT_NAME, YEAR, UPGRADES, WORKS, SHED_BAYS, UNIFORM_DEFAULT, settlerLook } from "./town.js";
 import { TECH, TECH_TREES, techCost, techTime } from "./gov.js";
 import { FURNITURE } from "./furnish.js";
 import { UI, $ } from "./ui.js";
@@ -44,6 +44,9 @@ import { UISFX } from "./uisfx.js";
 import "./ambience.js";
 import { renderAchievements } from "./achievements.js";
 import { lookOpts as mpLookOpts, isF as mpIsF } from "./mp/look.js";
+import { lordScreen, lordTick } from "./tribes.js";
+import { fillPortrait } from "./portraits.js";
+import { govBonus, RES_SKILL, RES_NAME, dipScore, ambDiscount, AMB_MAX_OFF } from "./people.js";
 
 /* global SFX */
 
@@ -1078,6 +1081,7 @@ const OVERLAYS = {
   buildmenu: { open: () => renderPlans(), tick: () => renderPlans(), every: 500 },
   trade: { open: () => renderTrade(), tick: () => renderTrade(), every: 400 },
   gov: { open: () => renderGov(true), tick: () => renderGov(false), every: 500 },
+  lord: { open: () => lordScreen(lordCamp), tick: () => lordTick(), every: 500 },
   inspect: { open: () => { inspArmed = false; renderInspect(); }, tick: () => renderInspect(), every: 400, close: () => { inspB = null; } },
 };
 function showOverlay(id, on) {
@@ -1347,9 +1351,10 @@ function renderGov(full) {
   const t = here || (t0.S.colonies || []).length ? t0.viewFor(here) : t0;
   // (a redraw every half second would steal the search box's focus and the tree's scroll: only what moves is redrawn)
   const key = govTab + "|" + techTree + "|" + (here ? here.name : "");
-  for (const b of document.querySelectorAll("#govTabs .gov-tab")) b.classList.toggle("on", b.dataset.tab === govTab);
+  for (const b of document.querySelectorAll("#govTabs .gov-tab")) b.classList.toggle("on", b.dataset.tab === (govTab === "council" ? "nation" : govTab));
   $("govTitle").textContent = `Government — ${here ? here.name : t0.S.name || "the clearing"}`;
-  if (govTab === "nation") $("govBody").innerHTML = govNation(t);
+  if (govTab === "nation") { const html = govNation(t); if (full || html !== govPeopleHtml || key !== govKey) { const top = $("govBody").scrollTop; $("govBody").innerHTML = html; govPeopleHtml = html; wireCouncil(t); $("govBody").scrollTop = top; } }
+  else if (govTab === "council") { const html = govPicker(t); if (full || html !== govPeopleHtml || key !== govKey) { $("govBody").innerHTML = html; govPeopleHtml = html; wirePicker(t); } }
   else if (govTab === "ambitions") { const html = govAmbitions(t); if (full || html !== govPeopleHtml || key !== govKey) { $("govBody").innerHTML = html; govPeopleHtml = html; } }
   else if (govTab === "europe") {
     // the map is drawn once and redrawn when something moves; the side panel when its words change
@@ -1392,7 +1397,7 @@ function stat(k, v, n, bar, warn = true) {
   return `<div class="gov-stat"><div class="k">${k}</div><div class="v">${v}</div>${n ? `<div class="n">${n}</div>` : ""}${b}</div>`;
 }
 function govNation(t) {
-  const fam = t.colony ? 0 : 2, S = t.S, pop = S.people.length + fam, beds = t.colony ? t.bedsIn(t.colony) : t.beds;
+  const fam = t.colony ? 0 : 2, S = t.S, pop = S.people.filter(q => !q.merc).length + fam, hired = S.people.length - S.people.filter(q => !q.merc).length, beds = t.colony ? t.bedsIn(t.colony) : t.beds;
   const foodDays = Math.floor(t.foodDays());
   const fuelDays = Math.floor(S.store / Math.max(1, t.hearths));
   const c = t.contentment();
@@ -1403,8 +1408,9 @@ function govNation(t) {
   const why = c.why.map(([n, text]) => `<span class="${n < 0 ? "neg" : ""}">${n > 0 ? "+" : ""}${n} ${esc(text)}</span>`).join(" · ");
   let h = `<div class="gov-head"><span class="gov-name">${esc(t.colony ? t.colony.name : S.name || "The clearing")}</span><span class="gov-rank">${rankOf(t)}</span>
     <span class="gov-sub">${cap(t.season)}, day ${dayN} of year ${yearN} in the woods · built ${t.tierLevel > 1 ? UPGRADES[t.tierLevel].style.split(",")[0] : "in logs"}</span></div>`;
+  h += govCouncil(t);
   h += `<div class="mc-sec">The nation</div><div class="gov-grid">`;
-  h += stat("People", `${pop} <span class="dim" style="font-size:14px">of ${beds} beds</span>`, pop > beds ? `${pop - beds} without a bed — raise cabins (B)` : `${workers} settlers at work${fam ? ", and your family" : ""}`, pop > beds ? 0.05 : 1 - pop / Math.max(1, beds) * 0.66);
+  h += stat("People", `${pop} <span class="dim" style="font-size:14px">of ${beds} beds</span>`, pop > beds ? `${pop - beds} without a bed — raise cabins (B)` : `${workers - hired} settlers at work${fam ? ", and your family" : ""}${hired ? `, and ${hired} hired m${hired > 1 ? "en" : "an"}` : ""}`, pop > beds ? 0.05 : 1 - pop / Math.max(1, beds) * 0.66);
   h += stat("Contentment", `${c.value} / 100`, c.value >= 60 ? "They are glad they came." : c.value >= 40 ? "They manage." : "Unhappy — nobody new will stay.", c.value / 100);
   const mouths = t.mouths ? t.mouths() : pop;
   h += stat("Food", `${foodDays} day${foodDays === 1 ? "" : "s"}`, `${Math.round(S.rye)} rye, ${S.bread || 0} bread, ${S.meat || 0} meat · ${Math.round(mouths * 10) / 10} mouths, each eating 5 rye, 3 loaves or 2 meat a day`, foodDays / 8);
@@ -1465,13 +1471,78 @@ function govPeople(t) {
         <div class="k">Why they feel as they do — ${m.value}</div><p>${m.why.map(([n, w]) => `<span class="${n > 0 ? "up" : "down"}">${n > 0 ? "+" : ""}${n}</span> ${esc(w)}`).join("<br>")}</p></div></div></td></tr>`;
   });
   // sending for someone new
-  const pop = S.people.length + (t.colony ? 0 : 2), free = t.colony ? t.bedsIn(t.colony) - pop : t.beds - pop - (t.sentFor || 0);
+  const pop = S.people.filter(q => !q.merc).length + (t.colony ? 0 : 2), free = t.colony ? t.bedsIn(t.colony) - pop : t.beds - pop - (t.sentFor || 0);
   const trades = Object.keys(JOBS).filter(j => !(t.jobGated && t.jobGated(j)));
   const recruit = t.recruit ? `<div class="recruit"><span>Send for someone:</span><select id="recJob">${trades.map(j => `<option value="${j}">${cap(JOBS[j].name)} — ${SKILL_NAME[JOB_SKILL[j]]}</option>`).join("")}</select>${(S.colonies || []).length ? `<span>to</span><select id="recTo"><option value="">${esc(S.name || "the first settlement")}</option>${S.colonies.map(c => `<option value="${esc(c.name)}"${t.colony && t.colony.name === c.name ? " selected" : ""}>${esc(c.name)} — ${(n => `${n} bed${n === 1 ? "" : "s"} free`)(t.bedsIn(c) - S.people.filter(p => p.home === c.name).length)}</option>`).join("")}</select>` : ""}<button id="recGo"${free > 0 ? "" : " disabled"}>Send — ${t.recruitCost ? t.recruitCost() : 12} DM</button><span class="dim">${free > 0 ? `${free} bed${free > 1 ? "s" : ""} free. They come up the road with the trade already in their hands.` : "No bed free — raise a cabin first."}${t.sentFor ? ` ${t.sentFor} on the way.` : ""}</span></div>` : "";
   return `<div class="gov-why" style="margin-bottom:8px">${pop} souls${t.colony ? ` in ${esc(t.colony.name)}` : ""}. Everyone who is not family came up the road. Click a name for their whole sheet; the bar is how they feel (hover for why). Two miserable days and they leave.</div>${recruit}
     <table class="ppl"><thead><tr><th>Name</th><th>Work</th><th>Mood</th><th>Best at</th><th>Now</th><th>Has</th><th></th></tr></thead><tbody>${rows}</tbody></table>`;
 }
 const pplOpen = new Set();
+// ---- the council: a governor and an ambassador, seated once a town hall stands ----
+const OFFICE = {
+  gov: { title: "Governor", empty: "Choose a governor", does: "Looks over every trade: each load and harvest brings in up to one more, as much of it as they're a master of that trade." },
+  amb: { title: "Ambassador", empty: "Choose an ambassador", does: "Speaks for you to the tribes in the woods: their lords ask less for the men they hire out, the better the ambassador's diplomacy." },
+};
+const lookKey = (p, t) => "p:" + p.name + ":" + (p.seed || 0) + ":" + (t.dressOf ? t.dressOf(p) : "");
+// the trades a governor would help most, best first: [what it brings in, bonus]
+const TRADE_GOODS = { woodcutting: ["logs", "store"], quarrying: ["stone & ore", "stone"], farming: ["rye", "rye"], crafting: ["planks, bricks & bread", "planks"], hunting: ["meat & hides", "meat"], smithing: ["metal & tools", "iron"] };
+function govTop(p, n = 4) {
+  return Object.values(TRADE_GOODS).map(([name, r]) => [name, govBonus(p, r)]).filter(([, b]) => b >= 0.05).sort((a, b) => b[1] - a[1]).slice(0, n);
+}
+const bon = b => "+" + (Math.round(b * 100) / 100).toFixed(2).replace(/0$/, "");
+function officeLine(k, p) {
+  if (k === "gov") { const top = govTop(p, 4); return top.length ? top.map(([r, b]) => `<span class="eff">${bon(b)} ${esc(r)}</span>`).join("") : '<span class="eff dim">barely anything yet: no trade they know well</span>'; }
+  const d = dipScore(p), base = skillLvl(p, "diplomacy");
+  return `<span class="eff">Diplomacy ${base}${d !== base ? ` <i>(${d > base ? "+" : ""}${d - base} ${esc((TEMPER[p.temper] || {}).name || "")})</i>` : ""}</span><span class="eff">${Math.round(ambDiscount(p) * 100)}% off hired men</span>`;
+}
+function govCouncil(t) {
+  if (!(t.hallTier > 0)) return `<div class="mc-sec">The council</div><div class="council-none">Raise a town hall (B) and it seats a council: a <b>governor</b> to raise what the settlement brings in, and an <b>ambassador</b> to talk the tribes' lords down when you hire their men.</div>`;
+  const card = k => {
+    const p = t.officer(k), O = OFFICE[k];
+    if (!p) return `<div class="office empty"><div class="port empty" role="button" tabindex="0" data-pick="${k}" title="${O.empty}"><span>+</span></div><div class="of-body"><div class="of-title">${O.title}</div><div class="of-name dim">The seat is empty</div><div class="of-does">${O.does}</div><button class="btn" data-pick="${k}">${O.empty}</button></div></div>`;
+    const tp = TEMPER[p.temper], got = k === "gov" && t.S.govYest ? Object.entries(t.S.govYest).map(([r, n]) => `${n} ${RES_NAME[r] || r}`).join(", ") : "";
+    return `<div class="office"><div class="port" role="button" tabindex="0" data-pick="${k}" data-face="${k}" title="Choose someone else"></div><div class="of-body"><div class="of-title">${O.title}</div>
+      <div class="of-name">${esc(p.name)}${tp ? ` <span class="tag" title="${esc(tp.blurb + " " + tp.does)}">${esc(tp.name)}</span>` : ""}</div>
+      <div class="of-effs">${officeLine(k, p)}</div>${got ? `<div class="of-does">Yesterday their eye on the trades brought in ${esc(got)} more.</div>` : ""}
+      <div class="of-acts"><button class="btn" data-pick="${k}">Replace</button><button class="btn" data-free="${k}">Dismiss</button></div></div></div>`;
+  };
+  return `<div class="mc-sec">The council, at the town hall</div><div class="council">${card("gov")}${card("amb")}</div>`;
+}
+function wireCouncil(t) {
+  for (const b of $("govBody").querySelectorAll("[data-pick]")) b.onclick = () => { pickFor = b.dataset.pick; govTab = "council"; window.__foley && window.__foley.cmp && window.__foley.cmp("parchment", 0.4); renderGov(true); };
+  for (const b of $("govBody").querySelectorAll("[data-free]")) b.onclick = () => { const p = t.officer(b.dataset.free); t.setOffice(b.dataset.free, null); if (p) UI.hint(`${p.name} goes back to ${JOBS[p.job || "hauler"].name}'s work.`, 4); renderGov(true); };
+  for (const el of $("govBody").querySelectorAll("[data-face]")) { const p = t.officer(el.dataset.face); if (p) fillPortrait(el, settlerLook(p, t.S), lookKey(p, t)); }
+}
+let pickFor = "gov";
+function govPicker(t) {
+  const k = pickFor, O = OFFICE[k], other = k === "gov" ? "amb" : "gov";
+  const ppl = t.S.people.filter(p => !p.child && !p.merc && p.jailedDay == null);
+  const score = p => k === "gov" ? govTop(p, 3).reduce((a, [, b]) => a + b, 0) : dipScore(p);
+  ppl.sort((a, b) => score(b) - score(a));
+  const cards = ppl.map(p => {
+    const i = t.S.people.indexOf(p), tp = TEMPER[p.temper], cur = p.office === k, busy = p.office === other;
+    return `<button class="pick${cur ? " cur" : ""}" data-who="${i}"><div class="port" data-face="${i}"></div><div class="pk-body">
+      <div class="pk-name">${esc(p.name)}${cur ? ` <span class="tag on">${O.title} now</span>` : busy ? ` <span class="tag">${OFFICE[other].title} now</span>` : ""}</div>
+      <div class="pk-job">${esc(cap(JOBS[p.job || "hauler"].name))}${tp ? ` · <span title="${esc(tp.blurb + " " + tp.does)}">${esc(tp.name)}</span>` : ""}</div>
+      <div class="pk-sk">${topSkills(p, 3).map(s => `${s.name} ${s.lvl}`).join(" · ") || "no skill of note yet"}</div>
+      <div class="pk-temper">${tp ? esc(tp.blurb) : ""}</div>
+      <div class="of-effs">${officeLine(k, p)}</div></div></button>`;
+  }).join("");
+  return `<div class="picker-head"><button class="btn" id="pickBack">← Back</button><div><div class="gov-name">Choose ${k === "gov" ? "a governor" : "an ambassador"}</div>
+    <div class="gov-sub">${O.does} ${k === "gov" ? "A master of a trade (100) adds the whole of one more to each load of it." : `At a hundred, the lords ask ${Math.round(AMB_MAX_OFF * 100)}% less.`} Whoever you choose leaves their work to sit at the town hall.</div></div></div>
+    <div class="picks">${cards || '<div class="gov-why">There is nobody grown here to choose.</div>'}</div>`;
+}
+function wirePicker(t) {
+  $("pickBack").onclick = () => { govTab = "nation"; renderGov(true); };
+  for (const el of $("govBody").querySelectorAll("[data-face]")) { const p = t.S.people[+el.dataset.face]; if (p) fillPortrait(el, settlerLook(p, t.S), lookKey(p, t)); }
+  for (const b of $("govBody").querySelectorAll(".pick")) b.onclick = () => {
+    const p = t.S.people[+b.dataset.who]; if (!p) return;
+    t.setOffice(pickFor, p);
+    window.__foley && window.__foley.cmp && window.__foley.cmp("seal", 0.5);
+    UI.hint(`${p.name} is your ${OFFICE[pickFor].title.toLowerCase()} now, at the town hall.`, 4);
+    govTab = "nation"; renderGov(true);
+  };
+}
 // ---- families: who is kin to whom, and what each family makes of the others, and why ----
 let famSel = null;
 const opWord = v => v >= 50 ? "close friends" : v >= 20 ? "friendly" : v > -10 ? "neither here nor there" : v > -30 ? "cool" : v > -50 ? "resentful" : v > -70 ? "bitter" : "out for blood";
@@ -1772,6 +1843,8 @@ function drawTech(t, quiet) {
     g.addEventListener("mouseenter", () => { techHover = x.id; describe(x); });
   });
 }
+let lordCamp = null;
+G.showLord = c => { if (c) { lordCamp = c; showOverlay("lord", true); } else if (overlay === "lord") showOverlay("lord", false); };
 G.showGov = (on, tab) => { if (tab) govTab = tab; showOverlay("gov", on); if (on) renderGov(true); };
 
 // the settlement at a glance
@@ -1786,7 +1859,7 @@ setInterval(() => {
   tb.style.top = (obOn ? ob.offsetTop + ob.offsetHeight + 8 : 24) + "px";
   // (out in a settlement of the forest, its own name and stores)
   const here = t.inColony && G.player && t.inColony(G.player.pos.x, G.player.pos.z), S = here ? t.viewFor(here).S : t.S;
-  tb.innerHTML = `${here ? `<span class="tname">${esc(here.name)}</span>` : ""}${!here && S.name ? `<span class="tname">${esc(S.name)}</span>` : ""}<span class="tb" title="logs in the stores, and room for"><img src="${ICON.logs}" alt="">${S.store} / ${t.storeCap}<small>logs</small></span><span class="tb" title="rye"><img src="${ICON.rye}" alt="">${S.rye}<small>rye</small></span><span class="tb" title="bread"><img src="${ICON.bread}" alt="">${S.bread || 0}<small>bread</small></span>${S.meat > 0 ? `<span class="tb" title="meat"><img src="${ICON.meat}" alt="">${S.meat}<small>meat</small></span>` : ""}<span class="tb tseed" title="rye seed: a new field takes one"><img src="${ICON.seeds}" alt="">${+(S.seed || 0).toFixed(1)}<small>seed</small></span>${t.foodDays ? (fd => `<span class="tb tfood${fd < 2 ? " low" : ""}" title="how long the food in the stores lasts everyone">${fd < 10 ? fd.toFixed(1) : Math.round(fd)} days' food</span>`)((here ? t.viewFor(here) : t).foodDays()) : ""}<span class="tb" title="the settlement's money, in marks"><img src="${ICON.coin}" alt="">${dm(S.coin)}<small>DM</small></span>${(S.stone > 0 ? `<span class="tb" title="stone: the stores hold ${(here ? t.viewFor(here) : t).stoneCap}"><img src="${ICON.stone}" alt="">${S.stone} / ${(here ? t.viewFor(here) : t).stoneCap}<small>stone</small></span>` : "")}${[["planks", "planks"], ["bricks", "bricks"], ["ore", "ore"], ["iron", "iron"], ["tools", "tools"], ["spears", "weapon"], ["swords", "weapon"], ["battleaxes", "weapon"], ["muskets", "musket"]].filter(([k]) => S[k] > 0).map(([k, ic]) => `<span class="tb" title="${k}"><img src="${ICON[ic]}" alt="">${S[k]}<small>${k}</small></span>`).join("")}<span class="tb tseason" title="the season">${G.town.season || ""}</span><span class="tb tbeds${S.people.length + 2 > t.beds ? " low" : ""}" title="${S.people.length + 2 > t.beds ? "more people than beds: build a cabin or make beds, or some will leave" : "people, and beds for them"}"><img src="${ICON.cabin}" alt="">${S.people.length + 2} / ${t.beds}<small>people / beds</small></span>`;
+  tb.innerHTML = `${here ? `<span class="tname">${esc(here.name)}</span>` : ""}${!here && S.name ? `<span class="tname">${esc(S.name)}</span>` : ""}<span class="tb" title="logs in the stores, and room for"><img src="${ICON.logs}" alt="">${S.store} / ${t.storeCap}<small>logs</small></span><span class="tb" title="rye"><img src="${ICON.rye}" alt="">${S.rye}<small>rye</small></span><span class="tb" title="bread"><img src="${ICON.bread}" alt="">${S.bread || 0}<small>bread</small></span>${S.meat > 0 ? `<span class="tb" title="meat"><img src="${ICON.meat}" alt="">${S.meat}<small>meat</small></span>` : ""}<span class="tb tseed" title="rye seed: a new field takes one"><img src="${ICON.seeds}" alt="">${+(S.seed || 0).toFixed(1)}<small>seed</small></span>${t.foodDays ? (fd => `<span class="tb tfood${fd < 2 ? " low" : ""}" title="how long the food in the stores lasts everyone">${fd < 10 ? fd.toFixed(1) : Math.round(fd)} days' food</span>`)((here ? t.viewFor(here) : t).foodDays()) : ""}<span class="tb" title="the settlement's money, in marks"><img src="${ICON.coin}" alt="">${dm(S.coin)}<small>DM</small></span>${(S.stone > 0 ? `<span class="tb" title="stone: the stores hold ${(here ? t.viewFor(here) : t).stoneCap}"><img src="${ICON.stone}" alt="">${S.stone} / ${(here ? t.viewFor(here) : t).stoneCap}<small>stone</small></span>` : "")}${[["planks", "planks"], ["bricks", "bricks"], ["ore", "ore"], ["iron", "iron"], ["tools", "tools"], ["spears", "weapon"], ["swords", "weapon"], ["battleaxes", "weapon"], ["muskets", "musket"]].filter(([k]) => S[k] > 0).map(([k, ic]) => `<span class="tb" title="${k}"><img src="${ICON[ic]}" alt="">${S[k]}<small>${k}</small></span>`).join("")}<span class="tb tseason" title="the season">${G.town.season || ""}</span><span class="tb tbeds${S.people.length + 2 > t.beds ? " low" : ""}" title="${S.people.length + 2 > t.beds ? "more people than beds: build a cabin or make beds, or some will leave" : "people, and beds for them"}"><img src="${ICON.cabin}" alt="">${S.people.filter(q => !q.merc).length + 2} / ${t.beds}<small>people / beds</small></span>`;
 }, 300);
 // a question with set answers; resolves with the index of the one chosen
 G.choose = (title, options) => new Promise(res => {

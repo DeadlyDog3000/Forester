@@ -150,7 +150,14 @@ function loadQuill(a) {
 const SWISH_REC = 0.12, CREAK_REC = 0.035, RAM_REC = 0.08, HANDBELL_REC = 0.81, HEART_REC = 0.56, BREATH_REC = [0.08, 0.12], PARRY_REC = 0.18, CLANG_MELEE = 0.17, BLOW_MELEE = 0.15, RUN_REC = 0.7;
 const KITCHEN_REC = { knife: 0.22, stir: 0.11, toss: 0.036, plate: 0.19, sizzle: 5.3, bubble: 3 }, HARBOUR_REC = 4.5, MURMUR_REC = 0.84, BROOK_REC = 2.2, WIND_REC = 2.0, ROAR_REC = 0.93, RAIN_REC = { light: 0.95, heavy: 0.33, roof: 0.17 };
 // (each ground's footfalls, and how loud against the made ones)
-const STEP_REC = { grass: ["stGrass", 0.045], leaves: ["stLeaves", 0.038], dirt: ["stDirt", 0.029], stone: ["stStone", 0.031], wood: ["stWood", 0.019], snow: ["stSnow", 0.03], water: ["stWater", 0.043], marsh: ["stMarsh", 0.062] };
+// (the grass, the dirt, the boards and the cobbles are the same recordings as Peacekeeper's, and as there: the dirt as
+//  loud as the grass, the boards nine tenths of it, the cobbles a little under — the boards were half as loud again)
+const STEP_REC = { grass: ["stGrass", 0.045], leaves: ["stLeaves", 0.038], dirt: ["stDirt", 0.045], stone: ["stStone", 0.038], wood: ["stWood", 0.0405], snow: ["stSnow", 0.03], water: ["stWater", 0.043], marsh: ["stMarsh", 0.062] };
+// ---- each family of sounds against the others, as Peacekeeper's are (measured offline, short-term loudness, against
+// a musket fired by you): your footfalls about 20 dB under your own shot, running 15; the foley of work and of things
+// 3 or so under it; a man's voice 4 to 6 under; and the beds — wind, rain, a crowd, water — a long way down, round 30.
+// The shots themselves brought down 3 dB so a single one no longer drives the mix into its limiter ----
+const LV = { step: 5.6, cry: 0.4, order: 0.28, gun: 0.7, bed: { murmur: 0.47, rain: 0.25, harbour: 0.3, wind: 1 }, door: { open: 1.4, shut: 0.72 } };
 const LOOPS = ["rainLight", "rainHeavy", "rainRoof", "brook", "wind", "murmur", "roar", "harbour", "sizzle", "bubble", "runCrowd"], LBUF = {};
 function loadLoops(a) {
   for (const k of LOOPS) fetch(new URL(`../art/sfx/loop_${k}.ogg`, import.meta.url)).then(r => r.ok ? r.arrayBuffer() : Promise.reject())
@@ -184,7 +191,7 @@ function recordedVoice(a, kind, high, node, k, vol, t) {
   s.buffer = b;
   // (each voice its own a little higher or lower)
   s.playbackRate.value = (fem ? rnd(0.96, 1.06) : high ? rnd(1.22, 1.32) : rnd(0.9, 1.07)) * (kind === "fear" ? 1.05 : 1);
-  const v = VOICE_LEVEL[kind] * vol * k;
+  const v = VOICE_LEVEL[kind] * vol * k * LV.cry;
   g.gain.setValueAtTime(v, t);
   // (a cry of fear, or a sob, is the first of the recording, let go of early)
   const len = b.duration / s.playbackRate.value, cut = kind === "fear" ? Math.min(len, rnd(0.8, 1.3)) : kind === "sob" ? Math.min(len, rnd(0.45, 0.7)) : kind === "death" ? Math.min(len, rnd(1.0, 1.6)) : len;
@@ -201,11 +208,10 @@ function ctx() {
   if (!ac) return null;
   budget(ac); loadVoices(ac); loadOrders(ac); loadSfx(ac); loadLoops(ac); loadNotes(ac); loadQuill(ac);
   bus = ac.createGain(); bus.gain.value = 1;
-  // (and a limiter on it, as the first Forester's sounds have: a battle's cries and shots, all of them heard now, summed
-  //  past full scale and broke up; caught and rounded over instead — nothing alone comes near it)
-  const lim = ac.createDynamicsCompressor(); lim.threshold.value = -9; lim.knee.value = 4; lim.ratio.value = 12; lim.attack.value = 0.002; lim.release.value = 0.2;
-  const rnd2 = ac.createWaveShaper(), cv = new Float32Array(2048); for (let i = 0; i < 2048; i++) cv[i] = Math.tanh((i / 1024 - 1) * 1.3); rnd2.curve = cv; rnd2.oversample = "2x";
-  bus.connect(lim); lim.connect(rnd2); rnd2.connect(window.__foresterMaster);
+  // (it had a limiter of its own, and the first Forester's bus another beside it, each set hard at -9 or -10 dB: every
+  //  shot close by pulled the field down and let it back up, the pumping. Now everything in the world goes into one
+  //  mix, mixer() below, as Peacekeeper's does)
+  { const M = mixer(ac); bus.connect(M.sum); bus.connect(M.ownSend); }
   // (the menus' own clicks on a way of their own, so the field can be hushed without them)
   if (!window.__foresterUiBus) { const u = ac.createGain(); u.gain.value = 1; u.connect(window.__foresterMaster); window.__foresterUiBus = u; }
   musicBus = ac.createGain(); musicBus.gain.value = 0.55; musicBus.connect(window.__foresterMaster);
@@ -233,33 +239,146 @@ function noiseSrc(a, loop = true) {
   const s = a.createBufferSource(); s.buffer = noise; s.loop = loop; return s;
 }
 
-// ---- the sound of a shot, out of doors ----
-// how far off it is; where it goes: straight to you (dry, duller the further), and into the country round about and
-// back (wet: a long outdoor echo, more of the whole the further off)
-function shotDistance(at) { const GG = window.__G; return at && GG && GG.player ? Math.hypot(at.x - GG.player.pos.x, at.z - GG.player.pos.z) : 0; }
-// (shots go through the game's limiter and soft clipper, so a cannon can be as loud as a cannon and round over
-//  rather than clip square; and so the clearing's own room is round them too)
-const shotBus = () => window.__foresterBus || bus;
-let _outdoor = null;
-function outdoor(a) {
-  if (_outdoor && _outdoor.context === a) return _outdoor;
-  // (the echo: a few hard reflections off the near trees and banks, then the long tail off everything further)
+// ---- the mix, as Peacekeeper's is made ----
+// Everything heard in the world goes into one sum: the shots, the cries, the footfalls, the foley, the beds. Out of it
+// through one gentle compressor (set where only a crowd of loud things together reaches it, so a single shot doesn't
+// pull the field down after it) and a soft rounding of whatever still gets past, into the master volume; and on the
+// master, after the volume, a last safety limiter set just under full scale, so nothing ever clips.
+// Round it, the place you're in: an echo for out of doors (a few hard reflections off the trees and banks, then the
+// long tail), a room's short close one, and a cave's long dark one — each sound sends into it more the further off it
+// is, and the echo you hear is the one of where you stand, eased from one to the other as you go in and out.
+// And each sound from somewhere comes late by its distance (343 metres a second), its top rolled off by the air, to
+// the side of the view it's on.
+let MIX = null;
+const ENV_SCALE = [1, 2.4, 3.6];          // (outdoors, a room, a cave: how much echo the same send makes)
+function irOut(a) {
   const sr = a.sampleRate, n = Math.floor(sr * 3.4), buf = a.createBuffer(2, n, sr);
   for (let c = 0; c < 2; c++) {
     const d = buf.getChannelData(c);
     for (let i = 0; i < n; i++) { const x = i / sr; d[i] = (Math.random() * 2 - 1) * Math.exp(-x * 1.7) * (x < 0.03 ? x / 0.03 : 1) * 0.5; }
     for (const [x, k] of [[0.07, 0.6], [0.13, 0.45], [0.21, 0.4], [0.34, 0.3], [0.52, 0.22]]) { const at = Math.floor((x + (c ? 0.011 : 0)) * sr); for (let i = 0; i < 300; i++) d[at + i] += (Math.random() * 2 - 1) * k * Math.exp(-i / 90); }
   }
-  const cv = a.createConvolver(); cv.buffer = buf;
-  const lp = a.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 2200;
-  cv.connect(lp); lp.connect(shotBus());
-  return _outdoor = cv;
+  return buf;
 }
-function shotOut(a, D, big) {
+// (a room: walls a few paces off, so the first reflections close together and the whole gone in half a second; a cave:
+//  rock all round, slow to die and dark)
+function irClosed(a, len, decay, early, gap) {
+  const sr = a.sampleRate, n = Math.floor(sr * len), buf = a.createBuffer(2, n, sr);
+  for (let c = 0; c < 2; c++) {
+    const d = buf.getChannelData(c); let lp = 0;
+    for (let i = 0; i < n; i++) { const x = i / sr; lp += 0.35 * ((Math.random() * 2 - 1) - lp); d[i] = lp * Math.exp(-x * decay) * (x < 0.004 ? x / 0.004 : 1) * 0.9; }
+    for (let j = 0; j < early; j++) { const at = Math.floor((gap * (j + 1) * (0.8 + Math.random() * 0.4) + (c ? 0.0017 : 0)) * sr), k = 0.7 * Math.exp(-j * 0.35); for (let i = 0; i < 160 && at + i < n; i++) d[at + i] += (Math.random() * 2 - 1) * k * Math.exp(-i / 40); }
+  }
+  return buf;
+}
+function mixer(a) {
+  if (MIX && MIX.a === a) return MIX;
+  const master = window.__foresterMaster;
+  const sum = a.createGain();
+  const glue = a.createDynamicsCompressor(); glue.threshold.value = -6; glue.knee.value = 6; glue.ratio.value = 8; glue.attack.value = 0.002; glue.release.value = 0.25;
+  // (straight through below half scale; above it rounded over towards 0.9, never squared off)
+  const clip = a.createWaveShaper(), cv = new Float32Array(2049);
+  for (let i = 0; i < 2049; i++) { const x = i / 1024 - 1, m = Math.abs(x); cv[i] = Math.sign(x) * (m <= 0.6 ? m : 0.6 + 0.4 * Math.tanh((m - 0.6) / 0.4)); }
+  clip.curve = cv; clip.oversample = "2x";
+  sum.connect(glue); glue.connect(clip); clip.connect(master);
+  // (the safety on the master: the music comes in there too, so it's set where only an over could reach it)
+  const safe = a.createDynamicsCompressor(); safe.threshold.value = -1; safe.knee.value = 0; safe.ratio.value = 20; safe.attack.value = 0.001; safe.release.value = 0.12;
+  try { master.disconnect(); } catch (e) {}
+  master.connect(safe); safe.connect(a.destination);
+  // (the field's own bus, which foley, the woods and the screens find as window.__foresterBus: into this mix now, the
+  //  first Forester's limiter and its clearing's room left behind. The pause menu's hush and the effects' volume work
+  //  on it as they did on the old one)
+  const fx = a.createGain(); fx.connect(sum);
+  window.__foresterSfxBus = window.__foresterBus; window.__foresterBus = fx;
+  try {
+    if (typeof SFX !== "undefined" && SFX && !SFX.__mix) {
+      SFX.__mix = true; const pa = SFX.pauseAll, sv = SFX.setSfxVolume; let vol = 1, paused = false;
+      SFX.pauseAll = on => { paused = !!on; try { pa && pa(on); } catch (e) {} if (MIX) MIX.fx.gain.setTargetAtTime(on ? 0.0001 : vol, MIX.a.currentTime, 0.04); };
+      SFX.setSfxVolume = v => { vol = Math.max(0, Math.min(1, v)); try { sv && sv(v); } catch (e) {} if (MIX && !paused) MIX.fx.gain.setTargetAtTime(vol, MIX.a.currentTime, 0.04); };
+    }
+  } catch (e) {}
+  // the echo of the place
+  const env = a.createGain(), envG = [], cvs = [];
+  const bufsE = [irOut(a), irClosed(a, 0.7, 7.5, 6, 0.006), irClosed(a, 3.2, 1.5, 8, 0.03)], tone = [2200, 4200, 1600];
+  bufsE.forEach((b, i) => {
+    const g = a.createGain(); g.gain.value = i ? 0 : ENV_SCALE[0];
+    const c = a.createConvolver(); c.buffer = b; const lp = a.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = tone[i];
+    const hp = a.createBiquadFilter(); hp.type = "highpass"; hp.frequency.value = 180;
+    env.connect(hp); hp.connect(g); c.connect(lp); lp.connect(sum); envG.push(g); cvs.push(c);
+    // (only the echo of where you are is worked out: the others' convolvers are let go of while no one is in them)
+    g.__on = false; if (!i) { g.connect(c); g.__on = true; }
+  });
+  // (everything on the two buses, a little into the echo too — the sounds made right by you, that have no place, get
+  //  only this: next to nothing out of doors, plenty in a cave)
+  const ownSend = a.createGain(); ownSend.gain.value = 0.03; fx.connect(ownSend); ownSend.connect(env);
+  MIX = { a, sum, fx, env, envG, ownSend, safe, glue, w: [1, 0, 0] };
+  const look = () => {
+    if (!MIX || MIX.a !== a) return;
+    const G = window.__G, wd = G && G.world, cave = !!(wd && wd.cave && wd.cave.inside), ik = Math.max(0, Math.min(1, (G && G.indoorK) || 0));
+    const w = cave ? [0, 0, 1] : [1 - ik, ik, 0], t = a.currentTime;
+    if (w.some((x, i) => Math.abs(x - MIX.w[i]) > 0.01)) { MIX.w = w; envG.forEach((g, i) => g.gain.setTargetAtTime(w[i] * ENV_SCALE[i], t, 0.3)); }
+    envG.forEach((g, i) => {
+      if (w[i] > 0.001) { g.__off = 0; if (!g.__on) { g.connect(cvs[i]); g.__on = true; } }
+      else if (g.__on && (g.__off = (g.__off || 0) + 1) > 24) { try { g.disconnect(cvs[i]); } catch (e) {} g.__on = false; }
+    });
+    ownSend.gain.setTargetAtTime(0.03 + 0.07 * w[1] + 0.12 * w[2], t, 0.3);
+  };
+  if (mixer.iv) clearInterval(mixer.iv);
+  mixer.iv = setInterval(look, 250);
+  return MIX;
+}
+// how far off it is, along the ground; where it goes: straight to you (dry, duller the further), and into the place
+// round about and back (wet: the echo, more of the whole the further off)
+function shotDistance(at) { const GG = window.__G; return at && GG && GG.player ? Math.hypot(at.x - GG.player.pos.x, at.z - GG.player.pos.z) : 0; }
+// (a shot goes into the field's bus, as every sound in the world does)
+const shotBus = () => window.__foresterBus || bus;
+// (into the echo: the place you're in's)
+function outdoor(a) { return mixer(a).env; }
+// where a sound at `at` sits from you, left (-1) to right (1): from the view, as Peacekeeper's, so it's right whether
+// you look over the eyes, over the shoulder or from the free camera
+function panOf(at) {
+  const G = window.__G, cam = window.__camera;
+  if (cam && cam.matrixWorld) {
+    const e = cam.matrixWorld.elements, dx = at.x - e[12], dz = at.z - e[14];
+    const r = dx * e[0] + dz * e[2], f = -(dx * e[8] + dz * e[10]), m = Math.hypot(r, f);
+    return m < 0.5 ? 0 : Math.max(-0.85, Math.min(0.85, r / m));
+  }
+  if (!G || !G.player) return 0;
+  const p = G.player.pos, dx = at.x - p.x, dz = at.z - p.z, d = Math.hypot(dx, dz), yaw = G.player.yaw;
+  return d < 0.5 ? 0 : Math.max(-0.85, Math.min(0.85, (dx * Math.cos(yaw) - dz * Math.sin(yaw)) / d));
+}
+// the air between: the top of a sound goes first with distance
+const airHz = d => 1600 + 16400 * Math.exp(-d / 85);
+// the way to you of a sound d metres off: into `out`, panned, the air's dulling, late by its distance, a share into the
+// echo — and indoors, a sound from outside the walls muffled. Returns the node to connect into.
+function route(a, d, pan, out, { send = null, len = 12 } = {}) {
+  const M = mixer(a), G = window.__G;
+  const p = a.createStereoPanner(); p.pan.value = pan;
+  const lp = a.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = airHz(d);
+  // (through the walls: a sound more than a few paces off, while you're indoors, heard through them)
+  const ik = (G && G.indoorK) || 0; if (ik > 0.5 && d > 7) { lp.frequency.value = Math.min(lp.frequency.value, 1300); }
+  p.connect(lp); let last = lp;
+  // (a delay line only as long as it needs: one sized for a second, for every footfall, was most of the cost of the mix)
+  if (d > 6) { const dt = Math.min(1.15, d / 343), dl = a.createDelay(dt + 0.01); dl.delayTime.value = dt; lp.connect(dl); last = dl; }
+  last.connect(out);
+  const s = a.createGain(); s.gain.value = send ?? Math.min(0.9, 0.04 + d / 90) * (ik > 0.5 && d > 7 ? 0.4 : 1); last.connect(s); s.connect(M.env);
+  lease(last, len); lease(s, len);
+  return p;
+}
+// (for foley.js and the woods: the same way to you, and the echo)
+window.__space = {
+  route: (a, d, pan, out, o) => route(a, d, pan, out, o),
+  panOf, env: a => mixer(a).env,
+  dist: at => shotDistance(at),
+};
+function shotOut(a, D, big, at = null) {
   const dry = a.createGain(), dl = a.createBiquadFilter(), wet = a.createGain();
-  dl.type = "lowpass"; dl.frequency.value = Math.max(700, 16000 / (1 + D / 18));
+  dl.type = "lowpass"; dl.frequency.value = Math.max(700, Math.min(16000 / (1 + D / 18), airHz(D)));
   dry.gain.value = Math.max(0.08, 1 / (1 + D / 35)); wet.gain.value = Math.min(1.2, 0.35 + D / 120) * big;
-  dry.connect(dl); dl.connect(shotBus()); wet.connect(outdoor(a)); lease(dl, 10); lease(wet, 10);
+  dry.connect(dl);
+  // (to its side of you: a shot was heard dead ahead wherever it was)
+  if (at && D > 2) { const p = a.createStereoPanner(); p.pan.value = panOf(at); dl.connect(p); p.connect(shotBus()); lease(p, 10); } else dl.connect(shotBus());
+  wet.connect(outdoor(a)); lease(dl, 10); lease(wet, 10);
   return { dry, wet };
 }
 // noise through a filter, struck and dying away
@@ -307,18 +426,13 @@ function burst(a, t, dur, vol, f0, f1, q = 1, type = "bandpass") {
   s.connect(f); f.connect(g); g.connect(OUT || bus); s.start(t, Math.random() * 1.5); s.stop(t + dur + 0.02);
 }
 
-// where a sound comes from: quieter with distance, and to the left or right of where you're looking
-// ({x, z} in the world, or nothing for right beside you). Returns the node to connect into, and how loud.
-function placed(a, at, reach = 45) {
+// where a sound comes from: quieter with distance, to the left or right of the view, late and dulled by the air, and
+// partly the echo of the place ({x, z} in the world, or nothing for right beside you). Returns the node to connect
+// into, and how loud. (pw: how fast it falls away towards reach — Peacekeeper's footfalls go as 1.6)
+function placed(a, at, reach = 45, pw = 1.5) {
   if (!at || !window.__G || !window.__G.player) return { node: bus, k: 1 };
-  const G = window.__G, p = G.player.pos, dx = at.x - p.x, dz = at.z - p.z, d = Math.hypot(dx, dz);
-  const k = Math.max(0, 1 - d / reach) ** 1.5;
-  const yaw = G.player.yaw, rx = Math.cos(yaw), rz = -Math.sin(yaw);        // your right, along the ground
-  const pan = a.createStereoPanner(); pan.pan.value = Math.max(-0.85, Math.min(0.85, (dx * rx + dz * rz) / (d || 1)));
-  // far off, the top of it is lost in the trees
-  const lp = a.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 9000 - Math.min(1, d / reach) * 7000;
-  pan.connect(lp); lp.connect(bus); lease(lp, 12);
-  return { node: pan, k };
+  const d = shotDistance(at), k = Math.max(0, 1 - d / reach) ** pw;
+  return { node: route(a, d, panOf(at), bus), k, d };
 }
 // vowels as their first three formants (Hz, and how strong)
 const VOWELS = { a: [[800, 1], [1200, 0.5], [2600, 0.2]], ae: [[660, 1], [1700, 0.45], [2400, 0.2]], o: [[500, 1], [900, 0.4], [2400, 0.12]], e: [[450, 1], [2000, 0.4], [2700, 0.2]], u: [[350, 1], [800, 0.3], [2300, 0.08]] };
@@ -413,7 +527,7 @@ export const AUDIO = {
     let i = Math.floor(Math.random() * list.length); if (list.length > 1 && i === OLAST[ok]) i = (i + 1) % list.length; OLAST[ok] = i;
     const s = a.createBufferSource(), g = a.createGain(), t = a.currentTime + Math.max(0, delay);
     s.buffer = list[i]; s.playbackRate.value = high && !fem ? rnd(1.14, 1.2) : rnd(0.96, 1.03);
-    g.gain.value = 1.1 * vol * k; s.connect(g); g.connect(node); s.start(t);
+    g.gain.value = 1.1 * vol * k * LV.order; s.connect(g); g.connect(node); s.start(t);
     return list[i].duration / s.playbackRate.value;
   },
   // a footfall on whatever is underfoot: grass, leaves, dirt, stone, wood, snow, marsh.
@@ -427,11 +541,11 @@ export const AUDIO = {
     try { this._step(a, surface, vol, fast, heavy); if (kit && vol > 0.15 && Math.random() < 0.35) {
       // (wooden charge bottles against each other, a buckle: small dry clicks, a little after the foot lands)
       const t = a.currentTime + rnd(0.03, 0.09);
-      for (let i = 0, n = 1 + (Math.random() * 2 | 0); i < n; i++) burst(a, t + i * rnd(0.015, 0.04), 0.018, 0.022 * vol * rnd(0.5, 1), rnd(2400, 3800), 1800, 6);
+      for (let i = 0, n = 1 + (Math.random() * 2 | 0); i < n; i++) burst(a, t + i * rnd(0.015, 0.04), 0.018, 0.022 * vol * LV.step * 0.4 * rnd(0.5, 1), rnd(2400, 3800), 1800, 6);
     } } finally { OUT = null; }
   },
   _step(a, surface, vol, fast, heavy) {
-    const t = a.currentTime, k = vol * (fast ? 1.25 : 1) * (heavy ? 1.6 : 1), low = heavy ? 0.7 : 1;
+    const t = a.currentTime, k = vol * (fast ? 1.25 : 1) * (heavy ? 1.6 : 1) * LV.step, low = heavy ? 0.7 : 1;
     // (recorded: a man's boots on each ground, eight of each — a heavier man's a little lower, a running one's quicker)
     const rs = STEP_REC[surface];
     if (rs && recorded(a, rs[0], [[OUT || bus, rs[1] * k]], t, heavy ? [0.84, 0.93] : fast ? [0.98, 1.1] : [0.93, 1.06])) return;
@@ -517,9 +631,11 @@ export const AUDIO = {
     if (recorded(a, "cartCreak", [[bus, 0.65 * vol]], a.currentTime, [0.92, 1.06])) return;
     this.door(true, vol);
   },
-  door(open = true, vol = 1) {
+  // (at: where the door is, if it's given — heard from there, to its side and through the walls; else beside you)
+  door(open = true, vol = 1, at = null) {
     const a = ctx(); if (!a || vol < 0.01) return;
-    if (recorded(a, open ? "doorOpen" : "doorShut", [[bus, 0.55 * vol]], a.currentTime, [0.9, 1.08])) return;
+    const P = placed(a, at, 30); if (P.k * vol < 0.01) return;
+    if (recorded(a, open ? "doorOpen" : "doorShut", [[P.node, 0.55 * vol * P.k * (open ? LV.door.open : LV.door.shut)]], a.currentTime, [0.9, 1.08])) return;
     const t = a.currentTime, dur = open ? rnd(0.7, 1.0) : rnd(0.35, 0.5);
     const o = a.createOscillator(), g = a.createGain();
     o.type = "sawtooth";
@@ -601,12 +717,12 @@ export const AUDIO = {
   // of it is the echo. A pistol is the same, smaller: higher, shorter, less to come back.
   gunshot(vol = 1, at = null) {
     const a = ctx(); if (!a) return;
-    const small = vol < 0.85, D = shotDistance(at); let v = 0.55 * vol * Math.max(0.12, 1 - D / 260);   // (well under the cannon: room left above it)
+    const small = vol < 0.85, D = shotDistance(at); let v = 0.55 * vol * LV.gun * Math.max(0.12, 1 - D / 260);   // (well under the cannon: room left above it)
     // (a shot is the battle: one within a long musket shot is always heard, and further ones come before footsteps and
     //  cries — it was the first thing dropped, so in a crowded fight the muskets went silent unless you fired one)
     if (!room(D < 150 ? 1 : Math.max(0.6, 1 - D / 400))) return;
     const t = a.currentTime + D / 343 + (at ? 0 : 0);
-    const out = shotOut(a, D, 1);
+    const out = shotOut(a, D, 1, at);
     // (close by, the made shot — its crack is the better; far off, the recorded one, a real report rolling over the
     //  country; between 40 and 90 metres, the one fading into the other)
     const far = Math.min(1, Math.max(0, (D - 40) / 50));
@@ -631,9 +747,9 @@ export const AUDIO = {
   // for seconds after
   cannon(vol = 1, at = null) {
     const a = ctx(); if (!a) return;
-    const D = shotDistance(at); let v = vol * Math.max(0.3, 1 - D / 700);
+    const D = shotDistance(at); let v = vol * LV.gun * Math.max(0.3, 1 - D / 700);
     const t = a.currentTime + D / 343;
-    const out = shotOut(a, D, 1.6);
+    const out = shotOut(a, D, 1.6, at);
     // (made close by, recorded far off — the thunder of a distant gun — and the one into the other from 80 to 160 m)
     const far = Math.min(1, Math.max(0, (D - 80) / 80));
     if (far > 0 && recorded(a, "cannon", [[out.dry, 1.3 * v * far], [out.wet, 0.9 * v * far]], t, [0.94, 1.04])) { if (far >= 1) return; v *= 1 - far; }
@@ -652,7 +768,7 @@ export const AUDIO = {
   // a grenade bursting: its own sharp blast and the earth thrown up falling after (with no recording, a small cannon's)
   blast(vol = 1, at = null) {
     const a = ctx(); if (!a) return;
-    const D = shotDistance(at), v = vol * Math.max(0.25, 1 - D / 400), out = shotOut(a, D, 1.2);
+    const D = shotDistance(at), v = vol * LV.gun * Math.max(0.25, 1 - D / 400), out = shotOut(a, D, 1.2, at);
     if (!recorded(a, "nade", [[out.dry, 1.1 * v], [out.wet, 0.7 * v]], a.currentTime + D / 343, [0.92, 1.06])) this.cannon(0.42 * vol, at);
   },
   // loading: the ramrod down the barrel, a scrape and a knock
@@ -740,8 +856,8 @@ export const AUDIO = {
     // (the war cry: recorded, a few at once at most, a woman's or a boy's higher; with none loaded, none — the made-up
     //  one is gone with the rest)
     if (kind === "war") { if (!SBUF.war || liveCries >= 5 && k * vol < 0.7 || !room(Math.min(1, k * vol))) return; liveCries++; setTimeout(() => liveCries--, 1600);
-      if (high && recorded(a, "warF", [[node, 0.85 * vol * k]], a.currentTime + delay, [0.96, 1.06])) return;   // (a woman's own)
-      recorded(a, "war", [[node, 0.85 * vol * k]], a.currentTime + delay, high ? [1.2, 1.3] : [0.9, 1.07]); return; }
+      if (high && recorded(a, "warF", [[node, 0.85 * vol * k * LV.cry]], a.currentTime + delay, [0.96, 1.06])) return;   // (a woman's own)
+      recorded(a, "war", [[node, 0.85 * vol * k * LV.cry]], a.currentTime + delay, high ? [1.2, 1.3] : [0.9, 1.07]); return; }
     if (!room(Math.min(1, k * vol))) return;
     // (cries of their own kept to a few at once — beyond those, only a man right by you is heard: a hundred falling
     //  together was a wall of screaming over everything, and it crowded the muskets out)
@@ -928,8 +1044,8 @@ export const AUDIO = {
   clang(vol = 1, at = null) {
     const a = ctx(); if (!a) return;
     const { node, k } = placed(a, at, 55); if (k * vol < 0.02 || !room(k * vol)) return;
-    if (recorded(a, "clang", [[node, 0.75 * vol * k]], a.currentTime, [0.92, 1.1])) return;
-    const t = a.currentTime, f = rnd(430, 620), v = 0.2 * vol * k;
+    if (recorded(a, "clang", [[node, 0.75 * vol * k * LV.gun]], a.currentTime, [0.92, 1.1])) return;
+    const t = a.currentTime, f = rnd(430, 620), v = 0.2 * vol * k * LV.gun;
     for (const [m, g, d] of [[1, 1, 0.9], [2.76, 0.6, 0.7], [5.40, 0.4, 0.45], [8.93, 0.25, 0.3], [13.3, 0.14, 0.2], [1.51, 0.3, 1.1]]) {
       const o = a.createOscillator(), og = a.createGain(); o.type = "sine"; o.frequency.value = f * m * rnd(0.995, 1.005);
       og.gain.setValueAtTime(0.0001, t); og.gain.exponentialRampToValueAtTime(v * g, t + 0.003); og.gain.exponentialRampToValueAtTime(0.0001, t + d * rnd(0.8, 1.3));
@@ -977,7 +1093,7 @@ export const AUDIO = {
   // a crowd murmuring: a handful of voice-band noises, each swelling and falling
   murmur(on, vol = 1) {
     loop("murmur", on, a => {
-      const g = a.createGain(); g.gain.value = 0.0001; g.gain.setTargetAtTime(0.09 * vol, a.currentTime, 1.2); g.connect(bus);
+      const g = a.createGain(); g.gain.value = 0.0001; g.gain.setTargetAtTime(0.09 * vol * LV.bed.murmur, a.currentTime, 1.2); g.connect(bus);
       const stop = [];
       { const b = bed(a, "murmur", g, MURMUR_REC); if (b) return { g, stop: [b.s] }; }
       for (let i = 0; i < 5; i++) {
@@ -994,7 +1110,7 @@ export const AUDIO = {
   },
   water(on) {
     loop("water", on, a => {
-      const g = a.createGain(); g.gain.value = 0.0001; g.gain.setTargetAtTime(0.06, a.currentTime, 1); g.connect(bus);
+      const g = a.createGain(); g.gain.value = 0.0001; g.gain.setTargetAtTime(0.06 * LV.bed.harbour, a.currentTime, 1); g.connect(bus);
       // (recorded: the harbour's water slapping at the quay and the hulls)
       { const b = bed(a, "harbour", g, HARBOUR_REC); if (b) return { g, stop: [b.s] }; }
       const s = noiseSrc(a), f = a.createBiquadFilter(), lfo = a.createOscillator(), lg = a.createGain();
@@ -1008,7 +1124,7 @@ export const AUDIO = {
   rain(k, under = false) {
     const a = ctx(); if (!a) return;
     if (k <= 0.01) { loop("rain", false); return; }
-    const vol = 0.012 + k * 0.07;
+    const vol = (0.012 + k * 0.07) * LV.bed.rain;
     if (!loops.rain) loop("rain", true, a => {
       const g = a.createGain(); g.gain.value = 0.0001; g.connect(bus);
       // (recorded: light rain and a downpour, the one giving way to the other as it comes on, and the drumming on a roof)
@@ -1028,7 +1144,7 @@ export const AUDIO = {
     l.k = k;
     if (l.rec) {
       const t = a.currentTime, out = under ? 0 : 1, { L, Hv, R } = l.rec;
-      l.g.gain.setTargetAtTime(1, t, 0.8);
+      l.g.gain.setTargetAtTime(LV.bed.rain, t, 0.8);
       L.g.gain.setTargetAtTime(out * RAIN_REC.light * Math.min(1, k * 3) * (1 - 0.7 * k), t, 0.8);
       Hv.g.gain.setTargetAtTime(out * RAIN_REC.heavy * k ** 1.5, t, 0.8);
       R.g.gain.setTargetAtTime((1 - out) * RAIN_REC.roof * (0.25 + 0.75 * k), t, 0.8);
@@ -1387,7 +1503,7 @@ export const AUDIO = {
   //  recorded (art/sfx/cheer_*, mineblast_*, charge_*), heard from where they are ----
   big(kind, at = null, vol = 1) {
     const a = ctx(); if (!a) return false;
-    const D = shotDistance(at), v = vol * Math.max(0.25, 1 - D / 900), out = shotOut(a, D, kind === "mineblast" ? 2 : 1);
+    const D = shotDistance(at), v = vol * Math.max(0.25, 1 - D / 900), out = shotOut(a, D, kind === "mineblast" ? 2 : 1, at);
     return recorded(a, kind, [[out.dry, 1.2 * v], [out.wet, 0.7 * v]], a.currentTime + (kind === "cheer" ? 0 : D / 343), kind === "cheer" ? [0.93, 1.07] : [0.97, 1.03]);
   },
   // the score swelling (or sinking) to `vol` over `secs`, evenly to the ear, from wherever it is now

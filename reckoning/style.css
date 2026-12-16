@@ -2626,3 +2626,79 @@ img { -webkit-user-drag: none; user-drag: none; -webkit-user-select: none; user-
 .tm-tt em { font: 12px var(--sans); color: var(--ink-dim); opacity: 0.8; }
 .tm-tk { display: flex; gap: 6px; flex-wrap: wrap; }
 @media (max-width: 560px) { .tm-troop { flex-direction: column; } .tm-tv { flex-basis: auto; height: 240px; } }
+
+/* ---- the council (Nation tab), its picker, and a tribe lord's camp ---- */
+#lord { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: radial-gradient(ellipse at center, rgba(20, 10, 4, 0.25), rgba(0, 0, 0, 0.6)); z-index: 30; pointer-events: auto; }
+#lord.hidden { display: none; }
+.lord-win { width: min(760px, calc(100vw - 32px)); max-height: calc(100vh - 32px); overflow: auto; position: relative; }
+.port { flex: none; width: 96px; height: 120px; border-radius: 3px; padding: 0; cursor: pointer; position: relative;
+  background: radial-gradient(ellipse at 40% 35%, #f3e6c4 0%, #d9c39a 55%, #b89d6e 100%) center / cover no-repeat;
+  border: 1px solid rgba(59, 38, 18, 0.6) !important; box-shadow: inset 0 0 0 3px rgba(246, 236, 208, 0.7), inset 0 0 0 4px rgba(59, 38, 18, 0.35), 0 2px 6px rgba(0, 0, 0, 0.25) !important; }
+.port.drawn { background-color: #d9c39a; background-size: cover; background-position: center; }
+.port.drawn::after { content: ""; position: absolute; inset: 0; border-radius: 3px; background: radial-gradient(ellipse at center, transparent 55%, rgba(60, 36, 14, 0.35) 100%); pointer-events: none; }
+.port.empty { display: flex; align-items: center; justify-content: center; background: repeating-linear-gradient(135deg, rgba(107, 82, 52, 0.08) 0 6px, transparent 6px 12px), rgba(246, 236, 208, 0.5) !important;
+  border: 2px dashed rgba(107, 82, 52, 0.55) !important; box-shadow: none !important; transition: background-color 0.15s, transform 0.15s; }
+.port.empty span { font: 44px/1 var(--serif); color: rgba(107, 82, 52, 0.7); }
+.port.empty:hover { background-color: rgba(246, 236, 208, 0.85) !important; transform: translateY(-1px); }
+.port.empty:hover span { color: var(--gold); }
+.council { display: grid; grid-template-columns: repeat(auto-fit, minmax(330px, 1fr)); gap: 10px; }
+.council-none { font: italic 14px/1.5 var(--serif); color: var(--ink-dim); }
+.office { display: flex; gap: 14px; padding: 12px; background: rgba(255, 250, 235, 0.35); border: 1px solid rgba(59, 38, 18, 0.25); border-radius: 3px; }
+.office.empty { background: rgba(255, 250, 235, 0.18); }
+.of-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.of-title { font: 600 10px/1 var(--sans); letter-spacing: 0.22em; text-transform: uppercase; color: var(--gold); }
+.of-name { font: 22px/1.15 var(--serif); color: var(--ink); }
+.of-name .tag, .pk-name .tag { display: inline-block; vertical-align: middle; margin-left: 6px; padding: 1px 7px; font: 600 10px var(--sans); color: var(--ink-dim); background: rgba(107, 82, 52, 0.14); border-radius: 8px; cursor: help; }
+.pk-name .tag.on { color: #f6ecd0; background: var(--gold); }
+.of-does { font: italic 13px/1.35 var(--serif); color: var(--ink-dim); }
+.of-effs { display: flex; flex-wrap: wrap; gap: 4px; }
+.of-effs .eff { font: 600 12px var(--sans); color: #3d5a2a; background: rgba(110, 150, 80, 0.16); border: 1px solid rgba(80, 120, 60, 0.25); padding: 2px 7px; border-radius: 2px; }
+.of-effs .eff i { font-weight: 400; color: var(--ink-dim); }
+.of-effs .eff.dim { color: var(--ink-dim); background: none; border-style: dashed; font-weight: 400; }
+.of-acts { display: flex; gap: 6px; margin-top: 4px; }
+.of-body > .btn, .of-acts .btn { align-self: flex-start; padding: 5px 12px !important; font-size: 14px !important; }
+.picker-head { display: flex; gap: 16px; align-items: flex-start; margin-bottom: 12px; }
+.picker-head .gov-sub { display: block; margin-top: 4px; font-size: 14px; }
+.picks { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 8px; }
+.gov-win button.pick { display: flex; gap: 12px; text-align: left; padding: 10px !important; cursor: pointer; font: inherit !important; font-variant: normal !important; letter-spacing: 0 !important;
+  background: rgba(255, 250, 235, 0.4) !important; border: 1px solid rgba(59, 38, 18, 0.25) !important; box-shadow: none !important; border-radius: 3px !important; transition: transform 0.12s, border-color 0.12s, background 0.12s; }
+.gov-win button.pick:hover { transform: translateY(-1px); border-color: var(--gold) !important; background: rgba(255, 250, 235, 0.75) !important; }
+.gov-win button.pick.cur { border-color: var(--gold) !important; box-shadow: inset 0 0 0 1px var(--gold) !important; }
+.pick .port { width: 76px; height: 96px; cursor: inherit; }
+.pk-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.pk-name { font: 19px/1.15 var(--serif); color: var(--ink); }
+.pk-job { font: 600 11px var(--sans); letter-spacing: 0.06em; color: var(--ink-dim); }
+.pk-sk { font: 12px var(--sans); color: var(--ink); }
+.pk-temper { font: italic 12px/1.3 var(--serif); color: var(--ink-dim); }
+.lord-top { display: flex; gap: 16px; align-items: flex-start; }
+.lord-top .port { width: 120px; height: 150px; cursor: default; }
+.lord-id { flex: 1; min-width: 0; }
+.lord-name { font: 30px/1.1 var(--serif); font-variant: small-caps; color: var(--ink); }
+.lord-tribe { font: italic 16px var(--serif); color: var(--gold); margin-top: 2px; }
+.lord-blurb { font: 14px/1.45 var(--serif); color: var(--ink-dim); margin-top: 8px; }
+.lord-banner { flex: none; width: 44px; height: 92px; margin-top: 4px; background: linear-gradient(180deg, var(--c1) 0 44%, var(--c2) 44% 56%, var(--c1) 56%);
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 84%, 0 100%); box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.3); filter: saturate(0.85); }
+.lord-say { margin: 14px 0 4px; padding: 10px 14px; font: italic 17px/1.45 var(--serif); color: var(--ink); background: rgba(255, 250, 235, 0.4); border-left: 3px solid var(--gold); }
+.lord-offer { display: grid; grid-template-columns: 1.1fr 1fr 1fr 1fr; gap: 8px; }
+.lord-offer.off { opacity: 0.55; }
+.lord-offer > div { padding: 8px 10px; background: rgba(255, 250, 235, 0.35); border: 1px solid rgba(59, 38, 18, 0.2); border-radius: 3px; }
+.lo-kind b { display: block; font: 20px/1.1 var(--serif); color: var(--ink); font-weight: 400; }
+.lo-kind span { font: italic 13px var(--serif); color: var(--ink-dim); }
+.lo-cell .k { font: 600 10px/1 var(--sans); letter-spacing: 0.18em; text-transform: uppercase; color: var(--gold); }
+.lo-cell .v { font: 21px/1.2 var(--serif); color: var(--ink); margin-top: 4px; }
+.lo-cell .v s { color: var(--ink-dim); font-size: 15px; }
+.lo-cell .n { font: italic 12px/1.3 var(--serif); color: var(--ink-dim); }
+.lord-hire { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 12px; }
+.stepper { display: inline-flex; align-items: center; border: 1px solid rgba(59, 38, 18, 0.45); border-radius: 2px; overflow: hidden; }
+.mc-win .stepper button { width: 34px; height: 34px; padding: 0 !important; font: 20px/1 var(--serif) !important; box-shadow: none !important; border: 0 !important; border-radius: 0 !important; }
+.mc-win .stepper button:disabled { opacity: 0.35; cursor: default; }
+.stepper span { min-width: 38px; text-align: center; font: 20px var(--serif); color: var(--ink); }
+.lord-purse { font: italic 13px var(--serif); color: var(--ink-dim); }
+.mc-win .btn:disabled { opacity: 0.45; cursor: default; }
+.lord-flash { margin-top: 8px; font: 600 13px var(--sans); color: #9a2b1c; }
+.lord-acts { display: flex; justify-content: flex-end; margin-top: 14px; }
+@media (max-width: 640px) { .lord-offer { grid-template-columns: 1fr 1fr; } .lord-banner { display: none; } }
+.gov-win .of-acts .btn, .gov-win .of-body > .btn, .gov-win .picker-head .btn { width: auto !important; flex: none; }
+.lord-win .lord-hire .btn, .lord-win .lord-acts .btn { width: auto !important; }
+.gov-win .of-acts .btn, .gov-win .of-body > .btn, .gov-win .picker-head .btn, .lord-win .lord-hire .btn, .lord-win .lord-acts .btn { min-width: 0; }
+.lord-win .lord-acts .btn { min-width: 180px; }

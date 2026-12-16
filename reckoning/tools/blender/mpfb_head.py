@@ -2,6 +2,7 @@
 teeth and hair are CC0, the ARKit face units and visemes too), to stand in for the modelled head on their rig.
 
     blender -b -P reckoning/tools/blender/mpfb_head.py -- sister [--preview out.png] [--blend out.blend]
+    blender -b -P reckoning/tools/blender/mpfb_head.py -- m1 --glb reckoning/models/faces/m1.glb   (a crowd face)
 
 Needs the MPFB extension and the MakeHuman system assets, faceunits01 and visemes02 installed into MPFB's user data.
 Builds the whole person, then keeps the head and neck (and the eyes, brows, lashes, teeth, tongue and hair on it),
@@ -54,7 +55,69 @@ CAST = {
                    hair="rehmanpolanski_hair_bun_brown",
                    targets={"nose-scale-vert-incr": 0.3, "head-round": 0.4, "mouth-scale-horiz-decr": 0.2}),
 }
-P = CAST[NAME]
+# the crowd's faces: everyone without a face of their own — townsfolk, settlers, soldiers, raiders, bots and the other
+# players — gets one of these, picked by the game (js/face.js) for their sex, age and skin. Each man carries a
+# moustache and a beard of his own, which the game keeps or leaves off as the man is bearded or not. Lighter than the
+# cast's: only the face shapes the game plays (blinks, glances, the brows and smile at rest, the visemes), and their
+# textures kept apart in models/faces/, shared between them (see CROWD_TEX below)
+def race(eu, af=0.0, asi=0.0):
+    return {"caucasian": eu, "african": af, "asian": asi}
+
+
+def cph(g, age, weight=0.5, muscle=0.5, rc=None):
+    d = ph(g, age, weight, muscle); d["race"] = rc or race(1.0); return d
+
+
+CROWD = {
+    "m1": dict(ph=cph(1.0, 0.42, 0.4, 0.5), skin="young_caucasian_male", iris="grey", brows="eyebrow010", lashes="eyelashes02", hair="short02",
+               beards=["rehmanpolanski_beard_viking", "rehmanpolanski_moustache_viking"], age="young",
+               targets={"head-oval": 0.3, "nose-scale-vert-incr": 0.2, "l-cheek-bones-incr": 0.25, "r-cheek-bones-incr": 0.25, "chin-prominent-incr": 0.2}),
+    "m2": dict(ph=cph(1.0, 0.46, 0.5, 0.6), skin="toigo_light_skin_male_bronze", iris="brown", brows="eyebrow007", lashes="eyelashes02", hair="short04",
+               beards=["grinsegold_beard_sigmund_wip", "rehmanpolanski_moustache_viking"], age="young",
+               targets={"head-square": 0.4, "nose-width2-incr": 0.25, "chin-width-incr": 0.3, "mouth-lowerlip-volume-incr": 0.2}),
+    "m3": dict(ph=cph(1.0, 0.6, 0.7, 0.55), skin="middleage_caucasian_male", iris="brownlight", brows="eyebrow011", lashes="eyelashes02", hair="short01",
+               beards=["rehmanpolanski_beard_viking", "rehmanpolanski_moustache_viking"], age="mid",
+               targets={"head-round": 0.4, "nose-scale-depth-incr": 0.2, "nose-flaring-incr": 0.3, "l-eye-height2-decr": 0.15, "r-eye-height2-decr": 0.15}),
+    "m4": dict(ph=cph(1.0, 0.58, 0.42, 0.65), skin="middleage_caucasian_male", iris="blue", brows="eyebrow009", lashes="eyelashes02", hair="short01",
+               beards=["rehmanpolanski_beard_viking", "rehmanpolanski_moustache_viking"], age="mid",
+               targets={"head-oval": 0.4, "nose-hump-incr": 0.4, "nose-scale-vert-incr": 0.3, "chin-jaw-drop-incr": 0.2, "l-cheek-bones-incr": 0.4, "r-cheek-bones-incr": 0.4}),
+    "m5": dict(ph=cph(1.0, 0.74, 0.55, 0.5), skin="jartur69_middleage_slavic_male_with_genitals_and_beard", iris="green", brows="eyebrow012", lashes="eyelashes02", hair="short04",
+               beards=["grinsegold_beard_sigmund_wip", "rehmanpolanski_moustache_viking"], age="mid",
+               targets={"head-square": 0.3, "nose-scale-vert-incr": 0.35, "nose-width2-incr": 0.2, "mouth-scale-horiz-decr": 0.15}),
+    "m6": dict(ph=cph(1.0, 0.9, 0.45, 0.4), skin="old_caucasian_male", iris="lightblue", brows="eyebrow006", lashes="eyelashes02", hair="short01",
+               beards=["rehmanpolanski_beard_viking", "rehmanpolanski_moustache_viking"], age="old",
+               targets={"head-oval": 0.25, "nose-scale-vert-incr": 0.45, "nose-hump-incr": 0.3, "l-cheek-bones-incr": 0.35, "r-cheek-bones-incr": 0.35}),
+    "m7": dict(ph=cph(1.0, 0.52, 0.5, 0.55, race(0.6, 0.1, 0.3)), skin="young_caucasian_male2", iris="brown", brows="eyebrow008", lashes="eyelashes02", hair="short02",
+               beards=["grinsegold_beard_sigmund_wip", "rehmanpolanski_moustache_viking"], age="young",
+               targets={"nose-hump-incr": 0.5, "nose-scale-vert-incr": 0.3, "head-oval": 0.3, "chin-prominent-incr": 0.2}),
+    "m8": dict(ph=cph(1.0, 0.55, 0.5, 0.6, race(0.2, 0.8, 0.0)), skin="middleage_african_male", iris="brown", brows="eyebrow009", lashes="eyelashes02", hair="short02",
+               beards=["rehmanpolanski_beard_viking", "rehmanpolanski_moustache_viking"], age="mid", dark=True,
+               targets={"head-round": 0.2, "chin-width-incr": 0.2}),
+    "m9": dict(ph=cph(1.0, 0.82, 0.62, 0.45), skin="jartur69_old_slavic_male_with_genitals_and_beard", iris="grey", brows="eyebrow011", lashes="eyelashes02", hair="short04",
+               beards=["rehmanpolanski_beard_viking", "rehmanpolanski_moustache_viking"], age="old",
+               targets={"head-round": 0.35, "nose-scale-horiz-incr": 0.3, "nose-flaring-incr": 0.3, "chin-jaw-drop-incr": 0.2}),
+    # (the men of the Woodlands' nations: no beard, the head shaved or the hair their outfit's own — see face.js)
+    "n1": dict(ph=cph(1.0, 0.45, 0.4, 0.65, race(0.35, 0.05, 0.6)), skin="young_asian_male", iris="brown", brows="eyebrow001", lashes="eyelashes02", hair=None,
+               age="young", native=True, targets={"l-cheek-bones-incr": 0.6, "r-cheek-bones-incr": 0.6, "nose-hump-incr": 0.4, "head-oval": 0.3, "chin-prominent-incr": 0.3}),
+    "n2": dict(ph=cph(1.0, 0.62, 0.5, 0.6, race(0.3, 0.05, 0.65)), skin="middleage_asian_male", iris="brown", brows="eyebrow009", lashes="eyelashes02", hair=None,
+               age="mid", native=True, targets={"l-cheek-bones-incr": 0.5, "r-cheek-bones-incr": 0.5, "nose-scale-vert-incr": 0.35, "head-square": 0.3}),
+    "f1": dict(ph=cph(0.0, 0.4, 0.4), skin="young_caucasian_female", iris="blue", brows="eyebrow001", lashes="eyelashes01", hair="rehmanpolanski_hair_bun_brown", age="young",
+               targets={"head-oval": 0.35, "nose-scale-vert-decr": 0.2, "mouth-lowerlip-volume-incr": 0.3, "l-cheek-bones-incr": 0.3, "r-cheek-bones-incr": 0.3}),
+    "f2": dict(ph=cph(0.0, 0.45, 0.5), skin="toigo_light_skin_female_freckles", iris="green", brows="eyebrow002", lashes="eyelashes01", hair="ponytail01", age="young",
+               targets={"head-round": 0.3, "nose-width2-incr": 0.15, "chin-prominent-decr": 0.2}),
+    "f3": dict(ph=cph(0.0, 0.58, 0.55), skin="middleage_caucasian_female", iris="brownlight", brows="eyebrow003", lashes="eyelashes01", hair="rehmanpolanski_hair_bun_brown", age="mid",
+               targets={"head-square": 0.25, "nose-hump-incr": 0.3, "nose-scale-vert-incr": 0.2, "mouth-scale-horiz-decr": 0.15}),
+    "f4": dict(ph=cph(0.0, 0.64, 0.68), skin="middleage_caucasian_female", iris="grey", brows="eyebrow004", lashes="eyelashes01", hair="ponytail01", age="mid",
+               targets={"head-round": 0.45, "nose-width2-incr": 0.25, "l-cheek-bones-incr": 0.2, "r-cheek-bones-incr": 0.2}),
+    "f5": dict(ph=cph(0.0, 0.86, 0.55), skin="old_caucasian_female", iris="blue", brows="eyebrow003", lashes="eyelashes01", hair="rehmanpolanski_hair_bun_brown", age="old",
+               targets={"head-oval": 0.3, "nose-scale-vert-incr": 0.3, "mouth-scale-horiz-decr": 0.1}),
+    "f6": dict(ph=cph(0.0, 0.5, 0.5, 0.5, race(0.25, 0.75, 0.0)), skin="middleage_african_female", iris="brown", brows="eyebrow001", lashes="eyelashes01", hair="rehmanpolanski_hair_bun_brown",
+               age="mid", dark=True, targets={"head-oval": 0.2, "l-cheek-bones-incr": 0.3, "r-cheek-bones-incr": 0.3}),
+    "f7": dict(ph=cph(0.0, 0.5, 0.42, 0.5, race(0.35, 0.05, 0.6)), skin="young_asian_female", iris="brown", brows="eyebrow002", lashes="eyelashes01", hair="rehmanpolanski_hair_bun_brown",
+               age="young", native=True, targets={"l-cheek-bones-incr": 0.5, "r-cheek-bones-incr": 0.5, "head-oval": 0.3}),
+}
+CROWD_ON = NAME in CROWD
+P = CROWD[NAME] if CROWD_ON else CAST[NAME]
 DATA = os.path.expanduser("~/Library/Application Support/Blender/5.2/extensions/.user/blender_org/mpfb/data")
 
 
@@ -155,6 +218,11 @@ FACE = set("""browDownLeft browDownRight browInnerUp browOuterUpLeft browOuterUp
   viseme_CH viseme_DD viseme_E viseme_FF viseme_I viseme_O viseme_PP viseme_RR viseme_SS viseme_TH viseme_U viseme_aa viseme_kk
   viseme_nn""".split())
 # where the game's head has its eyes (Blender's frame: up +Z, front -Y), and how far below them the neck goes into the collar
+# (a crowd face: only those the game plays — see liveFace in js/face.js)
+CROWD_FACE = set("""eyeBlinkLeft eyeBlinkRight eyeSquintLeft eyeSquintRight browInnerUp mouthSmileLeft mouthSmileRight jawOpen
+  viseme_CH viseme_DD viseme_E viseme_FF viseme_I viseme_O viseme_PP viseme_RR viseme_SS viseme_TH viseme_U viseme_aa viseme_kk
+  viseme_nn""".split())
+if CROWD_ON: FACE = FACE & CROWD_FACE
 EYES_AT = {"jakob": Vector((0.0, 0.0205, 1.645))}   # (he stoops: his head further forward over his chest; the rest as below)
 EYES_AT_ALL = Vector((0.0, -0.0755, 1.645))
 NECK_BELOW = 0.26
@@ -193,6 +261,42 @@ def shift(o, fn):
     if o.data.shape_keys:
         for k in o.data.shape_keys.key_blocks:
             for i in range(len(d)): k.data[i].co += d[i]
+
+
+# a crowd face's textures: each saved once into models/faces/ under the asset's own name, and shared by every face that
+# uses it — the skin, the eyes, the hair and beards — at the size a face in a crowd needs
+CROWD_TEX = {"skin": 2048, "hair": 1024, "beard": 1024, "tash": 512, "eyes": 512, "brows": 256, "lashes": 256, "teeth": 512, "tongue": 256}
+
+
+def crowd_tex(part, img):
+    import re
+    src = bpy.path.abspath(img.filepath)
+    stem = re.sub(r"[^a-z0-9]+", "_", os.path.splitext(os.path.basename(src))[0].lower()).strip("_")
+    alpha = part in ("hair", "beard", "tash", "brows", "lashes", "eyes")
+    name = f"{part}_{stem}.{'png' if alpha else 'jpg'}"
+    dst = os.path.join(FACES, name)
+    if not os.path.exists(dst):
+        c = bpy.data.images.load(src); c.pixels[0]
+        sz = CROWD_TEX.get(part, 1024)
+        if c.size[0] > sz: c.scale(sz, max(1, round(c.size[1] * sz / c.size[0])))
+        c.file_format = "PNG" if alpha else "JPEG"
+        if alpha: c.save(filepath=dst)
+        else: c.save(filepath=dst, quality=86)
+        log("texture", name, c.size[:])
+    return name
+
+
+def crowd_note(out, tex):
+    """The face's entry in models/faces/faces.json: who it suits, and its textures."""
+    import json
+    f = os.path.join(FACES, "faces.json")
+    j = json.load(open(f)) if os.path.exists(f) else {"_help": "Made by tools/blender/mpfb_head.py; read by js/face.js", "heads": {}}
+    j["heads"][NAME] = {"file": os.path.basename(out), "sex": "f" if P["ph"]["gender"] < 0.5 else "m", "age": P.get("age", "mid"),
+                        "dark": bool(P.get("dark")), "native": bool(P.get("native")), "hair": P.get("hair"), "tex": tex}
+    json.dump(j, open(f, "w"), indent=1, sort_keys=True)
+
+
+FACES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "models", "faces")
 
 
 def export(body, out):
@@ -234,11 +338,14 @@ def export(body, out):
     off = EYES_AT.get(NAME, EYES_AT_ALL) - ec
     for o in meshes: shift(o, lambda v: off)
     # plain materials the glTF carries: the colour texture (and its alpha, for brows, lashes and hair); the game shades them
+    tex = {}
     parts = [("high-poly", "eyes"), ("eyebrow", "brows"), ("eyelash", "lashes"), ("teeth", "teeth"), ("tongue", "tongue")]
     for o in meshes:
         part = "skin" if o is body else next((v for k, v in parts if k in o.name), "hair")
         if any(w in o.name.lower() for w in ("beard", "moustache")):
             nb = sum(1 for x in meshes if x.name.startswith(f"{NAME}_head_beard")); part = "beard" + (str(nb + 1) if nb else "")
+            # (a crowd man's moustache and beard apart, so the game can keep either)
+            if CROWD_ON: part = "tash" if "moustache" in o.name.lower() else "beard"
         img = None
         for sl in o.material_slots:
             if sl.material and sl.material.node_tree:
@@ -248,6 +355,10 @@ def export(body, out):
         try: m.use_nodes = True
         except Exception: pass
         nt = m.node_tree; bsdf = nt.nodes.get("Principled BSDF")
+        if CROWD_ON:
+            if img: tex[part] = crowd_tex(part, img)
+            o.data.materials.clear(); o.data.materials.append(m); o.name = o.data.name = f"{NAME}_head_{part}"
+            continue
         if img and part not in ("brows", "lashes", "hair", "eyes") and not part.startswith("beard") and not img.filepath.lower().endswith(".jpg"):
             # (no see-through in it: stored as a JPEG, a sixth of the PNG)
             jp = os.path.join(bpy.app.tempdir or "/tmp", f"{NAME}_head_{part}.jpg")
@@ -264,7 +375,8 @@ def export(body, out):
         o.data.materials.clear(); o.data.materials.append(m)
         o.name = o.data.name = f"{NAME}_head_{part}"
     bpy.ops.export_scene.gltf(filepath=out, export_format="GLB", export_morph=True, export_morph_normal=False, export_apply=True,
-                              export_animations=False, export_yup=True, export_image_format="AUTO")
+                              export_animations=False, export_yup=True, export_image_format="NONE" if CROWD_ON else "AUTO")
+    if CROWD_ON: crowd_note(out, tex)
     tot = sum(len(o.data.vertices) for o in meshes)
     log("exported", out, tot, "verts,", len(FACE), "face shapes,", round(os.path.getsize(out) / 1e6, 1), "MB")
 

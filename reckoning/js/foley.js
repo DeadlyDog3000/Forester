@@ -841,6 +841,9 @@ const RECORDED = { neigh: [5, "horse"], horseScream: [4, "horse"], snort: [4, "h
   elephant: [3, "foley", 0.9], lion: [3, "foley", 0.53], tiger: [3, "foley", 0.67], bear: [3, "foley", 0.38], wolfHowl: [3, "foley", 0.4], monkey: [3, "foley", 0.63], camel: [3, "foley", 0.44], bison: [3, "foley", 0.56], moose: [3, "foley", 0.43], reindeer: [3, "foley", 0.57], zebra: [3, "foley", 0.45], goat: [3, "foley", 0.46], fox: [3, "foley", 0.41], penguin: [3, "foley", 0.55] }, heard = {}, hearing = {};
 // (how much louder a sound's recordings are played than its made ones: 1 till they're heard)
 const lift = name => heard[name] ? (RECORDED[name][2] || 1) : 1;
+// (and against the rest of the game's sound, as Peacekeeper's are levelled: the work and the things handled about 3 dB
+//  under your own shot, the small ones a few under that — measured offline; audio.js, LV)
+const TRIM = { chop: 1.4, hammer: 1.4, dig: 0.78, coin: 2.1, pickup: 2.1 };
 function recorded(a, name) {
   if (heard[name]) return heard[name];
   if (!hearing[name]) { hearing[name] = true; const list = [], [n, dir] = RECORDED[name];
@@ -869,15 +872,18 @@ function play(name, { vol = 1, rate = [0.95, 1.05], at = null, reach = 50 } = {}
   const list = bufs(name); if (!list) return;
   let i = Math.floor(Math.random() * list.length); if (list.length > 1 && i === lastIdx[name]) i = (i + 1) % list.length; lastIdx[name] = i;
   const src = a.createBufferSource(); src.buffer = list[i]; src.playbackRate.value = rand(rate[0], rate[1]);
-  vol *= lift(name);
+  vol *= lift(name) * (TRIM[name] || 1);
   const g = a.createGain(); g.gain.value = vol;
   src.connect(g);
   let last = g;
-  const G = window.__G;
+  const G = window.__G, S = window.__space;
   if (at && G && G.player) {
     const p = G.player.pos, dx = at.x - p.x, dz = at.z - p.z, dist = Math.hypot(dx, dz);
     const k = Math.max(0, 1 - dist / reach) ** 1.5; if (k <= 0.005) return;
     g.gain.value = vol * k;
+    // (from where it is, as every placed sound in the game: to its side of the view, late by its distance, its top
+    //  dulled by the air, and partly the echo of the place — audio.js, route)
+    if (S) { g.connect(S.route(a, dist, S.panOf(at), out, { len: list[i].duration + 2 })); src.onended = () => { try { g.disconnect(); } catch (e) {} }; src.start(); return; }
     const yaw = G.player.yaw, pan = a.createStereoPanner();
     pan.pan.value = Math.max(-0.85, Math.min(0.85, (dx * Math.cos(yaw) - dz * Math.sin(yaw)) / (dist || 1)));
     const lp = a.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 12000 - Math.min(1, dist / reach) * 9500;

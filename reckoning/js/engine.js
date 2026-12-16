@@ -9,7 +9,7 @@
 import "./keys.js";   // (first: your own keys turned into the game's before anything else hears them)
 import { SHADOW_SOFT } from "./aaa.js";   // (the finer light: soft shadows, light through leaves)
 import { Motes } from "./motes.js";   // (dust in the sunlight)
-import "./face.js";   // (real faces, where one has been made: sets FACE.fit in models.js)
+import { crowdFaces } from "./face.js";   // (real faces: sets FACE.fit and FACE.person in models.js; crowdFaces, the crowd's near the eye)
 import { THREE, renderer, camera, clamp, lerp, angDiff, makeSky, flicker, MAT, AUTO_FULL, noSnow, RELIEF, RIM, INDOOR_K, TIME_UNI, addDetail, ownGrain, NOTCH_M, NOTCH_P, FLAMES, ENVK, FIREDAY, WET, SKYLIT, SKYENV, setSkyEnv, CANOPY } from "./core.js";
 import { Billboards } from "./billboards.js";
 import { renderFrame, post, warmViews, warmOnce } from "./post.js";
@@ -3280,6 +3280,8 @@ export function frame(dt, skipRender) {
     //  go through all of it again straight after — in a battle, sixteen thousand things)
     // (one made a frame — all of them while a new place is still settling, before its first look round: see warmViews)
     if (G.world && G.world.actors) { let make = true; for (const a of G.world.actors) { eyesFor(a, camera.position); if (a !== G.player && a.person && a.root && a.person.root && !G.arena) { const p = a.root.position, d2 = (p.x - camera.position.x) ** 2 + (p.z - camera.position.z) ** 2; if (rigLod(a.person, d2 > (a.person._lod && a.person._lod.far ? 144 : 196), make)) { make = G.warmViews > 0; a._cast = null; a._shT = 0; } } } }
+    // (the crowd's real faces, on for the nearest few: see face.js)
+    try { crowdFaces(G.world && G.world.actors, G.player, camera, dt, G.settings && G.settings.quality); } catch (e) { console.warn("faces", e); }
     lodGuns(camera.position, G.scene);
     const placed = reflectWater(renderer, G.scene, camera);
     if (placed) G.scene.matrixWorldAutoUpdate = false;

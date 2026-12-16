@@ -237,6 +237,7 @@ export class Camps {
       const mb = w.mapBounds; if (mb && (x < mb.x0 + 18 || x > mb.x1 - 18 || z < mb.z0 + 18 || z > mb.z1 - 18)) continue;
       if (w.anyRoadDist && w.anyRoadDist(x, z).d < 12) continue;
       if (others.some(o => Math.hypot(o.x - x, o.z - z) < 40)) continue;
+      if (w.tribes && w.tribes.camps.some(o => Math.hypot(o.x - x, o.z - z) < 45)) continue;   /* (nor by a tribe's camp) */
       if (w.cave && w.cave.mouthAt && Math.hypot(w.cave.mouthAt.x - x, w.cave.mouthAt.z - z) < 25) continue;
       if (w.burner && Math.hypot(w.burner.camp.x - x, w.burner.camp.z - z) < 30) continue;
       if (Math.hypot(POND.x - x, POND.z - z) < POND.r * 1.3 + 16) continue;                  // (nor at the pond)

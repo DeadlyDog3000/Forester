@@ -29,6 +29,7 @@ export const SKILLS = [
   { id: "fighting", name: "Fighting", desc: "Strikes harder hand to hand" },
   { id: "marksmanship", name: "Marksmanship", desc: "Shoots harder" },
   { id: "cooking", name: "Cooking", desc: "Cooks better meals (an eatery's are as good as its cook)" },
+  { id: "diplomacy", name: "Diplomacy", desc: "Talks a better bargain with the tribes, as the settlement's ambassador" },
 ];
 export const SKILL_NAME = Object.fromEntries(SKILLS.map(s => [s.id, s.name]));
 export const SKILL_MAX = 100;
@@ -72,7 +73,7 @@ export const temperArm = p => p.temper === "stout" || p.mark === "hardened" ? 1.
 // Everyone from before there were skills gets them on first sight, the same every time (from their seed):
 // all eleven at one, the skill of their work already a little way up, a temperament for life.
 export function ensurePerson(p) {
-  if (p.sk && p.temper && p.faith) return p;
+  if (p.sk && p.temper && p.faith) return rollDip(p);
   const r = rng((p.seed || p.name.length * 97) + 17);
   p.sk ??= {};
   if (!p.child) {
@@ -84,6 +85,13 @@ export function ensurePerson(p) {
   }
   p.temper ??= TEMPERS[Math.floor(r() * TEMPERS.length)].id;
   p.faith ??= rollFaith(p.seed || 1);
+  return rollDip(p);
+}
+// (diplomacy came later than the rest: everyone grown is born with a little of it, more or less as they're made)
+function rollDip(p) {
+  if (p.child || p.dip != null) return p;
+  const r = rng((p.seed || p.name.length * 97) + 4099);
+  p.dip = 1; p.sk ??= {}; if (!p.sk.diplomacy) p.sk.diplomacy = 1 + Math.floor(r() * r() * 30);
   return p;
 }
 
@@ -161,3 +169,25 @@ export function moodOf(town, p) {
   if (v < 40 && town.S.people.some(q => q !== p && !q.child && faithOf(q) === "muslim")) v += add(2, "zakat");
   return { value: Math.max(0, Math.min(100, Math.round(v))), why };
 }
+
+// ---- the council: a governor and an ambassador, chosen from the settlement's people once a town hall stands ----
+// The governor looks over every trade with what they know of it: each load or harvest brought in gains up to one more
+// of what it brings, as much of that one as they are a master of the trade (a hundred in it, the whole of the one).
+export const RES_SKILL = { store: "woodcutting", stone: "quarrying", ore: "quarrying", copperore: "quarrying", tinore: "quarrying",
+  planks: "crafting", bricks: "crafting", bread: "crafting", leather: "crafting", rye: "farming", meat: "hunting", hide: "hunting",
+  iron: "smithing", copper: "smithing", tin: "smithing", bronze: "smithing", tools: "smithing", spears: "smithing", swords: "smithing", maces: "smithing" };
+export const RES_NAME = { store: "logs", stone: "stone", ore: "iron ore", copperore: "copper ore", tinore: "tin ore", planks: "planks", bricks: "bricks",
+  bread: "bread", leather: "leather", rye: "rye", meat: "meat", hide: "hides", iron: "iron", copper: "copper", tin: "tin", bronze: "bronze", tools: "tools" };
+const TEMPER_GOV = { industrious: 1.15, idle: 0.75, even: 1.05, hot: 0.95, grasping: 0.9, generous: 1 };
+// what the governor adds to one load of `res` (0 to 1)
+export function govBonus(p, res) {
+  if (!p) return 0;
+  const sk = RES_SKILL[res]; if (!sk) return 0;
+  return Math.max(0, Math.min(1, skillLvl(p, sk) / SKILL_MAX * (TEMPER_GOV[p.temper] || 1)));
+}
+// the ambassador's standing with the tribes: their diplomacy, warmed or chilled by their nature (0 to 100)
+const TEMPER_DIP = { generous: 12, even: 10, gregarious: 8, hot: -12, grasping: -10, solitary: -8, timid: -4, stout: 3 };
+export function dipScore(p) { return !p ? 0 : Math.max(0, Math.min(SKILL_MAX, skillLvl(p, "diplomacy") + (TEMPER_DIP[p.temper] || 0))); }
+// how much less the tribes ask through them: up to two-fifths off at a hundred
+export const AMB_MAX_OFF = 0.4;
+export const ambDiscount = p => !p ? 0 : Math.round(dipScore(p) / SKILL_MAX * AMB_MAX_OFF * 100) / 100;

@@ -6,7 +6,7 @@
 // raises (the Janissary, the winged hussar, the Carolean…) stands there in its own coat with its own arms, made as he
 // is in battle: the same body, dress, arms and horse. Turned slowly; drag to turn him yourself.
 import { THREE } from "./core.js";
-import { makePerson, makeArm, makeBow, shoulderArm, pikeHold, bowHold, makeHorse, ensureModel } from "./models.js";
+import { makePerson, FACE, makeArm, makeBow, shoulderArm, pikeHold, bowHold, makeHorse, ensureModel } from "./models.js";
 import { lookOpts } from "./mp/look.js";
 import { UNIFORMS, soldierLook, armDress } from "./battle.js";
 
@@ -80,6 +80,7 @@ export async function standTroop(host, team, kind, T) {
     v.key = key; v.stage.clear(); v.P = v.H = null;
     let look = soldierLook(U, 1683 + kind.length * 31 + team.length * 7); look = armDress(look, kind, U);
     const P = makePerson({ ...lookOpts(look, ""), name: "" }); v.P = P;
+    if (FACE.show) FACE.show(P);
     P.root.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
     try { arm(P, k); } catch (e) {}
     v.horse = !!T.horse;

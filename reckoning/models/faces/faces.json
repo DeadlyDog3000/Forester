@@ -1,0 +1,327 @@
+{
+ "_help": "Made by tools/blender/mpfb_head.py; read by js/face.js",
+ "heads": {
+  "f1": {
+   "age": "young",
+   "dark": false,
+   "file": "f1.glb",
+   "hair": "rehmanpolanski_hair_bun_brown",
+   "native": false,
+   "sex": "f",
+   "tex": {
+    "brows": "brows_eyebrow001.png",
+    "eyes": "eyes_blue_eye.png",
+    "hair": "hair_hair_bun_brown.png",
+    "lashes": "lashes_eyelashes01.png",
+    "skin": "skin_young_lightskinned_female_diffuse.jpg",
+    "teeth": "teeth_teeth.jpg",
+    "tongue": "tongue_tongue01_diffuse.jpg"
+   }
+  },
+  "f2": {
+   "age": "young",
+   "dark": false,
+   "file": "f2.glb",
+   "hair": "ponytail01",
+   "native": false,
+   "sex": "f",
+   "tex": {
+    "brows": "brows_eyebrow002.png",
+    "eyes": "eyes_green_eye.png",
+    "hair": "hair_ponytail01_diffuse.png",
+    "lashes": "lashes_eyelashes01.png",
+    "skin": "skin_young_lightskinned_female_diffuse_freckles.jpg",
+    "teeth": "teeth_teeth.jpg",
+    "tongue": "tongue_tongue01_diffuse.jpg"
+   }
+  },
+  "f3": {
+   "age": "mid",
+   "dark": false,
+   "file": "f3.glb",
+   "hair": "rehmanpolanski_hair_bun_brown",
+   "native": false,
+   "sex": "f",
+   "tex": {
+    "brows": "brows_eyebrow003.png",
+    "eyes": "eyes_brownlight_eye.png",
+    "hair": "hair_hair_bun_brown.png",
+    "lashes": "lashes_eyelashes01.png",
+    "skin": "skin_middleage_lightskinned_female_diffuse.jpg",
+    "teeth": "teeth_teeth.jpg",
+    "tongue": "tongue_tongue01_diffuse.jpg"
+   }
+  },
+  "f4": {
+   "age": "mid",
+   "dark": false,
+   "file": "f4.glb",
+   "hair": "ponytail01",
+   "native": false,
+   "sex": "f",
+   "tex": {
+    "brows": "brows_eyebrow004.png",
+    "eyes": "eyes_grey_eye.png",
+    "hair": "hair_ponytail01_diffuse.png",
+    "lashes": "lashes_eyelashes01.png",
+    "skin": "skin_middleage_lightskinned_female_diffuse.jpg",
+    "teeth": "teeth_teeth.jpg",
+    "tongue": "tongue_tongue01_diffuse.jpg"
+   }
+  },
+  "f5": {
+   "age": "old",
+   "dark": false,
+   "file": "f5.glb",
+   "hair": "rehmanpolanski_hair_bun_brown",
+   "native": false,
+   "sex": "f",
+   "tex": {
+    "brows": "brows_eyebrow003.png",
+    "eyes": "eyes_blue_eye.png",
+    "hair": "hair_hair_bun_brown.png",
+    "lashes": "lashes_eyelashes01.png",
+    "skin": "skin_old_lightskinned_female_diffuse.jpg",
+    "teeth": "teeth_teeth.jpg",
+    "tongue": "tongue_tongue01_diffuse.jpg"
+   }
+  },
+  "f6": {
+   "age": "mid",
+   "dark": true,
+   "file": "f6.glb",
+   "hair": "rehmanpolanski_hair_bun_brown",
+   "native": false,
+   "sex": "f",
+   "tex": {
+    "brows": "brows_eyebrow001.png",
+    "eyes": "eyes_brown_eye.png",
+    "hair": "hair_hair_bun_brown.png",
+    "lashes": "lashes_eyelashes01.png",
+    "skin": "skin_middleage_darkskinned_female_diffuse.jpg",
+    "teeth": "teeth_teeth.jpg",
+    "tongue": "tongue_tongue01_diffuse.jpg"
+   }
+  },
+  "f7": {
+   "age": "young",
+   "dark": false,
+   "file": "f7.glb",
+   "hair": "rehmanpolanski_hair_bun_brown",
+   "native": true,
+   "sex": "f",
+   "tex": {
+    "brows": "brows_eyebrow002.png",
+    "eyes": "eyes_brown_eye.png",
+    "hair": "hair_hair_bun_brown.png",
+    "lashes": "lashes_eyelashes01.png",
+    "skin": "skin_young_lightskinned_female_diffuse3.jpg",
+    "teeth": "teeth_teeth.jpg",
+    "tongue": "tongue_tongue01_diffuse.jpg"
+   }
+  },
+  "m1": {
+   "age": "young",
+   "dark": false,
+   "file": "m1.glb",
+   "hair": "short02",
+   "native": false,
+   "sex": "m",
+   "tex": {
+    "beard": "beard_beardviking.png",
+    "brows": "brows_eyebrow010.png",
+    "eyes": "eyes_grey_eye.png",
+    "hair": "hair_short02_diffuse.png",
+    "lashes": "lashes_eyelashes02.png",
+    "skin": "skin_young_lightskinned_male_diffuse.jpg",
+    "tash": "tash_moustacheviking.png",
+    "teeth": "teeth_teeth.jpg",
+    "tongue": "tongue_tongue01_diffuse.jpg"
+   }
+  },
+  "m2": {
+   "age": "young",
+   "dark": false,
+   "file": "m2.glb",
+   "hair": "short04",
+   "native": false,
+   "sex": "m",
+   "tex": {
+    "beard": "beard_material_diffuse_color1_d.png",
+    "brows": "brows_eyebrow007.png",
+    "eyes": "eyes_brown_eye.png",
+    "hair": "hair_short04_diffuse.png",
+    "lashes": "lashes_eyelashes02.png",
+    "skin": "skin_young_lightskinned_male_diffuse_bronze.jpg",
+    "tash": "tash_moustacheviking.png",
+    "teeth": "teeth_teeth.jpg",
+    "tongue": "tongue_tongue01_diffuse.jpg"
+   }
+  },
+  "m3": {
+   "age": "mid",
+   "dark": false,
+   "file": "m3.glb",
+   "hair": "short01",
+   "native": false,
+   "sex": "m",
+   "tex": {
+    "beard": "beard_beardviking.png",
+    "brows": "brows_eyebrow011.png",
+    "eyes": "eyes_brownlight_eye.png",
+    "hair": "hair_short01_diffuse.png",
+    "lashes": "lashes_eyelashes02.png",
+    "skin": "skin_middleage_lightskinned_male_diffuse.jpg",
+    "tash": "tash_moustacheviking.png",
+    "teeth": "teeth_teeth.jpg",
+    "tongue": "tongue_tongue01_diffuse.jpg"
+   }
+  },
+  "m4": {
+   "age": "mid",
+   "dark": false,
+   "file": "m4.glb",
+   "hair": "short01",
+   "native": false,
+   "sex": "m",
+   "tex": {
+    "beard": "beard_beardviking.png",
+    "brows": "brows_eyebrow009.png",
+    "eyes": "eyes_blue_eye.png",
+    "hair": "hair_short01_diffuse.png",
+    "lashes": "lashes_eyelashes02.png",
+    "skin": "skin_middleage_lightskinned_male_diffuse.jpg",
+    "tash": "tash_moustacheviking.png",
+    "teeth": "teeth_teeth.jpg",
+    "tongue": "tongue_tongue01_diffuse.jpg"
+   }
+  },
+  "m5": {
+   "age": "mid",
+   "dark": false,
+   "file": "m5.glb",
+   "hair": "short04",
+   "native": false,
+   "sex": "m",
+   "tex": {
+    "beard": "beard_material_diffuse_color1_d.png",
+    "brows": "brows_eyebrow012.png",
+    "eyes": "eyes_green_eye.png",
+    "hair": "hair_short04_diffuse.png",
+    "lashes": "lashes_eyelashes02.png",
+    "skin": "skin_jartur_mid_old_slavic_male_with_genitals_and_beard_lsdif_lighter.jpg",
+    "tash": "tash_moustacheviking.png",
+    "teeth": "teeth_teeth.jpg",
+    "tongue": "tongue_tongue01_diffuse.jpg"
+   }
+  },
+  "m6": {
+   "age": "old",
+   "dark": false,
+   "file": "m6.glb",
+   "hair": "short01",
+   "native": false,
+   "sex": "m",
+   "tex": {
+    "beard": "beard_beardviking.png",
+    "brows": "brows_eyebrow006.png",
+    "eyes": "eyes_lightblue_eye.png",
+    "hair": "hair_short01_diffuse.png",
+    "lashes": "lashes_eyelashes02.png",
+    "skin": "skin_old_lightskinned_male_diffuse.jpg",
+    "tash": "tash_moustacheviking.png",
+    "teeth": "teeth_teeth.jpg",
+    "tongue": "tongue_tongue01_diffuse.jpg"
+   }
+  },
+  "m7": {
+   "age": "young",
+   "dark": false,
+   "file": "m7.glb",
+   "hair": "short02",
+   "native": false,
+   "sex": "m",
+   "tex": {
+    "beard": "beard_material_diffuse_color1_d.png",
+    "brows": "brows_eyebrow008.png",
+    "eyes": "eyes_brown_eye.png",
+    "hair": "hair_short02_diffuse.png",
+    "lashes": "lashes_eyelashes02.png",
+    "skin": "skin_young_lightskinned_male_diffuse2.jpg",
+    "tash": "tash_moustacheviking.png",
+    "teeth": "teeth_teeth.jpg",
+    "tongue": "tongue_tongue01_diffuse.jpg"
+   }
+  },
+  "m8": {
+   "age": "mid",
+   "dark": true,
+   "file": "m8.glb",
+   "hair": "short02",
+   "native": false,
+   "sex": "m",
+   "tex": {
+    "beard": "beard_beardviking.png",
+    "brows": "brows_eyebrow009.png",
+    "eyes": "eyes_brown_eye.png",
+    "hair": "hair_short02_diffuse.png",
+    "lashes": "lashes_eyelashes02.png",
+    "skin": "skin_middleage_darkskinned_male_diffuse.jpg",
+    "tash": "tash_moustacheviking.png",
+    "teeth": "teeth_teeth.jpg",
+    "tongue": "tongue_tongue01_diffuse.jpg"
+   }
+  },
+  "m9": {
+   "age": "old",
+   "dark": false,
+   "file": "m9.glb",
+   "hair": "short04",
+   "native": false,
+   "sex": "m",
+   "tex": {
+    "beard": "beard_beardviking.png",
+    "brows": "brows_eyebrow011.png",
+    "eyes": "eyes_grey_eye.png",
+    "hair": "hair_short04_diffuse.png",
+    "lashes": "lashes_eyelashes02.png",
+    "skin": "skin_jartur_old_slavic_male_with_genitals_and_beard_lsdif.jpg",
+    "tash": "tash_moustacheviking.png",
+    "teeth": "teeth_teeth.jpg",
+    "tongue": "tongue_tongue01_diffuse.jpg"
+   }
+  },
+  "n1": {
+   "age": "young",
+   "dark": false,
+   "file": "n1.glb",
+   "hair": null,
+   "native": true,
+   "sex": "m",
+   "tex": {
+    "brows": "brows_eyebrow001.png",
+    "eyes": "eyes_brown_eye.png",
+    "lashes": "lashes_eyelashes02.png",
+    "skin": "skin_young_lightskinned_male_diffuse3.jpg",
+    "teeth": "teeth_teeth.jpg",
+    "tongue": "tongue_tongue01_diffuse.jpg"
+   }
+  },
+  "n2": {
+   "age": "mid",
+   "dark": false,
+   "file": "n2.glb",
+   "hair": null,
+   "native": true,
+   "sex": "m",
+   "tex": {
+    "brows": "brows_eyebrow009.png",
+    "eyes": "eyes_brown_eye.png",
+    "lashes": "lashes_eyelashes02.png",
+    "skin": "skin_middleage_lightskinned_male_diffuse2.jpg",
+    "teeth": "teeth_teeth.jpg",
+    "tongue": "tongue_tongue01_diffuse.jpg"
+   }
+  }
+ }
+}

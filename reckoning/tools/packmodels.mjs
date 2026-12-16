@@ -64,7 +64,7 @@ function pack(src, out) {
 
 const named = process.argv.slice(2);
 const files = named.length ? named.map(f => path.resolve(DIR, f))
-  : [DIR, path.join(DIR, "town")].flatMap(d => fs.existsSync(d) ? fs.readdirSync(d).filter(f => f.endsWith(".glb")).map(f => path.join(d, f)) : []);
+  : [DIR, path.join(DIR, "town"), path.join(DIR, "faces")].flatMap(d => fs.existsSync(d) ? fs.readdirSync(d).filter(f => f.endsWith(".glb")).map(f => path.join(d, f)) : []);
 
 let before = 0, after = 0, done = 0;
 for (const f of files) {

@@ -800,6 +800,14 @@ export class Woods extends WorldBase {
     if (this.burner) L("the charcoal burner", this.burner.camp.x, this.burner.camp.z, 14, 12);
     if (this.huntOpen) L("the deer ride", HUNT.x, HUNT.z, 0, 12);
     L("the pond", POND.x, POND.z, POND.r * S + 12, 11);
+    // the tribes' camps: a little banner in each one's colour, and the lord's name
+    if (this.tribes && !(this.cave && this.cave.inside)) for (const k of this.tribes.list()) {
+      const px = X(k.x), py = Z(k.z), col = "#" + k.colour.toString(16).padStart(6, "0");
+      c.save(); c.strokeStyle = "#3a2a1a"; c.lineWidth = 1.6; c.beginPath(); c.moveTo(px, py + 6); c.lineTo(px, py - 9); c.stroke();
+      c.fillStyle = col; c.beginPath(); c.moveTo(px, py - 9); c.lineTo(px + 9, py - 6); c.lineTo(px, py - 3); c.closePath(); c.fill(); c.stroke(); c.restore();
+      label(c, k.name.replace(/^the /, ""), px, py + 17, 11);
+      label(c, k.offer ? `${k.lord}: men for hire` : k.lord, px, py + 29, 9);
+    }
     // the raiders' camps: a red cross, known to the settlement whether you've been there or not
     if (this.camps && !(this.cave && this.cave.inside)) for (const k of this.camps.list()) {
       const px = X(k.x), py = Z(k.z);
@@ -818,6 +826,7 @@ export class Woods extends WorldBase {
     const S = G.town && G.town.w === this ? G.town.S : null;
     for (const l of (S && S.lobes) || []) for (const [x, z] of l.poly || []) take(x, z, 25);
     for (const k of this.camps ? this.camps.list() : []) take(k.x, k.z, 30);
+    for (const k of this.tribes ? this.tribes.list() : []) take(k.x, k.z, 30);
     for (const k of ["x0", "z0"]) b[k] = Math.floor(b[k] / 10) * 10;
     for (const k of ["x1", "z1"]) b[k] = Math.ceil(b[k] / 10) * 10;
     // (a bigger country: the sheet and its fog drawn again to fit)

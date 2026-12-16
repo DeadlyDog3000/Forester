@@ -16,6 +16,9 @@ const rnd = (a, b) => a + Math.random() * (b - a);
 
 // a voice from somewhere among the trees: panned to its side, quieter and duller the further off it is
 function place(a, out, dist, side) {
+  const S = window.__space;
+  // (as every placed sound in the game: late by its distance, dulled by the air, partly the echo of the place — audio.js)
+  if (S) { const g = a.createGain(); g.gain.value = Math.max(0.05, 1 - dist / 80) ** 1.4; g.connect(S.route(a, dist, Math.max(-0.9, Math.min(0.9, side)), out, { len: 15 })); setTimeout(() => { try { g.disconnect(); } catch (e) {} }, 15000); return g; }
   const g = a.createGain(), p = a.createStereoPanner(), lp = a.createBiquadFilter();
   p.pan.value = Math.max(-0.9, Math.min(0.9, side)); lp.type = "lowpass"; lp.frequency.value = 9000 - Math.min(1, dist / 70) * 6500;
   g.gain.value = Math.max(0.05, 1 - dist / 80) ** 1.4;

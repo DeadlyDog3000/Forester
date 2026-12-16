@@ -7,6 +7,19 @@
 
 export const CHANGELOG = [
   {
+    v: "1.99.310", date: "16 December 2026", title: "A council, the tribes, and men for hire",
+    items: [
+      "Once your town hall stands, it seats a council. Open your government (G) and click an empty portrait to choose a governor and an ambassador from your own people. You'll see each one's skills and temperament before you pick.",
+      "A good governor gets more out of every trade they know. A master woodcutter adds nearly a whole extra log to every load that comes in, a fair quarryman a bit more stone. They give up their old work to sit at the hall.",
+      "Out at the edge of the woods, a ride from the clearing, three Wendish tribes keep their camps: the Drawehn spearmen, the Wagrian axemen and the Jeetzel musketeers. They're on the map.",
+      "Ride out, find the lord under his awning and talk to him. If he's offering, you can hire his men. They come back with you, follow you or keep the watch, and fight raiders like your own. Each draws a wage every morning, and two mornings unpaid sends him home.",
+      "Your ambassador talks the lords down. The better their diplomacy, the less a man costs, up to two fifths off.",
+      "Everyone has a real face now, not just the main cast: villagers, soldiers, raiders, bots and other players. Faces switch on close up, so towns and battles run as before.",
+      "Sound comes from where it happens: left or right of where you're looking, later and duller the further off, with the echo of the room, cave or open country you're in.",
+      "Footsteps are easier to hear, shouts sit a little lower, and a musket going off next to you doesn't swallow everything else for a moment any more. Nothing distorts when a whole battle goes off at once.",
+    ],
+  },
+  {
     v: "1.99.309", date: "15 December 2026", title: "Time played counts real play",
     items: [
       "The count of time played that the game sends now only counts time you're really playing: the game window in front and a key, the mouse or a pad used in the last minute.",
