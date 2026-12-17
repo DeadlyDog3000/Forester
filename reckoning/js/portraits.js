@@ -38,7 +38,7 @@ export function forgetPortrait(key) { cache.delete(key); }
 async function draw(look) {
   const v = view(); if (!v) return null;
   if (look.model) { try { await ensureModel(look.model); } catch (e) {} }
-  const P = makePerson({ ...look, scale: look.scale ?? 1, build: look.build ?? 1 });
+  const P = makePerson({ ...look, scale: look.scale ?? 1, build: look.build ?? 1 }); P.offWorld = true;
   P.setPose && P.setPose("idle");
   // (their real face, as up close in the world: put on at once, and waited for while its head loads — a few seconds at most)
   if (FACE.show && P.crowd) {

@@ -195,7 +195,7 @@ class Room {
     return { id: this.id, name: this.name, mode: this.mode, kind: this.mode === "colony" || this.mode === "nations" ? "woods" : this.kind, size: this.size, half: this.half, players: this.online.size, max: this.max, host: this.host, hostUser: this.hostUser || null, hostPid: this.hostPid, locked: !!this.password, persistent: this.persistent, private: this.private };
   }
   // ---- saving the wide world ----
-  toJSON() { return { news: this.news.slice(-60), settlers: Object.fromEntries(Object.entries(this.settlers).map(([k, v]) => [k, { id: v.id, owner: v.owner, name: v.name, look: v.look, job: v.job, x: v.x, z: v.z, hp: v.hp, pin: v.pin || null }])), nextS: this.nextS, shared: this.shared, id: this.id, name: this.name, mode: this.mode, kind: this.kind, half: this.half, seed: this.seed, max: this.max, persistent: true, recs: this.recs, felled: this.felled, broken: this.broken, buildings: this.buildings, groups: this.groups, nations: this.nations, nextB: this.nextB, day0: this.day0, banned: Object.fromEntries(this.banned), piles: this.piles, nextP: this.nextP, sites: this.sites, boats: Object.fromEntries(Object.entries(this.boats).map(([k, b]) => [k, { ...b, driver: null, riders: [] }])), nextO: this.nextO }; }
+  toJSON() { return { news: this.news.slice(-60), settlers: Object.fromEntries(Object.entries(this.settlers).map(([k, v]) => [k, { id: v.id, owner: v.owner, name: v.name, look: v.look, job: v.job, x: v.x, z: v.z, hp: v.hp, pin: v.pin || null, merc: v.merc || undefined, lead: v.lead || undefined, follow: v.follow || undefined }])), nextS: this.nextS, shared: this.shared, id: this.id, name: this.name, mode: this.mode, kind: this.kind, half: this.half, seed: this.seed, max: this.max, persistent: true, recs: this.recs, felled: this.felled, broken: this.broken, buildings: this.buildings, groups: this.groups, nations: this.nations, nextB: this.nextB, day0: this.day0, banned: Object.fromEntries(this.banned), piles: this.piles, nextP: this.nextP, sites: this.sites, boats: Object.fromEntries(Object.entries(this.boats).map(([k, b]) => [k, { ...b, driver: null, riders: [] }])), nextO: this.nextO }; }
   static from(j) {
     const r = new Room(j);
     Object.assign(r, { news: j.news || [], settlers: Object.fromEntries(Object.entries(j.settlers || {}).map(([k, v]) => [k, { ...v, state: "find", a: "idle", yaw: 0, s: 0 }])), nextS: j.nextS || 1, shared: j.shared || r.shared, recs: j.recs || {}, felled: j.felled || {}, broken: j.broken || {}, buildings: j.buildings || {}, groups: j.groups || {}, nations: j.nations || {}, nextB: j.nextB || 1, day0: j.day0 || r.day0, piles: j.piles || {}, nextP: j.nextP || 1, sites: j.sites || {}, boats: j.boats || {}, nextO: j.nextO || 1, banned: new Map(Object.entries(j.banned || {})) });
@@ -243,7 +243,7 @@ class Room {
     sock.send({ t: "in", room: { ...this.meta(), seed: this.seed }, you: { pid: p.pid, x: p.x, z: p.z, wood: this.storeOf(p.pid).wood, stone: this.storeOf(p.pid).stone, food: this.storeOf(p.pid).food | 0, shield: R.SPAWN_SHIELD_MS, home: hearth ? hearth.id : null, pack: { ...this.packOf(p.pid) } },
       players: [...this.online.values()].filter(q => q !== p).map(q => this.pub(q)), felled: live(this.felled, t), broken: live(this.broken, t),
       buildings: Object.values(this.buildings), drops: Object.values(this.drops), piles: Object.values(this.piles), sites: Object.values(this.sites), boats: Object.values(this.boats), carry: (this.recs[p.pid] || {}).carry || 0, nations: this.nations, settlers: Object.values(this.settlers).map(x => this.pubS(x)), wars: this.wars, news: this.news.slice(-30), groups: this.groups, day: { t: (t - this.day0) % R.DAY_MS, len: R.DAY_MS }, chat: this.chat.slice(-20),
-      online: this.onlineNames(), ...(this.mode === "nations" ? this.natState() : {}) });
+      online: this.onlineNames(), camps: this.campsNear(p).map(c => this.pubC(c)), ...(this.mode === "nations" ? this.natState() : {}) });
     this.all({ t: "pj", p: this.pub(p) }, p);
     this.sendPack(p);
     if (process.env.MP_DEBUG) console.log(`join ${this.id} ${p.name} ${p.pid} host=${this.hostPid}`);
@@ -753,6 +753,48 @@ class Room {
         this.damage(q, dmg, p.pid, p.x, p.z);
         return;
       }
+      // men hired from a tribe's lord, at his camp: paid in stone from the store, their keep in food after
+      case "hire": {
+        const no = text => p.sock.send({ t: "err", text });
+        const c = this.campById && this.campById.get(String(m.camp || "")); if (!c || p.dead) return;
+        if (!this.near(p, c.x, c.z, 14)) return no("You'll have to go to his camp to talk terms.");
+        const owner = this.ownerKey(p.pid);
+        if (this.mode === "coop" && !this.manages(p)) return no(`It's ${this.host || "the host"}'s colony: they hire the men.`);
+        if (!this.homeOf(owner)) return no("He sends his men to a homestead, not a wanderer. Raise a town hall (B) first.");
+        const H = R.TRIBES.find(x => x.id === c.tribe); if (!H) return;
+        const n = Math.max(1, Math.min(num(m.n, 1) | 0, c.men, R.MERC.max - this.mercCount(owner)));
+        if (!c.offer || c.men <= 0) return no("He has no men to spare today.");
+        if (this.mercCount(owner) >= R.MERC.max) return no(`${R.MERC.max} hired men is all one homestead can keep.`);
+        const st = this.storeFor(owner), cost = R.MERC.hire[c.tribe] * n;
+        if (!st || (st.stone | 0) < cost) return no(`That's ${cost} stone, and your store has ${st ? st.stone | 0 : 0}.`);
+        st.stone -= cost; c.men -= n;
+        const used = new Set(Object.values(this.settlers).map(v => v.name));
+        for (let i = 0; i < n; i++) {
+          const pool = H.men.filter(x => !used.has(x)), name = pool.length ? pool[crypto.randomInt(0, pool.length)] : H.men[crypto.randomInt(0, H.men.length)];
+          used.add(name);
+          const look = LK.randomLook(crypto.randomInt(1, 1e9));
+          Object.assign(look, { body: "watchman", coat: H.coat, legs: H.legs, vest: H.trim, sash: H.trim, hat: "hat", hatColor: 0x1e1a16, hair: H.hair });
+          const ang = (c.ry || 0) + (i - (n - 1) / 2) * 0.5, v = { id: "s" + (this.nextS++), owner, name, look, job: "merc", x: c.x + Math.sin(ang) * 4, z: c.z + Math.cos(ang) * 4, yaw: 0, a: "idle", s: 0, hp: R.MERC.hp, state: "post",
+            merc: { tribe: c.tribe, arm: H.arm }, follow: true, lead: p.pid };
+          this.settlers[v.id] = v; this.all({ t: "sj", s: this.pubS(v) });
+        }
+        this.all({ t: "camp", c: this.pubC(c) }); this.stockTo(owner);
+        p.sock.send({ t: "hired", camp: c.id, n, cost });
+        this.dirty = true;
+        return;
+      }
+      // a hired man told to follow, or to keep to the homestead; or paid off and sent home
+      case "merc": case "mercoff": {
+        const v = this.settlers[String(m.id || "")]; if (!v || !v.merc || p.dead) return;
+        if (!(v.owner === this.ownerKey(p.pid) || this.sameNation(p.pid, v.owner))) return;
+        if (m.t === "mercoff") {
+          delete this.settlers[v.id]; this.all({ t: "sx", id: v.id, left: true });
+          p.sock.send({ t: "note", text: `${v.name} takes what's owed him and goes home to his tribe.` }); this.dirty = true; return;
+        }
+        v.follow = !!m.follow; v.lead = v.follow ? p.pid : null; v.state = "post";
+        this.all({ t: "smerc", id: v.id, follow: v.follow, lead: v.lead }); this.dirty = true;
+        return;
+      }
       case "hits": {              // a blow at someone's settler
         if (p.dead || t - p.lastHit < 380) return; p.lastHit = t;
         const sv = this.settlers[String(m.id || "")]; if (!sv) return;
@@ -760,8 +802,8 @@ class Room {
         if (!this.active(sv.owner)) return p.sock.send({ t: "err", text: "Their people are safe while they're away." });
         if (!this.near(p, sv.x, sv.z, R.REACH + 0.8)) return;
         sv.hp -= R.BLOW.player * (this.hasForge(p.pid) ? 1.25 : 1);
-        sv.hurtAt = t;
-        if (sv.hp > 0) { this.all({ t: "sh", id: sv.id, hp: sv.hp, by: p.pid }); if (sv.job !== "watch") { sv.state = "flee"; sv.from = { x: p.x, z: p.z }; sv.until = t + 6000; } return; }
+        sv.hurtAt = t; sv.hitBy = p.pid; sv.hitAt = t;
+        if (sv.hp > 0) { this.all({ t: "sh", id: sv.id, hp: sv.hp, by: p.pid }); if (sv.job !== "watch" && !sv.merc) { sv.state = "flee"; sv.from = { x: p.x, z: p.z }; sv.until = t + 6000; } return; }
         delete this.settlers[sv.id];
         this.all({ t: "sx", id: sv.id, by: p.pid, dead: true });
         const o = this.online.get(sv.owner); if (o) o.sock.send({ t: "note", text: `${sv.name} was killed by ${p.name}.` });
@@ -952,7 +994,8 @@ class Room {
     const face = Math.atan2(fx - q.x, fz - q.z), diff = Math.abs(Math.atan2(Math.sin(face - (q.yaw + Math.PI)), Math.cos(face - (q.yaw + Math.PI))));
     const guarded = q.g && diff < 1.2;
     if (guarded) dmg *= 0.25;
-    q.hp = Math.max(0, q.hp - dmg); q.hurtAt = t;
+    q.hp = Math.max(0, q.hp - dmg); q.hurtAt = t; q.lastBy = by; q.lastByAt = t;
+    { const att = this.online.get(by); if (att) { att.struck = q.pid; att.struckAt = t; } }
     this.all({ t: "hp", pid: q.pid, hp: q.hp, by, guarded });
     if (q.hp > 0) return true;
     q.dead = true;
@@ -979,6 +1022,113 @@ class Room {
     setTimeout(() => this.respawn(q), R.RESPAWN_MS);
     return true;
   }
+
+  // ---- the tribes' camps (Frontier): one or none to each great square of the map, the same for everyone from the
+  // seed; each under a lord whose young men are for hire, for stone, and their keep after ----
+  // (the squares smaller on a small map, so an island of a kilometre still has three or four camps)
+  campSize() { return Math.max(300, Math.min(R.MERC.campCell, this.half * 0.75)); }
+  rollCamp(c, t) {
+    c.offer = Math.random() < 0.7; c.men = c.offer ? 2 + Math.floor(Math.random() * 5) : 0;
+    c.until = t + (R.MERC.rollMs[0] + Math.random() * (R.MERC.rollMs[1] - R.MERC.rollMs[0])) * R.DAY_MS;
+  }
+  campCell(ci, cj) {
+    const key = ci + "," + cj; this.campMap ??= new Map(); this.campById ??= new Map();
+    if (this.campMap.has(key)) return this.campMap.get(key);
+    const C = this.campSize(); let s = (this.seed ^ Math.imul(ci + 7919, 73856093) ^ Math.imul(cj - 104729, 19349663)) | 1;
+    const rnd = () => (s = Math.imul(s ^ (s >>> 15), 2246822519) + 0x9e3779b9 | 0, ((s >>> 0) % 1e6) / 1e6);
+    let camp = null;
+    if (rnd() < 0.5) for (let k = 0; k < 30 && !camp; k++) {
+      const x = (ci + 0.15 + rnd() * 0.7) * C, z = (cj + 0.15 + rnd() * 0.7) * C, ry = rnd() * 6.28;
+      if (Math.abs(x) > this.half - 40 || Math.abs(z) > this.half - 40) continue;
+      const h = this.land.heightAt(x, z); if (h < 1.6 || h > 60) continue;
+      /* (flat enough for tents, and dry all round) */
+      const ring = []; for (let i = 0; i < 8; i++) ring.push(this.land.heightAt(x + Math.cos(i * 0.785) * 9, z + Math.sin(i * 0.785) * 9));
+      if (Math.max(h, ...ring) - Math.min(h, ...ring) > 2.4 || Math.min(...ring) < 0.8) continue;
+      /* (the trees and rocks where it stands the game clears away as it makes the camp, as for a building) */
+      camp = { id: "c" + ci + "_" + cj, tribe: R.TRIBES[Math.floor(rnd() * R.TRIBES.length)].id, x: +x.toFixed(2), z: +z.toFixed(2), ry: +ry.toFixed(3), offer: true, men: 0, until: 0 };
+      this.rollCamp(camp, now());
+    }
+    this.campMap.set(key, camp); if (camp) this.campById.set(camp.id, camp);
+    return camp;
+  }
+  // (the camps within a ride of someone: none on anyone's claimed ground)
+  campsNear(q, r = 900) {
+    if (this.mode === "colony" || this.mode === "nations") return [];
+    const C = this.campSize(), out = [], hs = Object.values(this.buildings).filter(b => b.type === "hearth");
+    for (let ci = Math.floor((q.x - r) / C); ci <= Math.floor((q.x + r) / C); ci++) for (let cj = Math.floor((q.z - r) / C); cj <= Math.floor((q.z + r) / C); cj++) {
+      const c = this.campCell(ci, cj); if (!c) continue;
+      if (hs.some(b => Math.hypot(b.x - c.x, b.z - c.z) < (R.BUILD.hearth.claim || 30) + 25)) continue;
+      out.push(c);
+    }
+    return out;
+  }
+  pubC(c) { return { id: c.id, tribe: c.tribe, x: c.x, z: c.z, ry: c.ry, offer: c.offer, men: c.men, back: Math.max(0, c.until - now()) }; }
+  campsTick(t) {
+    for (const c of (this.campById || new Map()).values()) if (t > c.until) { this.rollCamp(c, t); this.all({ t: "camp", c: this.pubC(c) }); }
+    for (const q of this.online.values()) {
+      if (q.campAt && Math.hypot(q.campAt.x - q.x, q.campAt.z - q.z) < 200) continue;
+      q.campAt = { x: q.x, z: q.z }; q.campSent ??= new Set();
+      const fresh = this.campsNear(q).filter(c => !q.campSent.has(c.id));
+      if (fresh.length) { for (const c of fresh) q.campSent.add(c.id); q.sock.send({ t: "camps", l: fresh.map(c => this.pubC(c)) }); }
+    }
+  }
+  // a hired man's mind: his master's quarrels and the beasts that come at us, else at his master's side or by the fire
+  mercAi(v, home, dt, t) {
+    const M = R.MERC, arm = v.merc.arm, lead = v.lead ? this.online.get(v.lead) : null;
+    const idle = () => { if (v.s || (v.a !== "idle" && v.a !== "load")) { v.s = 0; v.a = "idle"; v.moved = true; } };
+    const claimR = (R.BUILD.hearth.claim || 30) + 8, recent = (who, at, pid) => who === pid && t - (at || 0) < 15000;
+    let foe = null, fd = Infinity, beast = false;
+    for (const a of Object.values(this.beasts)) {
+      if (a.dead) continue; const S = F.SPECIES[a.kind]; if (!S.fierce) continue;
+      const d = Math.hypot(a.x - v.x, a.z - v.z); if (d > M.sight || !(a.st === "charge" || d < 8)) continue;
+      if (d < fd) { fd = d; foe = a; beast = true; }
+    }
+    if (this.mode !== "coop") for (const q of this.online.values()) {
+      if (q.dead || q.shield > t || q.y < -60 || q.pid === v.lead || this.allied(q.pid, v.owner) || (v.lead && this.allied(q.pid, v.lead))) continue;
+      const d = Math.hypot(q.x - v.x, q.z - v.z); if (d > M.sight) continue;
+      const angry = (home && Math.hypot(q.x - home.x, q.z - home.z) < claimR) || recent(v.hitBy, v.hitAt, q.pid)
+        || (lead && (recent(lead.lastBy, lead.lastByAt, q.pid) || recent(lead.struck, lead.struckAt, q.pid)));
+      if (angry && d < fd) { fd = d; foe = q; beast = false; }
+    }
+    if (foe) {
+      v.state = "chase";
+      const face = () => { v.yaw = Math.atan2(foe.x - v.x, foe.z - v.z); };
+      const strike = n => { if (beast) this.mercBeast(foe, n); else this.damage(foe, n === 2 ? M.shot : M.hit[arm], v.id, v.x, v.z); };
+      // (a musket: a shot from where he stands, if it's loaded and the foe's in range; else he closes with the butt)
+      if (arm === "musket" && fd > 3 && fd < M.shotRange && t - (v.lastShot || 0) > M.shotMs) {
+        v.s = 0; face(); v.lastShot = t; v.a = "fire"; v.moved = true;
+        const hit = Math.random() < 0.65; this.all({ t: "mfire", id: v.id, x: +foe.x.toFixed(2), z: +foe.z.toFixed(2), hit });
+        if (hit) strike(2);
+        return;
+      }
+      if (arm === "musket" && v.a === "fire" && t - v.lastShot < 900) return;
+      const reach = M.reach[arm] + (beast ? (F.SPECIES[foe.kind].r || 0.5) : 0);
+      if (fd > reach) { this.step(v, foe.x, foe.z, dt); return; }
+      v.s = 0; face();
+      if (t - (v.lastHit || 0) > M.blowMs) { v.lastHit = t; v.a = "chop"; v.moved = true; strike(1); }
+      return;
+    }
+    // at his master's back, in a loose file behind him
+    if (v.follow && lead && !lead.dead && lead.y > -60) {
+      const slot = Number(String(v.id).slice(1)) % 8, ang = (lead.yaw || 0) + Math.PI + (slot - 3.5) * 0.32, r = 2.6 + (slot % 3) * 1.1;
+      const gx = lead.x + Math.sin(ang) * r, gz = lead.z + Math.cos(ang) * r, d = Math.hypot(gx - v.x, gz - v.z);
+      if (d > 70) { v.x = gx; v.z = gz; v.moved = true; idle(); return; }
+      /* (at a run to keep up with a rider: half again as quick as a chase) */
+      v.state = d > 6 ? "chase" : "post";
+      if (d > 0.9) this.step(v, gx, gz, d > 14 ? dt * 1.5 : dt); else idle();
+      return;
+    }
+    // else by the fire at the homestead, on his feet, keeping an eye on the woods
+    v.state = "post"; if (!home) return idle();
+    const a = (Number(String(v.id).slice(1)) * 2.4) % 6.28;
+    if (this.step(v, home.x + Math.cos(a) * 6, home.z + Math.sin(a) * 6, dt) <= 0.1) idle();
+  }
+  // a blow, or a ball, in a beast from one of the hired men
+  mercBeast(a, n) {
+    a.hp -= n;
+    if (a.hp <= 0) { a.dead = true; a.deadAt = now(); a.st = "dead"; a.spd = 0; this.sendBeasts(true); }
+  }
+  mercCount(owner) { return Object.values(this.settlers).filter(v => v.owner === owner && v.merc).length; }
   // ---- settlers ----
   dayFrac() { return (((now() - this.day0) % R.DAY_MS) + R.DAY_MS) % R.DAY_MS / R.DAY_MS; }
   isNight() { const f = this.dayFrac(); return f > 0.86 || f < 0.21; }
@@ -990,7 +1140,7 @@ class Room {
   storeFor(owner) { return owner === "colony" ? this.shared : this.recs[owner]; }
   stockTo(owner) { { const n = owner !== "colony" && this.natOf(owner); if (n) { for (const pid of Object.keys(this.nations[n].members)) { const q = this.online.get(pid); if (q) return this.stock(q); } return; } } if (owner === "colony") { this.all({ t: "stock", wood: this.shared.wood, stone: this.shared.stone, food: this.shared.food | 0 }); return; } const o = this.online.get(owner); if (o) this.stock(o); }
   tell(owner, text) { if (owner === "colony") this.note(text); else { const o = this.online.get(owner); if (o) o.sock.send({ t: "note", text }); } }
-  pubS(v) { return { id: v.id, owner: v.owner, name: v.name, look: v.look, job: v.job, x: +v.x.toFixed(2), z: +v.z.toFixed(2), yaw: v.yaw || 0, a: v.a || "idle", hp: v.hp, pin: v.pin ? v.pin.field : null }; }
+  pubS(v) { return { id: v.id, owner: v.owner, name: v.name, look: v.look, job: v.job, merc: v.merc || null, follow: !!v.follow, lead: v.lead || null, x: +v.x.toFixed(2), z: +v.z.toFixed(2), yaw: v.yaw || 0, a: v.a || "idle", hp: v.hp, pin: v.pin ? v.pin.field : null }; }
   // who comes, who goes, and who does what: every few seconds
   settle() {
     const t = now(), owners = new Set();
@@ -998,18 +1148,20 @@ class Room {
     for (const v of Object.values(this.settlers)) if (!owners.has(v.owner)) { delete this.settlers[v.id]; this.all({ t: "sx", id: v.id }); }   // (their town hall gone: they go)
     for (const owner of owners) {
       if (!this.active(owner)) continue;
-      const home = this.homeOf(owner), beds = this.bedsOf(owner), list = Object.values(this.settlers).filter(v => v.owner === owner);
-      // fewer beds than people (a house broken): the last to come leave
+      const home = this.homeOf(owner), beds = this.bedsOf(owner), all = Object.values(this.settlers).filter(v => v.owner === owner), list = all.filter(v => !v.merc);
+      // fewer beds than people (a house broken): the last to come leave (hired men sleep rough, by the fire)
       for (const v of list.slice(beds)) { delete this.settlers[v.id]; this.all({ t: "sx", id: v.id, left: true }); }
       // they eat: a ration each, so often; with nothing in the store, no one new comes, and in time someone goes
       const store = this.storeFor(owner);
-      if (store && list.length) {
-        this.eatAcc ??= {}; this.eatAcc[owner] = (this.eatAcc[owner] || 0) + list.length * 3000 / R.FOOD.eatMs;
+      if (store && all.length) {
+        /* (a hired man eats his keep: his wage, in rations) */
+        const mouths = all.reduce((n, v) => n + (v.merc ? R.MERC.eats[v.merc.tribe] || 2 : 1), 0);
+        this.eatAcc ??= {}; this.eatAcc[owner] = (this.eatAcc[owner] || 0) + mouths * 3000 / R.FOOD.eatMs;
         const eat = Math.floor(this.eatAcc[owner]); if (eat > 0) { this.eatAcc[owner] -= eat; store.food = Math.max(0, (store.food | 0) - eat); this.stockTo(owner); this.dirty = true; }
         this.hungry ??= {};
         if ((store.food | 0) <= 0) {
           if (!this.hungry[owner]) { this.hungry[owner] = t; this.tell(owner, "There's no food in the store. Your settlers are going hungry — farm a field (B), or they'll leave."); }
-          else if (t - this.hungry[owner] > R.FOOD.hungryLeaveMs) { this.hungry[owner] = t; const v = list[list.length - 1]; delete this.settlers[v.id]; this.all({ t: "sx", id: v.id, left: true }); this.tell(owner, `${v.name} has left — there was nothing to eat.`); continue; }
+          else if (t - this.hungry[owner] > R.FOOD.hungryLeaveMs / (all.some(v => v.merc) ? 2 : 1)) { this.hungry[owner] = t; const v = all.find(q => q.merc) || list[list.length - 1]; if (v) { delete this.settlers[v.id]; this.all({ t: "sx", id: v.id, left: true }); this.tell(owner, v.merc ? `${v.name} has gone home to his tribe — a hired man wants his keep, and the store is empty.` : `${v.name} has left — there was nothing to eat.`); } continue; }
         } else this.hungry[owner] = 0;
       }
       if (list.length < beds && (!store || (store.food | 0) > 0) && t - (this.lastArrive[owner] || 0) > (START && START.fast ? 3000 : R.SETTLER.arriveMs)) {
@@ -1037,7 +1189,7 @@ class Room {
         this.dirty = true;
       }
       // the work: a watch for every tower (two to each), a third at the stone if logs are plenty, the rest at the trees
-      const now2 = Object.values(this.settlers).filter(v => v.owner === owner);
+      const now2 = Object.values(this.settlers).filter(v => v.owner === owner && !v.merc);
       const towers = Object.values(this.buildings).filter(b => b.type === "tower" && this.mineB(owner, b)).length;
       const st = this.storeFor(owner) || { wood: 0, stone: 0 };
       const fields = Object.values(this.buildings).filter(b => b.type === "field" && this.mineB(owner, b)).length;
@@ -1083,10 +1235,11 @@ class Room {
     for (const v of Object.values(this.settlers)) {
       if (!this.active(v.owner)) { if (v.s) { v.s = 0; v.a = "idle"; v.moved = true; } continue; }
       const home = this.homeOf(v.owner); if (!home) continue;
-      if (v.hp < R.SETTLER.hp && t - (v.hurtAt || 0) > 10000) v.hp = Math.min(R.SETTLER.hp, v.hp + 2);
+      { const mx = v.merc ? R.MERC.hp : R.SETTLER.hp; if (v.hp < mx && t - (v.hurtAt || 0) > 10000) v.hp = Math.min(mx, v.hp + 2); }
       const idle = () => { if (v.s || v.a !== "idle") { v.s = 0; v.a = "idle"; v.moved = true; } };
       // on the way in, through the trees to the town hall; then to work
       if (v.state === "arrive") { if (this.step(v, home.x + 3, home.z + 3, dt) < 1.5) { v.state = "find"; idle(); } continue; }
+      if (v.merc) { this.mercAi(v, home, dt, t); continue; }
       if (v.state === "flee") { const dx = v.x - v.from.x, dz = v.z - v.from.z, d = Math.hypot(dx, dz) || 1; if (t > v.until) v.state = v.carry ? "home" : "find"; else this.step(v, v.x + dx / d * 5, v.z + dz / d * 5, dt); continue; }
       if (v.job === "watch") {
         // anyone hostile on our ground: go for them
@@ -1212,7 +1365,7 @@ class Room {
         const claim = R.BUILD.hearth.claim;
         let n = 0;
         for (const b of Object.values(this.buildings)) if (b.owner === w.def && Math.hypot(b.x - h.x, b.z - h.z) < claim + 2) { b.owner = w.att; n++; this.all({ t: "bown", id: b.id, owner: w.att }); }
-        for (const v of Object.values(this.settlers)) if (v.owner === w.def) { v.owner = w.att; this.all({ t: "sown", id: v.id, owner: w.att }); }
+        for (const v of Object.values(this.settlers)) if (v.owner === w.def) { v.owner = w.att; if (v.merc) { v.follow = false; v.lead = null; } this.all({ t: "sown", id: v.id, owner: w.att }); }
         const vs = this.recs[w.def], as = this.recs[w.att];
         if (vs && as) { const half = k => { const x = Math.floor((vs[k] | 0) / 2); vs[k] = (vs[k] | 0) - x; as[k] = (as[k] | 0) + x; }; half("wood"); half("stone"); half("food"); }
         const o1 = this.online.get(w.att), o2 = this.online.get(w.def); if (o1) this.stock(o1); if (o2) this.stock(o2);
@@ -1413,7 +1566,7 @@ class Room {
     for (const [id, at] of Object.entries(this.felled)) if (at <= t) { delete this.felled[id]; back.push(id); }
     for (const [id, at] of Object.entries(this.broken)) if (at <= t) { delete this.broken[id]; rocks.push(id); }
     if (back.length || rocks.length) { this.all({ t: "grow", trees: back, rocks }); this.dirty = true; }
-    if (this.mode !== "colony" && this.mode !== "nations") this.settle();
+    if (this.mode !== "colony" && this.mode !== "nations") { this.settle(); this.campsTick(t); }
     if (this.wars.length) this.warTick(t);
     for (const f of [...this.forays.values()]) if (f.over && t - f.over > 60000) this.forays.delete(f.id);
     for (const w of this.nwars.slice()) if (t - w.start > R.WAR.lastsMs * 2) this.endNWar(w, `The war between ${w.aName} and ${w.bName} has burnt itself out. There's peace, of a kind.`);
@@ -1431,7 +1584,7 @@ class Room {
 async function start(opts = {}) {
   const base = pathToFileURL(path.join(__dirname, "..", "js", "mp") + path.sep).href;
   R = await import(base + "rules.js"); T = await import(base + "terrain.js"); LK = await import(base + "look.js"); F = await import(base + "fauna.js");
-  if (opts.stock) START = { wood: +opts.stock, stone: +opts.stock, fast: true, hour: opts.hour != null ? +opts.hour : null };
+  if (opts.stock) START = { wood: +opts.stock, stone: +opts.stock, food: +opts.stock, fast: true, hour: opts.hour != null ? +opts.hour : null };
   const rooms = new Map();
   const name = clean(opts.name, 40) || (opts.world ? "Forester: Reckoning" : `${os.hostname().replace(/\.(local|lan|home)$/, "")}'s games`);
   const dataDir = opts.data ? path.resolve(opts.data) : null;

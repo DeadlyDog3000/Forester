@@ -158,7 +158,7 @@ const STEP_REC = { grass: ["stGrass", 0.045], leaves: ["stLeaves", 0.038], dirt:
 // 3 or so under it; a man's voice 4 to 6 under; and the beds — wind, rain, a crowd, water — a long way down, round 30.
 // The shots themselves brought down 3 dB so a single one no longer drives the mix into its limiter ----
 const LV = { step: 5.6, cry: 0.4, order: 0.28, gun: 0.7, bed: { murmur: 0.47, rain: 0.25, harbour: 0.3, wind: 1 }, door: { open: 1.4, shut: 0.72 } };
-const LOOPS = ["rainLight", "rainHeavy", "rainRoof", "brook", "wind", "murmur", "roar", "harbour", "sizzle", "bubble", "runCrowd"], LBUF = {};
+const LOOPS = ["rainLight", "rainHeavy", "rainRoof", "brook", "wind", "murmur", "roar", "harbour", "sizzle", "bubble", "runCrowd", "camp"], LBUF = {};
 function loadLoops(a) {
   for (const k of LOOPS) fetch(new URL(`../art/sfx/loop_${k}.ogg`, import.meta.url)).then(r => r.ok ? r.arrayBuffer() : Promise.reject())
     .then(b => a.decodeAudioData(b)).then(b => { LBUF[k] = b; }).catch(() => {});
@@ -1280,6 +1280,18 @@ export const AUDIO = {
       return { g, stop };
     });
     if (loops.brook) loops.brook.g.gain.setTargetAtTime(0.05 * k * k, a.currentTime, 0.5);
+  },
+  // a tribe's camp: a few men talking low round their fire, the logs cracking — louder as you come in to it (k, 0 to 1).
+  // Recorded only (art/sfx/loop_camp.ogg, levelled to the town crowd's loop): there's no made stand-in, so nothing till it's in
+  camp(k) {
+    const a = ctx(); if (!a) return;
+    if (k <= 0.01) { loop("camp", false); return; }
+    if (!LBUF.camp) return;
+    if (!loops.camp) loop("camp", true, a => {
+      const g = a.createGain(); g.gain.value = 0.0001; g.connect(bus);
+      const b = bed(a, "camp", g, MURMUR_REC); return { g, stop: b ? [b.s] : [] };
+    });
+    if (loops.camp) loops.camp.g.gain.setTargetAtTime(0.12 * LV.bed.murmur * k * k, a.currentTime, 0.6);
   },
   // a wolf howling, far off across the winter woods (recorded; nothing till it's in)
   wolf(at) {

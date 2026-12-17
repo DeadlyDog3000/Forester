@@ -21,6 +21,8 @@ import { Hunt } from "../hunt.js";
 import { WATER, BIOMES } from "./terrain.js";
 import { waveAt } from "../water.js";
 import { Wilds, LANDFORMS } from "./wilds.js";
+import { TribesMP, TRIBE, lordFlash, lordHired } from "../tribes.js";
+import { makeArm } from "../models.js";
 window.__BIOMES = BIOMES;   // (the big map names the country under the pointer)
 import { BUILD, BUILD_ORDER, MAX_HP, MODES, SPAWN_SHIELD_MS, JOB_NAME, WAR, SHIP, BOATS, HALL, claimOf } from "./rules.js";
 import { TERRAINS } from "./terrain.js";
@@ -134,17 +136,25 @@ const SAYS = {
 };
 class SettlerView {
   constructor(game, v) {
-    this.game = game; this.id = v.id; this.owner = v.owner; this.name = v.name; this.job = v.job; this.pin = v.pin || null;
+    this.game = game; this.id = v.id; this.owner = v.owner; this.name = v.name; this.job = v.job; this.pin = v.pin || null; this.merc = v.merc || null; this.follow = !!v.follow;
     const a = this.actor = new Actor(lookOpts(v.look, v.name), v.x, v.z, v.yaw || 0);
     a.settlerView = this; a.update = dt => this.update(dt);
     this.tx = v.x; this.tz = v.z; this.tyaw = v.yaw || 0; this.anim = v.a || "idle"; this.spd = 0; this.x = v.x; this.z = v.z; this.hp = v.hp;
     this.tool(); this.setTag();
     this.it = game.w.addInteract({ x: 0, y: 1.4, z: 0, reach: 2.6, can: () => this.anim !== "sleep" && !this.dying, label: () => `Talk to ${this.name}, ${this.owned() ? "" : this.game.nameOf(this.owner) + "'s "}${JOB_NAME[this.job]}`,
-      use: () => { const l = SAYS[this.job] || SAYS.wood; UI.bark ? UI.bark(this.name, l[Math.floor(Math.random() * l.length)], 3) : UI.hint(`${this.name}: ${l[0]}`, 3); } });
+      use: () => { if (this.merc && this.owned()) return this.order(); const l = SAYS[this.job] || SAYS.wood; UI.bark ? UI.bark(this.name, l[Math.floor(Math.random() * l.length)], 3) : UI.hint(`${this.name}: ${l[0]}`, 3); } });
+    if (this.merc) this.it.label = () => this.owned() ? `${this.name}, your ${this.trade()}: ${this.follow ? "send him to keep the homestead" : "tell him to follow you"} (F)` : `${this.name}, ${this.game.nameOf(this.owner)}'s ${this.trade()}`;
+  }
+  trade() { const T = TRIBE[this.merc.tribe]; return T ? `${T.short} ${T.one}` : "hired man"; }
+  // (your own hired man, talked to: at your back, or home to the homestead's fire)
+  order() {
+    const go = !this.follow; this.game.net.send({ t: "merc", id: this.id, follow: go });
+    UI.bark(this.name, go ? ["Lead on.", "I'm at your back.", "Where you go, I go."][Math.floor(Math.random() * 3)] : ["I'll keep the fire for you.", "Back to the homestead, then.", "I'll watch the place."][Math.floor(Math.random() * 3)], 3);
   }
   owned() { return this.owner === "colony" || this.owner === this.game.pid; }
   tool() {
     const p = this.actor.person; if (this.held) p.held.remove(this.held);
+    if (this.merc) { this.torch = false; this.held = this.actor.hold(makeArm(this.merc.arm)); this.actor.heavy = true; return; }
     // (a watchman after dark carries a torch)
     this.torch = this.job === "watch" && this.game.isNight();
     this.held = this.actor.hold(this.torch ? makeTorch(true) : this.job === "stone" ? makePick() : this.job === "farm" ? (this.anim === "reap" ? makeSickle() : makeSpade()) : makeAxe());
@@ -153,7 +163,7 @@ class SettlerView {
     if (this.tag) { this.actor.root.remove(this.tag); this.tag.material.map.dispose(); this.tag.material.dispose(); }
     const fr = this.game.friendly(this.owner === "colony" ? this.game.pid : this.owner);
     this.actor.friendly = fr; this.actor.isSibling = false;
-    this.tag = nameTag(`${this.name} · ${JOB_NAME[this.job]}`, fr ? "#cfe8c8" : "#f0b0a0");
+    this.tag = nameTag(`${this.name} · ${this.merc ? this.trade() : JOB_NAME[this.job]}`, fr ? "#cfe8c8" : "#f0b0a0");
     this.tag.scale.multiplyScalar(0.75); this.tag.position.y = 2.05; this.actor.root.add(this.tag);
   }
   update(dt) {
@@ -163,12 +173,12 @@ class SettlerView {
     this.x = a.pos.x; this.z = a.pos.z;
     a.speed = this.dying ? 0 : this.spd;
     a.lying = !!this.dying; a.lieK = this.dying ? Math.min(1, (a.lieK || 0) + dt * 2) : 0;
-    a.person.fight = this.job === "watch" && this.anim === "chop";
+    a.person.fight = (this.job === "watch" || !!this.merc) && this.anim === "chop";
     const asleep = this.anim === "sleep";
     a.root.visible = !asleep;
     if ((this.toolT = (this.toolT || 0) - dt) <= 0) { this.toolT = 2; if (this.job === "watch" && this.torch !== this.game.isNight()) this.tool(); }
     if (this.job === "farm" && (this.anim === "reap") !== !!this.sickle) { this.sickle = this.anim === "reap"; this.tool(); }
-    a.person.setPose(this.dying ? "idle" : ["chop", "dig", "reap"].includes(this.anim) && !(this.spd > 0.2) ? this.anim : this.torch ? "torch" : "idle");
+    a.person.setPose(this.dying ? "idle" : this.anim === "fire" && !(this.spd > 0.2) ? "point" : ["chop", "dig", "reap"].includes(this.anim) && !(this.spd > 0.2) ? this.anim : this.torch ? "torch" : "idle");
     a.person.update(dt, a.speed);
     a.sync();
     if (this.it) { this.it.x = a.pos.x; this.it.z = a.pos.z; this.it.y = a.pos.y + 1.4; }
@@ -247,6 +257,8 @@ export class MPGame {
     }
     // the wild beasts: kept by the server, the same for everyone; shown here, and hunted
     this.hunt = new Hunt(w, { x: 0, z: 0, r: 1 }, {});
+    // the tribes' camps out in the wild, their lords with men for hire (the server says where, and what each offers)
+    this.tribes = new TribesMP(this); this.tribes.set(inMsg.camps);
     G.onFrame.push(dt => this.tick(dt));
     G.achEvent && (G.achEvent("mp-join"), r.persistent && G.achEvent("mp-world"), target && target.host && G.achEvent("mp-host"));
     this.listen();
@@ -482,6 +494,17 @@ export class MPGame {
     n.bup = m => { if (!this.w.blds.has(m.b.id)) return; this.removeBNow(m.b.id); this.addB(m.b); if (m.by === this.pid) { this.toast(`The town hall stands rebuilt — level ${m.b.level}.`); sfx("build"); } };
     n.bown = m => { const e = this.w.blds.get(m.id); if (!e) return; if (m.owner === this.pid && e.b.type === "hearth") G.achEvent && G.achEvent("mp-capture"); const b = { ...e.b, owner: m.owner }; this.removeBNow(m.id); this.addB(b); };
     n.sown = m => { const v = this.settlers.get(m.id); if (v) { v.owner = m.owner; v.setTag(); } };
+    n.camps = m => this.tribes && this.tribes.set(m.l);
+    n.camp = m => this.tribes && this.tribes.one(m.c);
+    n.hired = m => { lordHired(m.camp, m.n); FOLEY.strike && window.__foley && window.__foley.cmp && window.__foley.cmp("purse", 0.55); };
+    n.smerc = m => { const v = this.settlers.get(m.id); if (v) { v.follow = !!m.follow; } };
+    // a hired man's musket: the shot, its smoke, from where he stands
+    n.mfire = m => {
+      const v = this.settlers.get(m.id); if (!v) return; const a = v.actor;
+      a.yaw = Math.atan2(m.x - a.pos.x, m.z - a.pos.z); v.tyaw = a.yaw;
+      AUDIO.gunshot && AUDIO.gunshot(0.9, a.pos);
+      if (G.gunSmoke) { const fd = new THREE.Vector3(Math.sin(a.yaw), 0, Math.cos(a.yaw)); G.gunSmoke(new THREE.Vector3(a.pos.x, a.pos.y + 1.45, a.pos.z).addScaledVector(fd, 1.1), fd); }
+    };
     n.nations = m => this.onNations(m);
     n.crowned = m => this.onCrowned(m);
     n.natask = m => this.onNatAsk(m);
@@ -489,7 +512,7 @@ export class MPGame {
     n.invite = m => this.invited(m);
     n.chat = m => this.chatLine(m);
     n.note = m => this.chatLine({ name: "", text: m.text });
-    n.err = m => { UI.hint(m.text, 4); sfx("deny"); };
+    n.err = m => { UI.hint(m.text, 4); sfx("deny"); lordFlash(m.text); };
     n.kicked = m => { if (G.mp !== this) return; this.kicked = true; this.leave(true); this.hooks.lost && this.hooks.lost(m.text || "The host has sent you away."); };
     n.lost = () => { if (G.mp !== this) return; this.reconnect(); };
   }
@@ -762,6 +785,7 @@ export class MPGame {
   // ---- every frame ----
   tick(dt) {
     if (this.boats) this.tickBoats(dt);
+    if (this.tribes) this.tribes.update(dt);
     if (this.fish) {
       this.fish.t += dt; this.fish.fishTick(dt); this.fish.ringTick(dt);
       for (const q of this.fishRings || []) { if (q.k >= 1) { q.mesh.material.opacity = 0; continue; } q.k = Math.min(1, q.k + dt / 1.8); q.mesh.scale.setScalar((0.1 + q.k * 0.9) * q.s); q.mesh.material.opacity = 0.3 * (1 - q.k); }

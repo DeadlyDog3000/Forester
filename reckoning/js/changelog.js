@@ -7,6 +7,19 @@
 
 export const CHANGELOG = [
   {
+    v: "1.99.311", date: "17 December 2026", title: "Tribes on the Frontier",
+    items: [
+      "The Wendish tribes have come to the Frontier. Their camps are out in the wild, a few to a map, and they're marked on it.",
+      "Ride out and talk to the lord. On the Frontier you pay him in stone from your store, and his men eat at your fire after. An axeman eats as much as three settlers, so keep the fields going.",
+      "Hired men follow you, or you can talk to one and send him home to keep the homestead. They go for anyone who comes onto your ground, anyone you're fighting, and any bear or wolf that comes at you.",
+      "You can pay a man off from his lord's tent. If the store runs dry, the hired men are the first to leave.",
+      "The camps sound like camps now: a few men talking low round the fire and the logs cracking, louder as you ride in.",
+      "Portraits on the Frontier no longer have a coat flap stretched across the face.",
+      "Faces in a crowd go to the people you can actually see now, so battles and the Hamburg market run a bit smoother.",
+      "Fixed a flood of graphics warnings at the start of a battle and when you change the shadow setting.",
+    ],
+  },
+  {
     v: "1.99.310", date: "16 December 2026", title: "A council, the tribes, and men for hire",
     items: [
       "Once your town hall stands, it seats a council. Open your government (G) and click an empty portrait to choose a governor and an ambassador from your own people. You'll see each one's skills and temperament before you pick.",

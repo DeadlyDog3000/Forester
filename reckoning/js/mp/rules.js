@@ -68,9 +68,37 @@ export const SETTLER_NAMES = {
   m: ["Hinrich", "Jürgen", "Claus", "Marten", "Hans", "Detlef", "Peter", "Jochim", "Berend", "Carsten", "Tönnies", "Lütke", "Gerd", "Harm", "Asmus", "Eggert", "Reimer", "Wolter", "Ties", "Matthias"],
   f: ["Anneke", "Grete", "Metta", "Trina", "Elsabe", "Lene", "Becke", "Abel", "Wiebke", "Gesche", "Tibke", "Dorthe", "Engel", "Marike", "Hille", "Alheid", "Talke", "Imke", "Geske", "Ilsabe"],
 };
-export const JOB_NAME = { wood: "woodcutter", stone: "quarryman", watch: "watchman", farm: "farmer" };
+export const JOB_NAME = { wood: "woodcutter", stone: "quarryman", watch: "watchman", farm: "farmer", merc: "hired man" };
 // food: what a settler eats, and what a field gives
 export const FOOD = { eatMs: 150 * 1000, harvest: 16, wellBonus: 4, growMs: 140 * 1000, reapMs: 6000, hungryLeaveMs: 200 * 1000 };
+
+// THE TRIBES OF THE WOODS: the Wendish folk at the edge of the forest, each under its lord, whose men are for hire —
+// in the story's free play for DM from the treasury, in Frontier for stone from the store and their keep in food
+export const TRIBES = [
+  { id: "drawehn", name: "the Drawehn tribe", short: "Drawehn", lord: "Lord Pribislaw", coat: 0x2e4a6a, trim: 0xe4dcc4, legs: 0x2a2a26, beard: 0x8a7a68, hair: 0x9a8c78,
+    arm: "spear", kind: "spearmen", one: "spearman", price: 12, wage: 2, fight: [18, 34], shoot: [4, 10],
+    blurb: "Heath folk out of the Drawehn, who still keep their own tongue, and their own lord, as they did before the Saxons came. Steady men with the long spear.",
+    men: ["Radim", "Bogusz", "Stanko", "Lutek", "Tesko", "Woislaw", "Jarek", "Dobeš", "Mirko", "Budiwoj"] },
+  { id: "wagria", name: "the Wagrian tribe", short: "Wagrian", lord: "Lord Niklot", coat: 0x6a2a20, trim: 0xd8b04a, legs: 0x3a2a20, beard: 0x5a3a26, hair: 0x4a3020,
+    arm: "battleaxe", kind: "axemen", one: "axeman", price: 17, wage: 3, fight: [28, 46], shoot: [2, 6],
+    blurb: "The Wagrians of the lake country behind Lübeck: forest men, broad in the shoulder, who go into a fight with the bearded axe their fathers carried.",
+    men: ["Ratibor", "Kruto", "Wartislaw", "Bratko", "Sobek", "Dragan", "Witko", "Pribko", "Zelko", "Goslaw"] },
+  { id: "jeetzel", name: "the Jeetzel tribe", short: "Jeetzel", lord: "Lord Jaromar", coat: 0x3e5230, trim: 0xb8a070, legs: 0x2e2a22, beard: 0x3a2a1e, hair: 0x2a2018,
+    arm: "musket", kind: "musketeers", one: "musketeer", price: 24, wage: 4, fight: [12, 24], shoot: [30, 50],
+    blurb: "Marsh folk from the Jeetzel's reed country, who came back from the long wars with the Swedes' muskets and kept them. Dear, and worth it at range.",
+    men: ["Mstislaw", "Domasch", "Nedel", "Chotek", "Pribin", "Zemko", "Ludek", "Wenzko", "Borko", "Jaksa"] },
+];
+export const MERC = {
+  // (Frontier: what a man costs in stone to hire, and how many rations he eats for one of a settler's — his wage)
+  hire: { drawehn: 8, wagria: 12, jeetzel: 18 }, eats: { drawehn: 2, wagria: 3, jeetzel: 4 },
+  max: 8,                       // hired men to a homestead at once
+  hp: 90,                       // tougher than a settler: they're fighting men
+  hit: { spear: 11, battleaxe: 14, musket: 7 }, reach: { spear: 2.6, battleaxe: 1.9, musket: 1.8 },
+  shot: 24, shotRange: 17, shotMs: 5200, blowMs: 1300,
+  sight: 22,                    // how near a foe must come before they go for him
+  campCell: 700,                // (a camp, or none, to each square this wide of the map)
+  rollMs: [3, 6],               // the lord changes his mind every few days (in game days)
+};
 
 // claim wars: one homestead against another (Classic). The attacker takes the ground by holding the town hall.
 export const WAR = { captureMs: 75 * 1000, radius: 9, lastsMs: 20 * 60 * 1000, cooldownMs: 10 * 60 * 1000, decay: 1.5 };

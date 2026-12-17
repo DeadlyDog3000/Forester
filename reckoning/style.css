@@ -2702,3 +2702,6 @@ img { -webkit-user-drag: none; user-drag: none; -webkit-user-select: none; user-
 .lord-win .lord-hire .btn, .lord-win .lord-acts .btn { width: auto !important; }
 .gov-win .of-acts .btn, .gov-win .of-body > .btn, .gov-win .picker-head .btn, .lord-win .lord-hire .btn, .lord-win .lord-acts .btn { min-width: 0; }
 .lord-win .lord-acts .btn { min-width: 180px; }
+
+/* (a hired man paid off from the lord's tent: a small button in his chip) */
+.lord-win .gov-chip .chip-x { margin-left: 6px; padding: 1px 7px !important; min-width: 0 !important; width: auto !important; font-size: 11px; line-height: 1.5; border-radius: 3px; }

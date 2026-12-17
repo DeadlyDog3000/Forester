@@ -23,7 +23,7 @@ import { UI } from "./ui.js";
 import { AUDIO } from "./audio.js";
 import { Hamburg, SPOTS, ROUTES, HOME } from "./hamburg.js";
 import { Camps, Bandit, swingAt } from "./camps.js";
-import { Tribes } from "./tribes.js";
+import { Tribes, campSound } from "./tribes.js";
 import { Woods, CLEARING, CABIN, STACK, BLOCK, FIRE, FORKS, HUNT } from "./woods.js";
 import { Hunt } from "./hunt.js";
 import { Raids } from "./raid.js";
@@ -410,7 +410,7 @@ export async function startChapter(n, opts = {}) {
   G.cine = null; G.lockMove = false; G.marker = null; G.onSwing = null; G.forceThird = false; G.stamina = 1; G.sprintSpeed = undefined; G.staminaMul = undefined; G.tension = 0; G.health = 1; G.downed = false; G.hitShake = 0; G.panting = 0; G.onDowned = null; G.showHealth = false; G.cloud = 0; G.mist = 0; G.flash = 0; UI.stance && UI.stance(null);   // running always costs breath
   if (G.town) { G.town.stop(); G.town = null; }
   G.bugs.setKind(null);
-  AUDIO.murmur(false); AUDIO.water(false); AUDIO.wind(false); AUDIO.rain(0);
+  AUDIO.murmur(false); AUDIO.water(false); AUDIO.wind(false); AUDIO.rain(0); campSound(0);
   SFX.fireLoop(false); SFX.insectLoop(false);
   const ch = chapterOf(n);
   UI.fadeNow(1);
@@ -446,7 +446,7 @@ export function resetForMode() {
   G.cine = null; G.lockMove = false; G.marker = null; G.onSwing = null; G.forceThird = false; G.stamina = 1; G.sprintSpeed = undefined; G.staminaMul = undefined; G.tension = 0; G.health = 1; G.downed = false; G.hitShake = 0; G.panting = 0; G.onDowned = null; G.showHealth = true; G.cloud = 0; G.mist = 0; G.flash = 0; UI.stance && UI.stance(null);
   if (G.town) { G.town.stop(); G.town = null; }
   G.bugs.setKind(null);
-  AUDIO.murmur(false); AUDIO.water(false); AUDIO.wind(false); AUDIO.rain(0);
+  AUDIO.murmur(false); AUDIO.water(false); AUDIO.wind(false); AUDIO.rain(0); campSound(0);
   SFX.fireLoop(false); SFX.insectLoop(false);
   G.chapter = 0; G.pack = []; G.camp = null;
   UI.fadeNow(1);

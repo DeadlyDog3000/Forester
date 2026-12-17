@@ -255,7 +255,8 @@ function step(C, frame) {
   const P = C.pts, Q = C.prev;
   // (how upright the hips are: 1 standing, 0 lying — and how much of the garment's cut it keeps)
   const up = Math.max(0, _a.set(0, 1, 0).applyMatrix3(_n3.setFromMatrix4(HW)).normalize().y), keep = Math.max(0, (up - 0.55) / 0.45);
-  const Gw = typeof window !== "undefined" && window.G, gy = Gw && Gw.world && Gw.world.heightAt ? (x, z) => Gw.world.heightAt(x, z) : null;
+  /* (a body that isn't in the world, as a portrait's: no ground and nothing about it but itself) */
+  const Gw = typeof window !== "undefined" && !(C.P && C.P.offWorld) && window.G, gy = Gw && Gw.world && Gw.world.heightAt ? (x, z) => Gw.world.heightAt(x, z) : null;
   const at = o => new THREE.Vector3().setFromMatrixPosition(o.matrixWorld);
   const legs = C.legs.map(([a, b]) => [at(a), at(b)]);
   const pelvis = at(hips), chest = C.spine ? at(C.spine) : pelvis.clone();

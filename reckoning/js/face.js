@@ -585,6 +585,17 @@ const skinUV = H => { let uv = null; H.scene.traverse(o => { if (!uv && o.isMesh
 const hasHat = P => { let y = false; P.modelScene.traverse(o => { if (o.isMesh && o.visible && /_hat$/.test(o.name)) y = true; }); return y; };
 const share = g => { if (g) g._shared = true; return g; };
 
+// (a crowd face's pieces left out of the drawing when they're out of the eye's view, as the rest of a man is (engine.js
+//  cullActors): three can't bound a shape bent by its bones, so each is given a sphere about the whole man, from his
+//  middle out past his reach. Unbounded, a face was drawn in full behind the eye — a man whose shadow falls into view
+//  isn't culled — and in a battle's ranks that was most of them)
+const _bc = new THREE.Vector3();
+function boundFace(P, meshes) {
+  const r = P.root; if (!r) return; r.updateWorldMatrix(true, false);
+  for (const m of meshes) { const par = m.parent; if (!par) continue; par.updateWorldMatrix(true, false);
+    _bc.set(0, 0.9, 0).applyMatrix4(r.matrixWorld); par.worldToLocal(_bc);
+    m.boundingSphere = new THREE.Sphere(_bc.clone(), 1.9 / Math.max(1e-3, par.matrixWorld.getMaxScaleOnAxis())); m.frustumCulled = true; }
+}
 // the first of its kind: fitted on this person, a stage at a time (see crowdFaces: a few milliseconds a frame, not a
 // hitch), and what it did kept
 function startBuild(P, c, h, key) {
@@ -610,6 +621,7 @@ function stepBuild(J) {
   FITS.set(J.key, F);
   // (this person's own state, as anyone's after them: the swaps undone again when the face is let go)
   const st = { sw: [], hid: J.hid, meshes: [...face.meshes, ...(face.band ? [face.band] : [])], face };
+  boundFace(P, st.meshes);
   for (const [o, g] of J.before) if (o.geometry !== g) st.sw.push([o, g, o.geometry]);
   face.mouth = face.meshes.filter(m => /_(teeth|tongue)$/.test(m.name)); if (!face.mouth.length) face.mouth = null;
   for (const m of face.meshes) m.castShadow = /_(skin|hair|beard|tash)$/.test(m.name);
@@ -643,7 +655,7 @@ function applyFit(P, c, h, F) {
   face.mouth = face.meshes.filter(m => /_(teeth|tongue)$/.test(m.name)); if (!face.mouth.length) face.mouth = null;
   if (F.band && outer) { const m = new THREE.SkinnedMesh(F.band.geo, outer.material); m.name = "crowd_collarband"; m.userData.noMerge = true; m.frustumCulled = false; m.castShadow = true; m.receiveShadow = true;
     outer.parent.add(m); m.bind(outer.skeleton, outer.bindMatrix); st.meshes.push(m); }
-  st.face = face;
+  st.face = face; boundFace(P, st.meshes);
   return st;
 }
 function wrapUpdate(P) {
@@ -694,7 +706,7 @@ function off(P) {
 // ---- which faces are on: each fifth of a second, the nearest within eleven yards (twelve and a half to let one go),
 // ahead of the eye before behind it, as many as the graphics setting allows ----
 const LOD = { t: 0, live: new Set(), job: null };
-const _d = new THREE.Vector3();
+const _d = new THREE.Vector3(), _fr = new THREE.Frustum(), _fm = new THREE.Matrix4(), _bs = new THREE.Sphere(new THREE.Vector3(), 1.4);
 export function crowdFaces(actors, player, camera, dt, q) {
   // (a face being worked out: on with it for a few milliseconds a frame)
   if (LOD.job) { const t0 = performance.now(); while (LOD.job && performance.now() - t0 < 4) if (stepBuild(LOD.job)) LOD.job = null; }
@@ -702,15 +714,25 @@ export function crowdFaces(actors, player, camera, dt, q) {
   const now = performance.now(); if (now < LOD.t) return; LOD.t = now + 200; void dt;
   const MAX = FACE.max ?? (q === "performance" ? 4 : q === "balanced" ? 8 : q === "ultra" ? 18 : 12);   /* (FACE.max: a test's own cap) */
   const cp = camera.position; camera.getWorldDirection(_d);
+  camera.updateMatrixWorld(); _fm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); _fr.setFromProjectionMatrix(_fm);
+  const NEAR2 = (FACE.near ?? 3) ** 2;   /* (FACE.near: a test's own reach for faces out of sight) */
   const cand = [];
   const add = (P, root) => { const c = P && P.crowd; if (!c || c.none || !root || !root.parent || !root.visible) return;
     if (P._lod && P._lod.far) return;
     const p = root.position, dx = p.x - cp.x, dz = p.z - cp.z, d2 = dx * dx + dz * dz + (p.y + 1.5 - cp.y) ** 2, lim = c.on ? 156 : 121; if (d2 > lim) return;
-    cand.push([P, d2 * ((dx * _d.x + dz * _d.z) < -1 ? 4 : 1)]); };
+    /* (out of sight — the head and a yard and more about it outside the view — a face made only for those right beside
+        you, ready for a turn, and one already on kept until a face in sight wants its place: in a battle's ranks the faces
+        went to the men behind and beside, never seen, and cost as much as any) */
+    _bs.center.set(p.x, p.y + 1.6, p.z); const seen = _fr.intersectsSphere(_bs);
+    if (!seen && !c.on && d2 > NEAR2) return;
+    cand.push([P, d2 * (!seen || (dx * _d.x + dz * _d.z) < -1 ? 4 : 1)]); };
   for (const a of actors || []) if (a && a.person && !a.dead) add(a.person, a.root);
   if (player && player.model && !player.model._fpOn) add(player.model, player.model.root);
   cand.sort((a, b) => a[1] - b[1]);
-  const want = new Set(cand.slice(0, MAX).map(x => x[0]));
+  /* (a battle's man, made one mesh, counts twice: his face on, he's his own dozen pieces again, each drawn into the
+      shadows too — in a battle the frame is the processor's, and a dozen of them were a millisecond and a half) */
+  const want = new Set(); let room = MAX;
+  for (const [P] of cand) { const k = P.unmerge || P._reMerge ? 2 : 1; if (k > room) { if (room <= 0) break; continue; } want.add(P); room -= k; }
   for (const P of LOD.live) if (!want.has(P) || !P.crowd) { off(P); LOD.live.delete(P); }
   let applies = 4;
   for (const P of want) { const c = P.crowd;

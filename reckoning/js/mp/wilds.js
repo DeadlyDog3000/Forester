@@ -1065,6 +1065,14 @@ export class Wilds extends WorldBase {
       label(c, p.name, X(p.x), Z(p.z) + (p.kind === "hill" ? 14 : 0), size, p.kind === "lake" || p.kind === "sea" ? "#3e5a62" : INK);
     }
     for (const e of this.blds.values()) if (e.b.type === "hearth" && e.ownerName) label(c, e.mine ? "your homestead" : `${e.ownerName}'s`, X(e.b.x), Z(e.b.z) + 18, 12);
+    // the tribes' camps: a little banner in each one's colour, and the lord's name (as in the story's woods)
+    if (G.mp && G.mp.tribes && !(this.cave && this.cave.inside)) for (const k of G.mp.tribes.list()) {
+      const px = X(k.x), py = Z(k.z), col = "#" + k.colour.toString(16).padStart(6, "0");
+      c.save(); c.strokeStyle = "#3a2a1a"; c.lineWidth = 1.6; c.beginPath(); c.moveTo(px, py + 6); c.lineTo(px, py - 9); c.stroke();
+      c.fillStyle = col; c.beginPath(); c.moveTo(px, py - 9); c.lineTo(px + 9, py - 6); c.lineTo(px, py - 3); c.closePath(); c.fill(); c.stroke(); c.restore();
+      label(c, k.name.replace(/^the /, ""), px, py + 17, 11);
+      label(c, k.offer ? `${k.lord}: men for hire` : k.lord, px, py + 29, 9);
+    }
   }
   dispose() {
     for (const ch of [...this.chunks.values()]) this.dropChunk(ch);

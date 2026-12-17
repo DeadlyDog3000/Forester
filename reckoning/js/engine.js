@@ -3283,6 +3283,10 @@ export function frame(dt, skipRender) {
     // (the crowd's real faces, on for the nearest few: see face.js)
     try { crowdFaces(G.world && G.world.actors, G.player, camera, dt, G.settings && G.settings.quality); } catch (e) { console.warn("faces", e); }
     lodGuns(camera.position, G.scene);
+    // (no shadow map made yet — the session's first frame, or just after the shadow setting changed — and the mirror
+    //  below draws with the shadows held, as does a "low" frame that isn't one of its every other: drawn now, or every
+    //  lit thing sampled a shadow map that wasn't there, a GL texture-format error a draw, hundreds of them)
+    if (renderer.shadowMap.enabled && ((sun.visible && !sun.shadow.map) || (sunC.visible && !sunC.shadow.map))) renderer.shadowMap.needsUpdate = true;
     const placed = reflectWater(renderer, G.scene, camera);
     if (placed) G.scene.matrixWorldAutoUpdate = false;
     const hid = cullActors(G.world);
