@@ -1127,6 +1127,9 @@ body.mp-colony #mpTop, body.mp-colony #mpStock, body.mp-colony #mpKeys { display
 #title .tm-lnk:hover, #title .tm-lnk:focus-visible { opacity: 1; color: #f6faf2; border-bottom-color: #5ca272; outline: none; }
 #title .tm-lnk.hidden { display: none; }
 #title .tm-foot { padding-top: 2px; }
+#title .tm-review { max-width: 560px; margin: 18px auto 0; padding: 14px 20px 12px; text-align: center; background: linear-gradient(180deg, rgba(14, 34, 22, 0.9), rgba(7, 19, 12, 0.94)); border: 1px solid var(--edge); border-radius: 4px; }
+#title .tm-review p { margin: 0 0 10px; font: italic 17px/1.4 var(--serif); color: #e8dcc0; text-wrap: balance; }
+#title .tm-review-act { display: flex; justify-content: center; align-items: center; gap: 18px; }
 #menus .btn:focus-visible { outline: 2px solid #e8d9b0; outline-offset: 2px; }
 @media (max-height: 760px) { #title .tm-card { padding: 10px 14px; gap: 7px; } #title .tm-head { font-size: 20px; } #title .tm-card .btn { padding: 9px 14px; font-size: 14px; } #title .tm-card #btnContinue { padding: 11px 14px; font-size: 16px; } #title .title-menu { gap: 10px; padding: 8px 14px; } }
 @media (max-width: 680px) { #title .tm-modes { grid-template-columns: minmax(0, 340px); width: calc(100vw - 32px); justify-content: center; } }

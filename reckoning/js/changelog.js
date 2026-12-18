@@ -7,6 +7,13 @@
 
 export const CHANGELOG = [
   {
+    v: "1.99.312", date: "17 December 2026", title: "A better ending to the demo",
+    items: [
+      "The demo's last page now tells you what Part Two holds: the rye in before the frost, the first winter, and strangers on the road in spring.",
+      "After a couple of hours of the full game, the title asks once if you'd write a review. It's never asked mid-game, and Not now means it won't ask again.",
+    ],
+  },
+  {
     v: "1.99.311", date: "17 December 2026", title: "Tribes on the Frontier",
     items: [
       "The Wendish tribes have come to the Frontier. Their camps are out in the wild, a few to a map, and they're marked on it.",

@@ -264,8 +264,20 @@ function toTitle() {
   refreshTitle();
   screen("title");
   $("menus").classList.add("backdrop");
+  askReview();
 }
 G.toTitle = toTitle;
+// (once, after a couple of hours of the full game, on the way back to the title from a game, never in the middle of one: a
+//  review asked for. It's one person's game, and a review on its page is what a stranger reads first)
+function askReview() {
+  const el = $("tmReview"); if (!el) return;
+  let asked = true, mins = 0; try { asked = !!localStorage.getItem("reckoning.reviewAsked"); mins = +localStorage.getItem("reckoning.minutes") || 0; } catch (e) {}
+  if (asked || mins < 120 || !full() || location.protocol !== "app:") return;
+  try { localStorage.setItem("reckoning.reviewAsked", String(Date.now())); } catch (e) {}
+  el.classList.remove("hidden");
+  $("tmReviewGo").onclick = () => { el.classList.add("hidden"); window.open("https://deadlydog3000.github.io/deadlydog-productions/reckoning.html#reviews-section", "_blank"); };
+  $("tmReviewNo").onclick = () => el.classList.add("hidden");
+}
 // (and the browser's own dragging of a picture, stopped wherever it starts)
 document.addEventListener("dragstart", e => { if (e.target && e.target.tagName === "IMG") e.preventDefault(); }, true);
 // (a menu screen opened from somewhere other than the pause menu — the campaign's — and Back returns there)
@@ -366,7 +378,7 @@ let mpSlotWas = null;
 function mpDone() { if (mpSlotWas != null) { useSlot(mpSlotWas); mpSlotWas = null; } }
 $("btnMulti").onclick = () => { if (!gate("worlds")) return; back = "title"; openLobby(); };
 // ---- the full game: the page that offers it, from the title or wherever the demo stops ----
-const BUY_WHY = { frontier: "The Frontier is in the full game: an island, a continent or the whole Earth, wild, yours to cross and claim. The demo is Part One of the story.", free: "Free play is in the full game: a clearing of your own from the first day, with no story to it, grown into a nation as long as you like. The demo is Part One of the story.", story: "That's the end of Part One, and of the demo. The rest of the story is in the full game — and your save carries straight on.", online: "Battles, duels and the campaign are in the full game. The demo is Part One of the story.", worlds: "The Worlds & colonies are in the full game.", campaign: "The campaign is in the full game: Europe in 1683, and a crown of your own to rule, alone or with a friend. The demo is Part One of the story.", title: "Everything the demo has, and the rest." };
+const BUY_WHY = { frontier: "The Frontier is in the full game: an island, a continent or the whole Earth, wild, yours to cross and claim. The demo is Part One of the story.", free: "Free play is in the full game: a clearing of your own from the first day, with no story to it, grown into a nation as long as you like. The demo is Part One of the story.", story: "That's the end of Part One, and of the demo. Part Two is next: the rye in before the frost, your people through their first winter, and in the spring, strangers on the road with nowhere else to go. Then a settlement of your own, and a reckoning. It's all in the full game, and your save carries straight on.", online: "Battles, duels and the campaign are in the full game. The demo is Part One of the story.", worlds: "The Worlds & colonies are in the full game.", campaign: "The campaign is in the full game: Europe in 1683, and a crown of your own to rule, alone or with a friend. The demo is Part One of the story.", title: "Everything the demo has, and the rest." };
 G.openBuy = what => {
   if (G.mode === "play" || G.mode === "pause") { toTitle(); }
   $("buyKick").textContent = what === "story" ? "The demo ends here" : "The full game";
@@ -626,6 +638,7 @@ if (location.protocol === "app:") setInterval(() => {
     if (navigator.getGamepads && [...navigator.getGamepads()].some(p => p && p.buttons.some(b => b.pressed))) PLAYTIME.at = Date.now();
     if (G.mode !== "play" || document.hidden || !document.hasFocus() || Date.now() - PLAYTIME.at > 60e3) return;
     if (++PLAYTIME.s < 60) return; PLAYTIME.s = 0;
+    try { localStorage.setItem("reckoning.minutes", String((+localStorage.getItem("reckoning.minutes") || 0) + 1)); } catch (e) {}   /* (kept here only: for the one ask below) */
     const id = localStorage.getItem("reckoning.anon.id"); if (!/^[0-9a-f]{16}$/.test(id || "")) return;
     fetch(`${SHOP.server}/play?g=reckoning&i=${id}`, { mode: "no-cors", cache: "no-store" }).catch(() => {});
   } catch (e) {}
