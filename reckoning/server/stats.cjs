@@ -8,9 +8,9 @@
 // No address, no name, nothing that could find anyone.
 //
 //   GET /hello?i=<8–32 hex>&v=<version>&p=<mac|win|web>&f=<1|0>   204
-//   GET /visit?s=<site|forester|smoke>&p=<path>&r=<referrer host>&i=<8–32 hex>[&e=buy|demo-mac|demo-win|play]   204   — a view of the website or a
+//   GET /visit?s=<site|forester|smoke|1683>&p=<path>&r=<referrer host>&i=<8–32 hex>[&e=buy|demo-mac|demo-win|play]   204   — a view of the website or a
 //       browser game, from a random number the page keeps in its own storage: kept the same way, hashed, tallied by day
-//   GET /play?g=<reckoning|forester|smoke>&i=<8–32 hex>             204   — a beat a minute from a game while it is being
+//   GET /play?g=<reckoning|forester|smoke|1683>&i=<8–32 hex>             204   — a beat a minute from a game while it is being
 //       played (a game open, its window in front): the same random number, hashed; kept as minutes a day for each game
 //   GET /stats?t=<the shop's sales token>                         { installs, today, week, launches, byVersion, …, web, play }
 
@@ -55,7 +55,7 @@ module.exports = function makeStats({ dataDir, tokenOk, log = () => {} }) {
   }
 
   // a view of the website or one of the browser games
-  const SITES = ["site", "forester", "smoke"];
+  const SITES = ["site", "forester", "smoke", "1683"];
   function visit(u, req, res) {
     res.statusCode = 204;
     const sid = u.searchParams.get("s"), i = String(u.searchParams.get("i") || "");
@@ -75,7 +75,7 @@ module.exports = function makeStats({ dataDir, tokenOk, log = () => {} }) {
   }
   // ---- time played: one beat a minute from a game being played; a beat sooner than 50 seconds after the last from the
   //  same player and game is not counted again (in memory only), so a minute is a minute however the game is opened ----
-  const PLAYED = ["reckoning", "forester", "smoke"];
+  const PLAYED = ["reckoning", "forester", "smoke", "1683"];
   const lastBeat = new Map();
   function play(u, req, res) {
     res.statusCode = 204;
