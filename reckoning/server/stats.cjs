@@ -10,6 +10,7 @@
 //   GET /hello?i=<8–32 hex>&v=<version>&p=<mac|win|web>&f=<1|0>   204
 //   GET /visit?s=<site|forester|smoke|1683>&p=<path>&r=<referrer host>&i=<8–32 hex>[&e=buy|demo-mac|demo-win|play]   204   — a view of the website or a
 //       browser game, from a random number the page keeps in its own storage: kept the same way, hashed, tallied by day
+//   GET /town?i=<8–32 hex>&d=<key:number,key:number,…>            204   — 1683's running totals from one copy (see town below)
 //   GET /play?g=<reckoning|forester|smoke|1683>&i=<8–32 hex>             204   — a beat a minute from a game while it is being
 //       played (a game open, its window in front): the same random number, hashed; kept as minutes a day for each game
 //   GET /stats?t=<the shop's sales token>                         { installs, today, week, launches, byVersion, …, web, play }
@@ -94,6 +95,29 @@ module.exports = function makeStats({ dataDir, tokenOk, log = () => {} }) {
     trim(); dirty = true;
     res.end();
   }
+  // ---- how 1683 is played: now and then a copy of the game sends its own running totals: game years played, the most
+  //  people a town of its has had, and how many times each thing has been done (a house built, a street laid, the map
+  //  opened). Totals only ever grow, so the larger number is kept. Filed under the same hashed number as its minutes
+  //  played; nothing about the town, its name or the person. A copy not heard from in 90 days is forgotten. ----
+  function town(u, req, res) {
+    res.statusCode = 204;
+    const i = String(u.searchParams.get("i") || ""), raw = String(u.searchParams.get("d") || "");
+    if (!/^[0-9a-f]{8,32}$/i.test(i) || raw.length > 1500 || tooMany(req, "t", 60)) return res.end();
+    const h = crypto.createHash("sha256").update("play:" + i.toLowerCase() + S.salt).digest("hex").slice(0, 24);
+    if ((S.own || []).includes(h)) return res.end();
+    const T = S.town || (S.town = {}); if (!T[h] && Object.keys(T).length >= 20000) return res.end();
+    const r = T[h] || (T[h] = { f: day(), d: {} }); r.l = day(); let n = Object.keys(r.d).length;
+    for (const kv of raw.split(",")) { const m = /^([a-z0-9_]{1,16}):(\d{1,9})$/.exec(kv); if (!m) continue; if (r.d[m[1]] == null && n++ >= 80) continue; r.d[m[1]] = Math.max(r.d[m[1]] || 0, +m[2]); }
+    dirty = true; res.end();
+  }
+  function townStats() {
+    const cut = day(Date.now() - KEEP_DAYS * 86400000), T = S.town || {}; for (const h of Object.keys(T)) if ((T[h].l || T[h].f) < cut) { delete T[h]; dirty = true; }
+    const rows = Object.entries(T).map(([h, r]) => ({ id: h.slice(0, 6), first: r.f, last: r.l, ...r.d })), keys = {};
+    for (const r of Object.values(T)) for (const [k, v] of Object.entries(r.d)) { const K = keys[k] || (keys[k] = { sum: 0, max: 0, by: 0, all: [] }); K.sum += v; K.max = Math.max(K.max, v); if (v > 0) K.by++; K.all.push(v); }
+    for (const K of Object.values(keys)) { K.all.sort((a, b) => a - b); K.mid = K.all[Math.floor(K.all.length / 2)] || 0; delete K.all; }
+    rows.sort((a, b) => (b.last || "").localeCompare(a.last || "") || (b.min || 0) - (a.min || 0));
+    return { copies: rows.length, keys, rows: rows.slice(0, 300) };
+  }
   function playStats() {
     const out = {}, today = day(), weekCut = day(Date.now() - 6 * 86400000);
     for (const g of PLAYED) {
@@ -126,8 +150,8 @@ module.exports = function makeStats({ dataDir, tokenOk, log = () => {} }) {
     for (const r of Object.values(S.seen)) { byVersion[r.v] = (byVersion[r.v] || 0) + 1; byPlatform[r.p] = (byPlatform[r.p] || 0) + 1; if (r.f) full++; else demo++; launches += r.n || 0; }
     const days = [];
     for (let k = KEEP_DAYS - 1; k >= 0; k--) { const d = day(Date.now() - k * 86400000), D = S.days[d]; days.push({ d, players: D ? Object.keys(D.ids).length : 0, launches: D ? D.launches : 0 }); }
-    res.end(JSON.stringify({ installs: Object.keys(S.seen).length, today: S.days[today] ? Object.keys(S.days[today].ids).length : 0, week: week.size, launches, byVersion, byPlatform, full, demo, days, web: webStats(), play: playStats() }));
+    res.end(JSON.stringify({ installs: Object.keys(S.seen).length, today: S.days[today] ? Object.keys(S.days[today].ids).length : 0, week: week.size, launches, byVersion, byPlatform, full, demo, days, web: webStats(), play: playStats(), town: townStats() }));
   }
 
-  return { hello, visit, play, stats, save };
+  return { hello, visit, play, town, stats, save };
 };
