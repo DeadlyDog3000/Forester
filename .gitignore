@@ -11,5 +11,6 @@
 
 # Raw model output — the sprites in assets/ are what the game ships
 art/raw/
+art/scenes_raw/
 __pycache__/
 reckoning/tools/blender/assets/

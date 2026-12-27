@@ -1657,7 +1657,7 @@ const imageNames = Object.keys(IMAGES);
 // Raise this whenever the art is drawn again. The sprites keep their file
 // names, so without it a browser that had seen the old drawings went on
 // showing them from its cache after the new ones were published.
-const ART_V = 2;
+const ART_V = 3;
 for (const key of imageNames) {
   img[key] = new Image();
   img[key].onload = img[key].onerror = () => { if (++loaded === imageNames.length) assetsReady(); };
@@ -10013,6 +10013,12 @@ function renderFolk() {
 // is marked new. Bump it for a change worth a mark on the button and leave it
 // alone for a typo. Dates are the real ones these things landed on.
 const CHANGELOG = [
+  { v: 44, date: "27 December 2026", title: "The story, drawn again",
+    lines: [
+      "All twelve story pictures are new, from the harbour at Hamburg to the village at noon. You can see the family's faces now, and the pictures are larger on the screen.",
+      "The title screen has a new picture too: the burnt colony at dusk.",
+      "The cabin stands again without its charred beam, and Sister has something new to say about it.",
+    ] },
   { v: 43, date: "4 December 2026", title: "Real music, and all of it in turn",
     lines: [
       "The tunes played on the old square waves are gone. Every piece of music is now a real recording: Purcell, Handel, Bach, Vivaldi, Rameau, Couperin and Corelli, Playford's country dances, Greensleeves, and fifes and drums. Sixty-one pieces in all, where there used to be one menu tune, one battle riff and four marches.",
@@ -11160,8 +11166,8 @@ const VIGNETTES = {
     "The first snow came in the night, quiet as a thief, and by morning the whole world was white.",
     "Sister said nothing, but banked the fire high. We both remembered who kept the hearth in Hamburg." ] },
   cabinDone: { img: "vig_cabindone", lines: [
-    "The cabin stands again. We kept one charred beam at the corner — Sister insisted.",
-    "\"So we remember what they took,\" she said, \"and what we took back.\"" ] },
+    "The cabin stands again: new timber, a sound roof, a fire of our own.",
+    "\"They took a house from us,\" Sister said. \"We built one back.\"" ] },
   firstRecruit: { img: "vig_firstrecruit", lines: [
     "A stranger signed our book today and took a certificate through the slot in the wall.",
     "We are no longer just a family hiding in the woods. We are a place people come to." ] },
@@ -11185,7 +11191,7 @@ function vignette(key) {
   vigSeen[key] = true;
   vigKey = key; vigLine = 0;
   const v = VIGNETTES[key];
-  $("cutImg").src = `assets/sprites/ui/${v.img}.png`;
+  $("cutImg").src = `assets/sprites/ui/${v.img}.png?a=${ART_V}`;
   $("cutText").textContent = v.lines[0];
   $("cutscene").style.display = "block";
   gameState = "vignette";
@@ -11230,7 +11236,7 @@ function startCutscene() {
 }
 function showCutLine() {
   const sc = CUTSCENE[cutScene];
-  $("cutImg").src = `assets/sprites/ui/${sc.img}.png`;
+  $("cutImg").src = `assets/sprites/ui/${sc.img}.png?a=${ART_V}`;
   $("cutText").textContent = sc.lines[cutLine];
 }
 function advanceCutscene() {
