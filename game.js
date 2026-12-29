@@ -5554,7 +5554,7 @@ function updateVisitor(v, dt) {
     }
   } else if (v.state === "waiting") {
     v.anim = 1; v.waitT -= dt;
-    if (v.waitT <= 0) sendAway(v, "The hunter grew tired of waiting and slipped back into the woods.");
+    if (v.waitT <= 0) sendAway(v, sayFor("The {hunter} grew tired of waiting and slipped back into the woods.", v.gender));
   }
 }
 
@@ -5570,11 +5570,11 @@ const dlg = { open: false, visitor: null, talk: null };
 // Lines that speak of one person carry {he} {He} {him} {his} {His} and are
 // filled in for that person's sex when they are said.
 const PRONOUNS = {
-  m: { he: "he", He: "He", him: "him", his: "his", His: "His", hunter: "hunter" },
-  f: { he: "she", He: "She", him: "her", his: "her", His: "Her", hunter: "huntress" },
+  m: { he: "he", He: "He", him: "him", his: "his", His: "His", hunter: "hunter", man: "man" },
+  f: { he: "she", He: "She", him: "her", his: "her", His: "Her", hunter: "huntress", man: "woman" },
 };
 const pro = g => PRONOUNS[g === "f" ? "f" : "m"];
-const sayFor = (text, g) => text.replace(/\{(he|He|him|his|His|hunter)\}/g, (m, k) => pro(g)[k]);
+const sayFor = (text, g) => text.replace(/\{(he|He|him|his|His|hunter|man)\}/g, (m, k) => pro(g)[k]);
 const DLG_OPTIONS = [
   { text: "\"We fled Hamburg with nothing. Help us build something honest.\"", d: +14 },
   { text: "\"There is a warm cabin and a certificate with your name on it.\"", d: +12 },
@@ -5584,9 +5584,9 @@ const DLG_OPTIONS = [
   // points on a single step of the tax dial, so a colony at tax 3 both lost its
   // best card and carried a landmine — recruiting at tax 3 came out harder than
   // recruiting with no bed to offer, which is nonsense.
-  { text: "\"Our taxes are fair. A man keeps what he earns here.\"", d: 0,
+  { text: "\"Our taxes are fair. A {man} keeps what {he} earns here.\"", d: 0,
     dyn: () => (taxRate <= 2 ? +15 : taxRate === 3 ? +4 : taxRate === 4 ? -6 : -16) },
-  { text: "\"The forest here is rich with game. A hunter would eat well.\"", d: +10 },
+  { text: "\"The forest here is rich with game. A {hunter} would eat well.\"", d: +10 },
   // ===== the two ways to lose a wanderer =====
   // The talk could not be lost. Two hundred of them played through with the
   // options picked at random ended two hundred to nil: the meter opens at 48,
@@ -10013,6 +10013,10 @@ function renderFolk() {
 // is marked new. Bump it for a change worth a mark on the button and leave it
 // alone for a typo. Dates are the real ones these things landed on.
 const CHANGELOG = [
+  { v: 45, date: "29 December 2026", title: "A huntress is spoken to as one",
+    lines: [
+      "At the slot, a huntress was still told that \"a man keeps what he earns here\" and that \"a hunter would eat well\". Both now speak of a woman to a woman, and so does the word that she grew tired of waiting.",
+    ] },
   { v: 44, date: "27 December 2026", title: "The story, drawn again",
     lines: [
       "All twelve story pictures are new, from the harbour at Hamburg to the village at noon. You can see the family's faces now, and the pictures are larger on the screen.",
