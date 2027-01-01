@@ -1046,7 +1046,7 @@ async function fetchModel(k, url) {
     // (an apron covers the front of the skirt: the models' wrapped two-thirds of the way round to the sides, and over the
     //  dark skirt it stood like a pale sack. Drawn in toward the front by the angle round the body — the same distance
     //  out, so it still lies on the skirt — below the waistband, which goes all the way round)
-    MODELS[k].scene.traverse(o => { if (o.isMesh && /_apron$/.test(o.material.name || "") && !o.geometry.userData.narrowed) narrowApron(o.geometry); });
+    MODELS[k].scene.traverse(o => { if (o.isMesh && /_apron$/.test(o.material.name || "") && !o.userData.made && !o.geometry.userData.narrowed) narrowApron(o.geometry); });
     // (and the skirts, aprons and coat-skirts hung in folds: see garments.js)
     if (!(typeof location !== "undefined" && /[?&]untailored/.test(location.search))) try { tailor(k, MODELS[k].scene); } catch (e) { console.warn("tailor", k, e); }
     if (k === "spruce") MODELS[k].scene.traverse(o => { if (o.isMesh && /needles/.test(o.material.name || "")) spruceCards(o); });

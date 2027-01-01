@@ -157,7 +157,9 @@ export function tailor(key, scene) {
   if (!/_far$/.test(key)) try { tailorCravat(key, scene); tailorBodice(key, scene); } catch (e) { console.warn("cravat", key, e); }
   const near = !/_far$/.test(key), who = key.replace(/_far$/, ""), seed = SEED(who);
   const mesh = {};
-  scene.traverse(o => { if (!o.isMesh || !o.geometry || o.geometry.userData.tailored) return; const nm = (o.material?.name || "").split("_").pop().replace(/\.\d+$/, ""); if (o.name === who + "_" + nm || o.name === key + "_" + nm) if (!made(o)) mesh[nm] = o; });
+  scene.traverse(o => { if (!o.isMesh || !o.geometry || o.geometry.userData.tailored) return; const nm = (o.material?.name || "").split("_").pop().replace(/\.\d+$/, ""); if (o.name === who + "_" + nm || o.name === key + "_" + nm) if (!made(o)) mesh[nm] = o;
+    // (theirs the gathers at the waist all the same, drawn by the shader: a skirt's and an apron's top on its string)
+    else if ((nm === "skirt" || nm === "apron") && !o.geometry.attributes.aFold) { const n = o.geometry.attributes.position.count, f = new Float32Array(n * 2); for (let i = 0; i < n; i++) f[i * 2 + 1] = 1; o.geometry.setAttribute("aFold", new THREE.BufferAttribute(f, 2)); } });
   const cut = o => { if (near) { o.geometry = subdivide(o.geometry); } o.geometry.userData.tailored = true; return o.geometry; };
   // the skirt and the apron over it
   if (mesh.skirt) {
