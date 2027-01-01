@@ -81,10 +81,10 @@ export class Cover {
     const A = vn(x * 0.11, z * 0.11, 3), B = vn(x * 0.09 + 40, z * 0.09, 4), C = vn(x * 0.21, z * 0.21 + 9, 5);
     if (w.grassAt) {
       const d = w.grassAt(x, z); if (d <= 0) return null;
-      const b = w.land.biomeAt(x, z), f = w.land.forestAt(x, z), north = b === "taiga" || b === "heath" || b === "temperate" || b === "alpine" || b === "tundra";
+      const b = w.land.biomeAt(x, z), f = G.arena ? 0 : w.land.forestAt(x, z), north = b === "taiga" || b === "heath" || b === "temperate" || b === "alpine" || b === "tundra";
       if (f > 0.5) {
-        if (north && A > 0.52 && p < 0.72) k = b === "temperate" ? (p2 < 0.3 ? "fern" : "sorr") : p2 < 0.85 ? "bilb" : "fern";
-        else if (B > 0.56 && p < 0.4 && b !== "desert" && b !== "savanna") k = "fern";
+        if (north && A > 0.52 && p < 0.72) k = b === "temperate" ? (p2 < 0.14 ? "fern" : p2 < 0.5 ? "tuss" : "sorr") : p2 < 0.85 ? "bilb" : "fern";
+        else if (B > 0.56 && p < 0.22 && b !== "desert" && b !== "savanna") k = "fern";
         else if (p < 0.3) k = b === "temperate" || b === "rainforest" ? "leaf" : "twig"; else if (p < 0.55) k = "tuss";
       } else if (b === "heath" && A > 0.45 && p < 0.7) k = "heath";
       else if (p < 0.6 * d + (C > 0.6 ? 0.25 : 0)) k = p2 < (b === "savanna" || b === "grassland" || b === "wetland" ? 0.45 : 0.22) ? "seed" : "tuss";

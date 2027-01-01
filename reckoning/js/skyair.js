@@ -213,7 +213,7 @@ export function makeSky() {
         }
         c += (sunCol * 9.0 + 2.0) * sunD;
         // (the last of it, at the very edge, is the same haze that takes the hills, so there's no line between them)
-        c = mix(c, haze, 0.55 * exp(-max(h, 0.0) * 26.0));
+        c = mix(c, haze, 0.85 * exp(-max(h, 0.0) * 17.0));
         // a rainbow, as a shower clears: the bow forty-two degrees round the point opposite the sun, red outside
         // and violet within, fainter toward the ground and the ends
         if (bowK > 0.0 && h > -0.02) {
