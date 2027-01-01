@@ -141,9 +141,9 @@ const newUni = (over = 0) => ({ value: new Float32Array(N * 3), legs: { value: n
 // put cloth on a person: their model's scene, as made for them (see useModel)
 export function attachCloth(P, scene) {
   const meshes = [];
-  scene.traverse(o => { if (o.isSkinnedMesh && o.material && !Array.isArray(o.material) && (PARTS.test(o.material.name || "") || o.userData.made === 2 && /_(sash|metal)$/.test(o.material.name || "") && !/_b$/.test(o.name))) meshes.push(o); });
+  scene.traverse(o => { if (o.isSkinnedMesh && o.material && !Array.isArray(o.material) && (PARTS.test(o.material.name || "") || o.userData.made === 2 && /_(sash|metal|vest)$/.test(o.material.name || "") && !/_b$/.test(o.name))) meshes.push(o); });
   // (a coat's buttons and the ends of a sash go with the coat; the coat first, the net is hung from it)
-  const trim = o => /_(sash|metal)$/.test(o.material.name); meshes.sort((a, b) => trim(a) - trim(b)); if (meshes.length && trim(meshes[0])) return null;
+  const trim = o => /_(sash|metal|vest)$/.test(o.material.name); meshes.sort((a, b) => trim(a) - trim(b)); if (meshes.length && trim(meshes[0])) return null;
   if (!meshes.length) return null;
   const bones = meshes[0].skeleton.bones, bi = n => bones.findIndex(b => b.name === n);
   const hipI = bi("hips"); if (hipI < 0) return null;
@@ -167,7 +167,6 @@ export function attachCloth(P, scene) {
     if (!g) { g = g0.clone(); g.userData = { clothSrc: g0 }; g0.userData.clothGeo = g; }
     o.geometry = g; geos.push(g);
     const info = prepare(g, top, lo, hipRest.x, hipRest.z, armSet);
-    if (/_metal$/.test(o.material.name) && !info.own) { info.own = true; const q = g.attributes.position; for (let i = 0; i < q.count; i++) if (Math.abs(q.getX(i)) < 0.036 && q.getY(i) > 0.8) info.at[i * 2 + 1] = 0; }   // (a waistcoat's buttons: the waistcoat's)
     reweight(info, hipI, legSet);
     const uni = newUni(/_apron$/.test(o.material.name) ? 0.014 : /_sash$/.test(o.material.name) ? 0.012 : /_metal$/.test(o.material.name) ? 0.003 : 0);
     o.material = clothMaterial(o.material, uni); o.customDepthMaterial = clothDepth(uni);
@@ -198,6 +197,22 @@ export function clothMerged(C, sk) {
   return () => { const i = C.parts.indexOf(part); if (i >= 0) C.parts.splice(i, 1); };
 }
 
+// a point of a skirt kept outside the legs, as cloth goes over them: never between them, nor round behind one put
+// forward, but stretched from leg to leg and from the legs to the hips. At the point's own height the legs are two
+// circles; the cloth is the tight band round them and the body's middle, and the point is brought out to it, straight
+// away from the middle — so it can't be caught on the wrong side of a stride, as it was when each leg pushed by itself
+const _ci = new Float32Array(15);
+function overLegs(p, legs, mid, R) {
+  const dx = p.x - mid.x, dz = p.z - mid.z, d = Math.hypot(dx, dz); if (d < 1e-4) return;
+  let n = 0; _ci[0] = 0; _ci[1] = 0; _ci[2] = R[0] * 0.6; n = 1;
+  for (let k = 0; k < legs.length && n < 5; k++) { const [a, b] = legs[k], hy = a.y - b.y; let t = Math.abs(hy) > 1e-3 ? (a.y - p.y) / hy : 0.5; const r0 = R[(k & 1) * 2], r1 = R[(k & 1) * 2 + 1];
+    // (above a leg's top or below its foot: a little way still, then not at all)
+    const L = a.distanceTo(b) || 1, over = Math.max(0, -t, t - 1) * L; if (over > r0) continue; t = Math.max(0, Math.min(1, t));
+    const r = r0 + (r1 - r0) * t; _ci[n * 3] = a.x + (b.x - a.x) * t - mid.x; _ci[n * 3 + 1] = a.z + (b.z - a.z) * t - mid.z; _ci[n * 3 + 2] = Math.sqrt(Math.max(0, r * r - over * over * r * r / (r0 * r0))); n++; }
+  const a0 = Math.atan2(dz, dx); let ex = 9;
+  for (let i = -6; i <= 6; i++) { const a = a0 + i * 0.2, c = Math.cos(a), s = Math.sin(a), nd = (c * dx + s * dz) / d; if (nd < 0.12) continue; let h = 0; for (let k = 0; k < n; k++) h = Math.max(h, _ci[k * 3] * c + _ci[k * 3 + 1] * s + _ci[k * 3 + 2]); ex = Math.min(ex, h / nd); }
+  if (d < ex && ex < 1) { p.x = mid.x + dx / d * ex; p.z = mid.z + dz / d * ex; }
+}
 // a point kept out of a capsule (a leg, the body): pushed out to its surface, along the shortest way
 function outOf(p, a, b, rad) {
   _b.subVectors(b, a); const L2 = _b.lengthSq();
@@ -263,8 +278,6 @@ function step(C, frame) {
   // (and where it would hang, standing: the pull of the cut is toward that)
   if (!C.TT) C.TT = C.rest.map(() => new THREE.Vector3());
   const TT = C.TT; for (let i = 0; i < N; i++) TT[i].copy(C.hang[i]).applyMatrix4(_W);
-  if (!C.pts || T[0].distanceTo(C.pts[0]) > 3) { C.pts = TT.map(p => p.clone()); C.prev = TT.map(p => p.clone()); }
-  const P = C.pts, Q = C.prev;
   // (how upright the hips are: 1 standing, 0 lying — and how much of the garment's cut it keeps)
   const up = Math.max(0, _a.set(0, 1, 0).applyMatrix3(_n3.setFromMatrix4(HW)).normalize().y), keep = Math.max(0, (up - 0.55) / 0.45);
   /* (a body that isn't in the world, as a portrait's: no ground and nothing about it but itself) */
@@ -276,12 +289,25 @@ function step(C, frame) {
   // (the ground once, under the hips: under one person it's as good as flat — looked up for every point of the net, six
   //  times over, it was most of the cost)
   const g0 = gy ? gy(pelvis.x, pelvis.z) + 0.02 : null;
-  const LR = [0.112 * scale, 0.082 * scale], BR = 0.122 * scale, pull = (1 - Math.pow(0.18, dt)) * keep * keep;
+  const stride = up > 0.8 && !(C.P && C.P.sitting > 0.3);
+  const LR = (C.slim ? [0.105, 0.088, 0.088, 0.062] : [0.128, 0.113, 0.11, 0.07]).map(v => v * scale), BR = 0.122 * scale, pull = (1 - Math.pow(0.18, dt)) * keep * keep;
   const minR = (0.45 + 0.43 * keep) / 1.06;
   // (and the things about him — a bench, a table, a barrel, a wall, a trunk: the cloth that meets one is pushed aside by it)
   const col = Gw && Gw.world && Gw.world.col, objs = col && col.near ? [...col.near(pelvis.x, pelvis.z, 1)].filter(o => !o.disabled && o.y1 > (g0 ?? pelvis.y - 1) - 0.1 && o.y0 < pelvis.y) : [];
   // (not sat on something, though: the seat under him is the seat's business, above)
   if (seat) objs.length = 0;
+  // (a woman sat down: her skirt goes forward over her lap to the knees and falls from there before her shins, and at the
+  //  sides and behind it lies on the seat and hangs from it. Each point's place in that worked out from how far down the
+  //  skirt it is — left to the net, the whole of it slid off the thighs and stood in a heap at the hips)
+  const lap = C.slim && C.P && C.P.sitting > 0.5 && legs.length > 3;
+  if (lap) { const kn = _b.addVectors(legs[0][1], legs[2][1]).multiplyScalar(0.5), fx0 = kn.x - pelvis.x, fz0 = kn.z - pelvis.z, D = Math.hypot(fx0, fz0);
+    if (D > 0.15 * scale) { const fx = fx0 / D, fz = fz0 / D, rx = -fz, rz = fx, top = 0.1 * scale, ky = kn.y;
+      for (let s = 0; s < S; s++) { const o = T[id(0, s)], ox = o.x - pelvis.x, oz = o.z - pelvis.z, lf = ox * fx + oz * fz, lr = ox * rx + oz * rz, rr = Math.hypot(lf, lr) || 1, g = Math.max(0, Math.min(1, lf / rr * 1.4)), far = (D + 0.1 * scale - lf) * g; let run = 0;
+        for (let r = 1; r <= R; r++) { run += C.down[id(r, s)] * scale; const go = Math.min(run, far), u = Math.max(0, Math.min(1, (lf + go) / D)), side = lr * (1 + 0.35 * Math.min(1, run / (0.3 * scale)));
+          const q = TT[id(r, s)], over = g > 0 ? pelvis.y - 0.03 * scale + (ky - pelvis.y + 0.03 * scale) * u + top * Math.sqrt(Math.max(0, 1 - Math.min(1, Math.abs(side) / (0.24 * scale)) ** 2)) : o.y, flat = o.y + (over - o.y) * Math.min(1, run / (0.12 * scale)) * g;
+          q.set(pelvis.x + fx * (lf + go) + rx * side, flat - (run - go), pelvis.z + fz * (lf + go) + rz * side); } } } }
+  if (!C.pts || T[0].distanceTo(C.pts[0]) > 3) { C.pts = TT.map(p => p.clone()); C.prev = TT.map(p => p.clone()); }
+  const P = C.pts, Q = C.prev;
   // move: what is left of its last step, weight, and while standing the garment's own hang
   for (let r = 1; r <= R; r++) for (let s = 0; s < S; s++) {
     const i = id(r, s), p = P[i], q = Q[i];
@@ -289,13 +315,13 @@ function step(C, frame) {
     //  or a thing it meets moves it, and it settles back)
     _a.subVectors(p, q).multiplyScalar(0.38);
     q.copy(p); p.add(_a).addScaledVector(G_, dt * dt);
-    if (pull > 0) p.lerp(TT[i], pull * (0.35 + 0.65 * r / R));
+    if (lap) p.lerp(TT[i], 1 - Math.pow(0.002, dt)); else if (pull > 0) p.lerp(TT[i], pull * (0.35 + 0.65 * r / R));
   }
   // hold it together: sewn to the waist; never longer than the cloth between neighbours (though free to bunch); out of
   // the legs, the body and the ground
   for (let s = 0; s < S; s++) P[id(0, s)].copy(T[id(0, s)]);
-  for (let it = 0; it < 6; it++) {
-    for (let r = 1; r <= R; r++) for (let s = 0; s < S; s++) {
+  for (let it = lap ? 5 : 0; it < 6; it++) {
+    if (!lap) for (let r = 1; r <= R; r++) for (let s = 0; s < S; s++) {
       // (down from the point above: the one above pinned at the waist, else the two share the correction)
       const i = id(r, s), j = id(r - 1, s), L = C.down[i] * scale * 1.02;
       _a.subVectors(P[i], P[j]); const d = _a.length();
@@ -310,7 +336,8 @@ function step(C, frame) {
     }
     for (let r = 1; r <= R; r++) for (let s = 0; s < S; s++) {
       const p = P[id(r, s)];
-      for (let k = 0; k < legs.length; k++) outOf(p, legs[k][0], legs[k][1], LR[k & 1]);   // (the thigh in its breeches, fuller than the shin)
+if (stride) { if (it === 2 || it === 5) overLegs(p, legs, pelvis, LR); }
+      else for (let k = 0; k < legs.length; k++) outOf(p, legs[k][0], legs[k][1], LR[(k & 1) * 2 + 1]);   // (sat or fallen, the legs lie level: each pushes by itself)
       outOf(p, pelvis, chest, BR);
       // (sitting — on a bench, a log, in the saddle — the seat under him: cloth over it rests on it and falls from its edge)
       if (seat && Math.hypot(p.x - pelvis.x, p.z - pelvis.z) < 0.3 * scale && p.y < seat) p.y = seat;
@@ -324,7 +351,7 @@ function step(C, frame) {
     _n3.setFromMatrix4(_T.copy(o.matrixWorld).invert());
     const U = part.uni.value, d = _d3, LU = part.uni.legs.value;
     // (the legs as the piece has them: knee-breeches full at the thigh, a boot or a stocking below)
-    for (let k = 0; k < legs.length && k < 4; k++) for (let e = 0; e < 2; e++) { d.copy(legs[k][e]).applyMatrix4(_T); const i = (k * 2 + e) * 4; LU[i] = d.x; LU[i + 1] = d.y; LU[i + 2] = d.z; LU[i + 3] = C.slim ? [0.074, 0.09, 0.086, 0.058][(k & 1) * 2 + e] : [0.108, 0.113, 0.106, 0.066][(k & 1) * 2 + e]; }
+    for (let k = 0; k < legs.length && k < 4; k++) for (let e = 0; e < 2; e++) { d.copy(legs[k][e]).applyMatrix4(_T); const i = (k * 2 + e) * 4; LU[i] = d.x; LU[i + 1] = d.y; LU[i + 2] = d.z; LU[i + 3] = C.slim ? [0.07, 0.072, 0.072, 0.05][(k & 1) * 2 + e] : [0.1, 0.102, 0.098, 0.06][(k & 1) * 2 + e]; }
     for (let i = 0; i < N; i++) { d.subVectors(P[i], T[i]); if (d.lengthSq() > 1.44) d.setLength(1.2); d.applyMatrix3(_n3).toArray(U, i * 3); }
   }
 }

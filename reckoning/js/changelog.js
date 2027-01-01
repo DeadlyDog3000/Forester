@@ -7,7 +7,7 @@
 
 export const CHANGELOG = [
   {
-    v: "1.99.313", date: "31 December 2026", title: "The whole game, redrawn",
+    v: "1.99.313", date: "1 January 2027", title: "The whole game, redrawn",
     items: [
       "The graphics have been redone from the ground up. Every wood, town, harbour and battlefield looks different, and your saves carry on as they were.",
       "Trees are grown bough by bough now: spruces that droop, tall red-barked pines, birches hung with fine twigs, broad oaks. Bushes, ferns, bilberry, heather and long grass grow under them.",
@@ -16,6 +16,10 @@ export const CHANGELOG = [
       "Hamburg is built properly: brick in its courses, clay roof tiles, limewash cracked and coming away to the brick, timber frames with braces, dormers, and wet cobbles underfoot.",
       "Your own town gets the same: tiled roofs, weathered plaster, brickwork, hewn logs and planks with their grain and nails.",
       "The Elbe, the ponds and the sea ruffle in the wind, and hold long broken reflections of the ships and houses over them.",
+      "Everyone has been made again: new bodies, and clothes cut and sewn like the real thing, with cuffs, pockets, pleats and buttonholes. Coats and skirts move with the legs under them now.",
+      "People have real hair, from a labourer's crop to the magistrate's great curled wig, and real hands. The women wear gathered linen caps, and the janissaries their tall folded felt ones.",
+      "They stand like people too: weight on one leg, a knee let go, each their own way. Heads turn on their necks.",
+      "A brick town's paving follows its streets from door to door, with grass between the houses, instead of one round patch of cobbles under everything.",
       "Snow drifts on the open ground and lies thick on the roofs. Your coat sleeves are woven cloth when you look down at them.",
       "If your computer finds it heavy, Settings has Balanced and Performance, and the game still steps down by itself when it runs slowly.",
     ],

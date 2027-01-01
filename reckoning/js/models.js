@@ -1298,10 +1298,11 @@ function weaveHook(kind, part = "", arm = 0, laced = false) { const key = kind +
         // (never quite even: each pleat its own depth, wandering a little as it falls, some running out sooner)
         float g1 = sin(ang * 84.0 + sin(ang * 7.0) * 2.0 + sin(ang * 23.0 + p.y * 40.0) * 0.6);
         float dep = cwNoise(vec3(ang * 13.4, p.y * 6.0, 7.0));
+        gk *= 1.0 - smoothstep(0.7, 1.9, fwidth(p.x) * 84.0 / max(length(p.xz), 0.05));   // (too fine for the screen: let go, not left to crawl)
         gat = (g1 > 0.0 ? sqrt(g1) : -g1 * g1) * gk * (0.35 + 0.65 * dep) * smoothstep(0.8 + dep * 0.08, 0.95, p.y); }
       // (height in metres, for the light: threads a fifth of a millimetre, folds a centimetre and more — the folds' own
       //  shape is in the cloth itself now (garments.js); this is the small give and drag over it)
-      cwH = (wv - 0.5) * aa * weaveK * 0.00022 + (nap - 0.5) * napAA * napK * 0.00012 + fold * 0.012 + gat * 0.0025;
+      cwH = (wv - 0.5) * aa * weaveK * 0.00022 + (nap - 0.5) * napAA * napK * 0.00012 + fold * 0.012 + gat * 0.0019;
       float shade = 1.0 + (wv - 0.5) * aa * weaveK * 0.34 + (nap - 0.5) * napAA * napK * 0.2 + (broad - 0.5) * 0.14;
       shade *= 1.0 - (1.0 - fold / max(hang, 0.001)) * hang * 0.12;
       // (and the hollows of the folds darker, the light not getting in, the crests catching a little more of it)

@@ -146,14 +146,14 @@ function neckTrim(g, axis, rn, below = axis) {
 // (a man bare to the waist: his own breast and arms, sculpted, in place of the head's cut shoulders)
 const bareBody = o => { if (o.userData.bareBody === undefined) { const p = o.geometry.attributes.position; let lo = 9; for (let i = 0; i < p.count; i++) if (Math.abs(p.getX(i)) < 0.1) lo = Math.min(lo, p.getY(i)); o.userData.bareBody = lo < 1.0; } return o.userData.bareBody; };
 function underClothes(scene, pos) {
-  let top = 1.475; const C = [], g = 0.0095; scene.traverse(o => { if (!o.isMesh || o.userData.made !== 2 || !o.visible || !(/_(coat|linen|vest)$/.test(o.name) || /_skin_c$/.test(o.name) && bareBody(o) && (top = 1.462))) return;
+  let top = 1.475, body = false; const C = [], g = 0.0095; scene.traverse(o => { if (!o.isMesh || o.userData.made !== 2 || !o.visible || !(/_(coat|linen|vest)$/.test(o.name) || /_skin_c$/.test(o.name) && bareBody(o) && (top = 1.492, body = true))) return;
     const p = o.geometry.attributes.position, n = o.geometry.attributes.normal; for (let i = 0; i < p.count; i++) { const y = p.getY(i); if (y > 1.33 && y < 1.5 && Math.abs(p.getX(i)) < 0.2 && p.getX(i) * n.getX(i) + (y - 1.3) * n.getY(i) + p.getZ(i) * n.getZ(i) > 0.02) C.push(p.getX(i), y, p.getZ(i), n.getX(i), n.getY(i), n.getZ(i)); } });
   // (the cloth's points filed by 2.5 cm cells)
   const S = 0.025, M = new Map(), K = (x, y, z) => ((x + 64) * 256 + (y + 64)) * 256 + (z + 64); for (let k = 0; k < C.length; k += 6) { const c = K(Math.floor(C[k] / S), Math.floor(C[k + 1] / S), Math.floor(C[k + 2] / S)); const a = M.get(c); if (a) a.push(k); else M.set(c, [k]); }
   for (let i = 0; i < pos.count; i++) { if (pos.getY(i) > top) continue;
     for (let it = 0; it < 2; it++) { const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i), a = Math.floor(x / S), b = Math.floor(y / S), c = Math.floor(z / S); let bd = 0.0012, bk = -1;
       for (let u = -1; u <= 1; u++) for (let v = -1; v <= 1; v++) for (let w = -1; w <= 1; w++) { const L = M.get(K(a + u, b + v, c + w)); if (L) for (const k of L) { const d = (C[k] - x) ** 2 + (C[k + 1] - y) ** 2 + (C[k + 2] - z) ** 2; if (d < bd) { bd = d; bk = k; } } }
-      if (bk < 0) break; const s = (x - C[bk]) * C[bk + 3] + (y - C[bk + 1]) * C[bk + 4] + (z - C[bk + 2]) * C[bk + 5]; if (s <= -g) break; const m = (s + g) * (1 - sstep(top - 0.03, top, y)); pos.setXYZ(i, x - C[bk + 3] * m, y - C[bk + 4] * m, z - C[bk + 5] * m); } }
+      if (bk < 0) break; const s = (x - C[bk]) * C[bk + 3] + (y - C[bk + 1]) * C[bk + 4] + (z - C[bk + 2]) * C[bk + 5]; if (s <= -g) break; const m = (s + g) * (body ? sstep(0.05, 0.064, Math.hypot(x, z)) : 1 - sstep(top - 0.03, top, y)); pos.setXYZ(i, x - C[bk + 3] * m, y - C[bk + 4] * m, z - C[bk + 5] * m); } }
 }
 // (and where the sculpted shoulders come up to the neck, brought in onto it and their edge just under its skin: one
 //  neck growing out of the shoulders, not a pipe in a hole)
