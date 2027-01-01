@@ -18,6 +18,7 @@ export const CHANGELOG = [
       "The Elbe, the ponds and the sea ruffle in the wind, and hold long broken reflections of the ships and houses over them.",
       "Everyone has been made again: new bodies, and clothes cut and sewn like the real thing, with cuffs, pockets, pleats and buttonholes. Coats and skirts move with the legs under them now.",
       "People have real hair, from a labourer's crop to the magistrate's great curled wig, and real hands. The women wear gathered linen caps, and the janissaries their tall folded felt ones.",
+      "Beards and moustaches grow from the chin, the jaw and the lip, and turn with the head; long hair hangs close, and the warriors wear theirs in plaits. Neckcloths lie on the chest in pleats.",
       "They stand like people too: weight on one leg, a knee let go, each their own way. Heads turn on their necks.",
       "A brick town's paving follows its streets from door to door, with grass between the houses, instead of one round patch of cobbles under everything.",
       "The gulls, crows, buzzards and finches have proper bodies and long bent wings, and the firewood by your hearth is split logs, no two the same.",

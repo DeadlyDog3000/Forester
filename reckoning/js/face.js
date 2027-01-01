@@ -28,7 +28,7 @@ const SKULL = { pinned: 0.0205, hood: 0.0205 };   // (how far forward the crown 
 const hairOf = style => { const H = style && MODELS["faces/hair"]; if (!H) return null; let g = null; H.scene.traverse(o => { if (!g && o.isMesh && (o.name === style || (o.parent && o.parent.name === style))) g = o.geometry; }); return g; };
 // (a crowd's: by who they are, and by chance)
 function styleOf(c) {
-  const k = hash(c.seed, 23); if (c.native || OWN_HAIR.has(c.model)) return null;
+  const k = hash(c.seed, 23); if (c.model === "warrior_braids") return "braids"; if (c.model === "warrior") return "scalp"; if (c.native) return c.f ? "pinned" : "long";
   if (c.f) return c.bonnet ? "hood" : "pinned";
   if (/janissary/.test(c.model)) return "crop"; if (/raider/.test(c.model)) return k < 0.6 ? "short" : "wavy"; if (/strelets|haiduk/.test(c.model)) return k < 0.5 ? "crop" : "short";
   if (satOf(c.hair) < 0.14 && lumOf(c.hair) > 0.3) return k < 0.55 ? "thin" : "long";
@@ -80,10 +80,12 @@ function shade(part, src, opts) {
     m.userData.part = "skin"; return m;
   }
   if (part === "eyes") return Object.assign(new THREE.MeshPhysicalMaterial({ map, color: new THREE.Color(0.8, 0.82, 0.86), alphaTest: 0.5, roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.03 }), { userData: { part: "eyesHead" } });   // (the cornea's clear in the texture: the iris under it, wet)
-  if (part === "hair" || part.startsWith("beard")) {
+  // (a beard or moustache: locks of the same drawn strands as the hair, grown on this very face — see sculpt/beard.py)
+  if (part.startsWith("beard") || part === "tash") { const m = strandShade(opts.beard ?? opts.hair); m.userData.part = "beard"; return m; }
+  if (part === "hair") {
     // (in their own colour — dark, grey, white — the texture giving each strand's light and dark, not its colour)
     const m = new THREE.MeshStandardMaterial({ map, alphaTest: 0.35, alphaToCoverage: true, side: THREE.DoubleSide, roughness: 0.6 });
-    m.color.set((part === "hair" ? opts.hair : opts.beard ?? opts.hair) ?? 0x5a3d25);
+    m.color.set(opts.hair ?? 0x5a3d25);
     m.onBeforeCompile = sh => { sh.fragmentShader = sh.fragmentShader.replace("#include <map_fragment>", `vec4 hT = texture2D(map, vMapUv);
       diffuseColor.rgb *= clamp(0.6 + dot(hT.rgb, vec3(0.299, 0.587, 0.114)) * 2.6, 0.5, 2.0); diffuseColor.a *= hT.a;`); };
     m.customProgramCacheKey = () => "hairTint"; return m;
@@ -146,24 +148,30 @@ function neckTrim(g, axis, rn, below = axis) {
 // (a man bare to the waist: his own breast and arms, sculpted, in place of the head's cut shoulders)
 const bareBody = o => { if (o.userData.bareBody === undefined) { const p = o.geometry.attributes.position; let lo = 9; for (let i = 0; i < p.count; i++) if (Math.abs(p.getX(i)) < 0.1) lo = Math.min(lo, p.getY(i)); o.userData.bareBody = lo < 1.0; } return o.userData.bareBody; };
 function underClothes(scene, pos) {
-  let top = 1.475, body = false; const C = [], g = 0.0095; scene.traverse(o => { if (!o.isMesh || o.userData.made !== 2 || !o.visible || !(/_(coat|linen|vest)$/.test(o.name) || /_skin_c$/.test(o.name) && bareBody(o) && (top = 1.492, body = true))) return;
+  let top = 1.515, body = false; const C = [], g = 0.0095; scene.traverse(o => { if (!o.isMesh || o.userData.made !== 2 || !o.visible || !(/_(coat|linen|vest)$/.test(o.name) || /_skin_c$/.test(o.name) && bareBody(o) && (top = 1.492, body = true))) return;
     const p = o.geometry.attributes.position, n = o.geometry.attributes.normal; for (let i = 0; i < p.count; i++) { const y = p.getY(i); if (y > 1.33 && y < 1.5 && Math.abs(p.getX(i)) < 0.2 && p.getX(i) * n.getX(i) + (y - 1.3) * n.getY(i) + p.getZ(i) * n.getZ(i) > 0.02) C.push(p.getX(i), y, p.getZ(i), n.getX(i), n.getY(i), n.getZ(i)); } });
   // (the cloth's points filed by 2.5 cm cells)
   const S = 0.025, M = new Map(), K = (x, y, z) => ((x + 64) * 256 + (y + 64)) * 256 + (z + 64); for (let k = 0; k < C.length; k += 6) { const c = K(Math.floor(C[k] / S), Math.floor(C[k + 1] / S), Math.floor(C[k + 2] / S)); const a = M.get(c); if (a) a.push(k); else M.set(c, [k]); }
   for (let i = 0; i < pos.count; i++) { if (pos.getY(i) > top) continue;
     for (let it = 0; it < 2; it++) { const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i), a = Math.floor(x / S), b = Math.floor(y / S), c = Math.floor(z / S); let bd = 0.0012, bk = -1;
       for (let u = -1; u <= 1; u++) for (let v = -1; v <= 1; v++) for (let w = -1; w <= 1; w++) { const L = M.get(K(a + u, b + v, c + w)); if (L) for (const k of L) { const d = (C[k] - x) ** 2 + (C[k + 1] - y) ** 2 + (C[k + 2] - z) ** 2; if (d < bd) { bd = d; bk = k; } } }
-      if (bk < 0) break; const s = (x - C[bk]) * C[bk + 3] + (y - C[bk + 1]) * C[bk + 4] + (z - C[bk + 2]) * C[bk + 5]; if (s <= -g) break; const m = (s + g) * (body ? sstep(0.05, 0.064, Math.hypot(x, z)) : 1 - sstep(top - 0.03, top, y)); pos.setXYZ(i, x - C[bk + 3] * m, y - C[bk + 4] * m, z - C[bk + 5] * m); } }
+      if (bk < 0) break; const s = (x - C[bk]) * C[bk + 3] + (y - C[bk + 1]) * C[bk + 4] + (z - C[bk + 2]) * C[bk + 5]; if (s <= -g) break; const out = sstep(0.068, 0.084, Math.hypot(x, z)) * sstep(0, -0.02, z), m = (s + g) * (body ? sstep(0.05, 0.064, Math.hypot(x, z)) : Math.max(1 - sstep(1.445, 1.475, y), out * (1 - sstep(top - 0.008, top, y)))); pos.setXYZ(i, x - C[bk + 3] * m, y - C[bk + 4] * m, z - C[bk + 5] * m); } }
 }
-// (and where the sculpted shoulders come up to the neck, brought in onto it and their edge just under its skin: one
-//  neck growing out of the shoulders, not a pipe in a hole)
-function neckInto(o, pos) {
-  const g = o.geometry.clone(), p = g.attributes.position, H = []; for (let i = 0; i < pos.count; i++) { const y = pos.getY(i); if (y > 1.425 && y < 1.53 && Math.hypot(pos.getX(i), pos.getZ(i) - 0.01) < 0.13 - 0.075 * sstep(1.43, 1.475, y)) H.push(i); }
-  for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i); if (y < 1.425 || Math.abs(x) > 0.13) continue; let b = -1, bd = 9; const wy = 0.6 + 8 * sstep(1.44, 1.47, y);
-    for (const k of H) { const d = (pos.getX(k) - x) ** 2 + wy * (pos.getY(k) - y) ** 2 + (pos.getZ(k) - z) ** 2; if (d < bd) { bd = d; b = k; } }
-    if (b < 0) continue; const t = sstep(1.43, 1.478, y), r = Math.hypot(pos.getX(b), pos.getZ(b) - 0.0), f = 1 - 0.006 * sstep(1.472, 1.49, y) / Math.max(0.02, r);
-    p.setXYZ(i, x + (pos.getX(b) * f - x) * t, y, z + (pos.getZ(b) * f - z) * t); }
-  const n0 = g.attributes.normal.clone(); g.computeVertexNormals(); for (let i = 0; i < p.count; i++) if (p.getY(i) < 1.42) g.attributes.normal.setXYZ(i, n0.getX(i), n0.getY(i), n0.getZ(i)); o.geometry = g;
+// (a bare body's own neck, met by the head's: the body's drawn onto it all the way round, and the head's ends just inside)
+function joinNeck(o, pos, g, ax) {
+  const NA = 48, Y0 = 1.46, NY = 7, R = new Float32Array(NA * NY), bin = (x, z) => ((Math.round(Math.atan2(x, z) / 6.2832 * NA) % NA) + NA) % NA, polar = (p, i) => [p.getX(i) - ax[0], p.getZ(i) - ax[1]];
+  const C = new Float32Array(NA * NY);
+  for (let i = 0; i < pos.count; i++) { const y = pos.getY(i), [x, z] = polar(pos, i), r = Math.hypot(x, z); if (r > 0.088 || r < 0.035) continue; const b = (y - Y0) / 0.01, a = bin(x, z); for (let k = Math.max(0, Math.ceil(b - 1)); k <= Math.min(NY - 1, b + 1); k++) for (let q = -2; q <= 2; q++) { const c = ((a + q + NA) % NA) * NY + k, w = (1.05 - Math.abs(k - b)) * (3 - Math.abs(q)); R[c] += r * w; C[c] += w; } }
+  for (let i = 0; i < R.length; i++) if (C[i]) R[i] /= C[i];
+  for (let k = 0; k < NY; k++) for (let a = 0; a < NA; a++) if (!R[a * NY + k]) { let m = 0; for (let q = 1; q < 8 && !m; q++) m = R[((a + q) % NA) * NY + k] || R[((a - q + NA) % NA) * NY + k]; R[a * NY + k] = m || 0.06; }
+  // (evened round and up, so the joint runs smooth)
+  for (let t = 0; t < 3; t++) { const S = R.slice(); for (let a = 0; a < NA; a++) for (let k = 0; k < NY; k++) R[a * NY + k] = (S[a * NY + k] * 2 + S[((a + 1) % NA) * NY + k] + S[((a - 1 + NA) % NA) * NY + k]) / 4; }
+  const at = (x, z, y) => { const u = (Math.atan2(x, z) / 6.2832 + 1) * NA, a = Math.floor(u), f = u - a, v = Math.max(0, Math.min(NY - 1.001, (y - Y0) / 0.01)), k = Math.floor(v), h = v - k, q = (i, j) => R[(i % NA) * NY + j]; return (q(a, k) * (1 - f) + q(a + 1, k) * f) * (1 - h) + (q(a, k + 1) * (1 - f) + q(a + 1, k + 1) * f) * h; };
+  const b = o.geometry.clone(), p = b.attributes.position, n0 = b.attributes.normal.clone();
+  for (let i = 0; i < p.count; i++) { const y = p.getY(i); if (y < 1.43) continue; const [x, z] = polar(p, i), r = Math.hypot(x, z); if (r < 1e-4 || r > 0.16) continue; const t = sstep(1.43, 1.478, y), k = 1 + (at(x, z, Math.max(y, 1.478)) * (0.996 - 0.03 * sstep(1.479, 1.49, y)) / r - 1) * t; p.setX(i, ax[0] + x * k); p.setZ(i, ax[1] + z * k); }
+  b.computeVertexNormals(); for (let i = 0; i < p.count; i++) if (p.getY(i) < 1.42) b.attributes.normal.setXYZ(i, n0.getX(i), n0.getY(i), n0.getZ(i)); o.geometry = b;
+  if (g.index) { const ix = g.index.array, kept = [], off = i => { const y = pos.getY(i), [x, z] = polar(pos, i); return y < 1.468 || y < 1.49 && Math.hypot(x, z) > 0.095; }; for (let t = 0; t < ix.length; t += 3) if (!off(ix[t]) && !off(ix[t + 1]) && !off(ix[t + 2])) kept.push(ix[t], ix[t + 1], ix[t + 2]); g.setIndex(kept); }
+  for (let i = 0; i < pos.count; i++) { const y = pos.getY(i); if (y > 1.535) continue; const [x, z] = polar(pos, i), r = Math.hypot(x, z), c = Math.min(r, at(x, z, y)), m = y > 1.489 ? c + (r - c) * sstep(1.505, 1.535, y) : c * (1 - 0.07 * sstep(1.489, 1.474, y)); if (r > 1e-4) { pos.setX(i, ax[0] + x * m / r); pos.setZ(i, ax[1] + z * m / r); } }
 }
 // the breast and arms an open collar or a short sleeve leaves bare: the face's own skin carried on over them, each point
 // taking its colour from the nearest of the neck's, so there's no seam where the one leaves off
@@ -174,6 +182,8 @@ function bareSkin(o, head, under) {
   // (a bare forearm takes its colour from the wrist it runs on to)
   const W = { 1: [], "-1": [] }; if (under) under.traverse(h => { if (!h.isMesh || !/_handrest[LR]_skin$/.test(h.name) || !h.geometry.attributes.uv) return; const a = h.geometry.attributes.position, c = h.geometry.attributes.uv; let hi = -9; for (let i = 0; i < a.count; i++) hi = Math.max(hi, a.getY(i)); for (let i = 0; i < a.count; i++) if (a.getY(i) > hi - 0.03) W[Math.sign(a.getX(i))].push([a.getX(i), a.getY(i), a.getZ(i), c.getX(i), c.getY(i)]); });
   for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = Math.max(1.4, p.getY(i)), z = p.getZ(i), arm = Math.abs(x) > 0.14; let b = low[0], bd = 9;
+    // (a bare back and breast: one stretch of skin from the neck down and out to the arms, no edge where one part's picture stops)
+    if (bareBody(o)) { const X = Math.max(-0.07, Math.min(0.07, x * 0.5)), Y = 1.385 + 0.075 * sstep(1.2, 1.5, p.getY(i)); for (const k of low) { const d = (q.getX(k) - X) ** 2 + (q.getY(k) - Y) ** 2 + 0.15 * (q.getZ(k) - z) ** 2; if (d < bd) { bd = d; b = k; } } uv[i * 2] = u.getX(b); uv[i * 2 + 1] = u.getY(b); continue; }
     if (arm && p.getY(i) < 1.25 && !bareBody(o) && W[Math.sign(x)].length) { let h = null; for (const q of W[Math.sign(x)]) { const d = (q[0] - x) ** 2 + (q[2] - z) ** 2; if (d < bd) { bd = d; h = q; } } uv[i * 2] = h[3]; uv[i * 2 + 1] = h[4]; continue; }
     for (const k of low) { const d = arm ? Math.abs(q.getX(k) - Math.sign(x) * 0.05) + Math.abs(q.getY(k) - 1.41) + (q.getZ(k) < 0.03 ? 1 : 0) : (q.getX(k) - x) ** 2 + (q.getY(k) - y) ** 2 + (q.getZ(k) - z) ** 2; if (d < bd) { bd = d; b = k; } }
     uv[i * 2] = u.getX(b); uv[i * 2 + 1] = u.getY(b); }
@@ -200,12 +210,14 @@ function* fitSteps(P, key, opts = {}) {
   // (the top of the body under the clothes, which rose round the old, thicker neck, brought down inside the collar: it
   //  showed round the new one as a grey dome)
   scene.traverse(o => { if (o.isMesh && /_body(_\d+)?$/.test(o.name) && o.material && o.material.userData.part === "skin") { const g = o.geometry.clone(), p = g.attributes.position;
-    for (let i = 0; i < p.count; i++) if (p.getY(i) > 1.44) p.setY(i, 1.44); g.computeVertexNormals(); o.geometry = g; } });
+    for (let i = 0; i < p.count; i++) if (p.getY(i) > 1.44) p.setXYZ(i, p.getX(i) * 0.6, 1.44, p.getZ(i) * 0.6); g.computeVertexNormals(); o.geometry = g; } });
   // (and the linen at the throat and the coat's collar, cut for that thicker neck, drawn in round the new one: they stood
   //  off it like a grey stovepipe)
   let collarC = null; const rims = [];
   scene.traverse(o => { if (!o.isMesh || !o.material || /_head_/.test(o.name)) return; const part = o.material.userData.part;
     if (!/^(linen|coat|vest|shirt|collar)$/.test(part || "")) return;
+    // (a feather in a hat is the same white stuff: let be, or it was drawn down to the throat and hung there in the air)
+    o.geometry.computeBoundingBox(); if (o.geometry.boundingBox.min.y > 1.6) return;
     // (both faces drawn: past the new, slighter neck you looked into the opening and saw the sky through the coat)
     o.material.side = THREE.DoubleSide;
     const own = o.userData.made === 2;   // (cut for this neck already: left as it was made)
@@ -243,6 +255,8 @@ function* fitSteps(P, key, opts = {}) {
       if (z > -0.01) { if (y < 1.56) { const f = 0.55; p.setX(i, p.getX(i) * f); p.setZ(i, z * f); } continue; }
       const f = 1 - 0.35 * sstep(1.63, 1.55, y); p.setX(i, p.getX(i) * f); p.setZ(i, z * f); }
     o.geometry = g; });
+  // (what of a soldier's hat hung at the throat, cut for the old thick neck, lay half in the new one: a torn black band under the jaw)
+  scene.traverse(o => { if (!o.isMesh || !/_hat$/.test(o.name) || o.userData.made === 2 || opts.hat === "bonnet" || !o.geometry.index) return; const p = o.geometry.attributes.position, ix = o.geometry.index.array, low = i => p.getY(i) < 1.57 && Math.hypot(p.getX(i), p.getZ(i)) < 0.13, k = []; for (let t = 0; t < ix.length; t += 3) if (!(low(ix[t]) || low(ix[t + 1]) || low(ix[t + 2]))) k.push(ix[t], ix[t + 1], ix[t + 2]); if (k.length < ix.length) { const g = o.geometry.clone(); g.setIndex(k); o.geometry = g; } });
   // (an old wig kept carries the old beard in the same mesh: its triangles over the face taken out, or the old beard showed
   //  through the new face in grey patches)
   scene.traverse(o => { if (!o.isMesh || !keep.has((/_(hair)$/.exec(o.name) || [])[1]) || !o.geometry.index) return;
@@ -275,9 +289,14 @@ function* fitSteps(P, key, opts = {}) {
     drop.delete("hair"); parts = parts.filter(o => !/_head_hair$/.test(o.name)); parts.push({ name: key + "_head_hair", geometry: g, material: { name: "hair_hair" }, made: true }); }
   // (a hat's lower edge on the head, all the way round: hair above it left off — not the brim's, out past the head)
   let hatted = false; scene.traverse(o => { if (o.isMesh && o.visible && /_hat$/.test(o.name)) hatted = true; });
-  let under = null, hz = 0; if (own && hatted && (C.hairdo || HAIRDO[key]) !== "hood") { const sk = parts.find(o => /_head_skin$/.test(o.name)).geometry.attributes.position; let cz = 0, k = 0; for (let i = 0; i < sk.count; i++) if (sk.getY(i) > 1.68) { cz += sk.getZ(i); k++; } hz = cz = cz / (k || 1) + headDZ;
-    const NA = 24, e = new Float32Array(NA).fill(9); scene.traverse(o => { if (!o.isMesh || !o.visible || !/_hat$/.test(o.name)) return; const p = o.geometry.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i) - cz, r = Math.hypot(x, z); if (r < 0.06 || r > 0.122) continue; const a = (Math.round(Math.atan2(x, z) / 6.2832 * NA) + NA) % NA; e[a] = Math.min(e[a], p.getY(i)); } });
-    const med = [...e].filter(v => v < 9).sort((a, b) => a - b)[Math.floor(NA * 0.3)] ?? 9; under = (x, z) => { const a = Math.atan2(x, z - cz) / 6.2832 * NA + NA, i = Math.floor(a), f = a - i, v = j => { const w = e[j % NA]; return w < 9 ? w : med; }; return v(i) * (1 - f) + v(i + 1) * f; }; }
+  let under = null, underR = null, skullR = null, hz = 0; if (own && hatted && !/^(hood|braids|scalp)$/.test(C.hairdo || HAIRDO[key])) { const sk = parts.find(o => /_head_skin$/.test(o.name)).geometry.attributes.position; let cz = 0, k = 0; for (let i = 0; i < sk.count; i++) if (sk.getY(i) > 1.68) { cz += sk.getZ(i); k++; } hz = cz = cz / (k || 1) + headDZ;
+    const NA = 24, e = new Float32Array(NA).fill(9), er = new Float32Array(NA);
+    // (the head's own width, by angle and height: a hat's lining drawn inside it is no edge, and hair is never drawn in under the scalp)
+    const SR = new Float32Array(NA * 40); for (let i = 0; i < sk.count; i++) { const x = sk.getX(i), z = sk.getZ(i) + headDZ - cz, b = Math.floor((sk.getY(i) - NECK_DROP - 1.4) / 0.01); if (b < 0 || b > 39) continue; const a = (Math.round(Math.atan2(x, z) / 6.2832 * NA) + NA) % NA; for (const aa of [a, (a + 1) % NA, (a + NA - 1) % NA]) for (const bb of [b - 1, b, b + 1]) if (bb >= 0 && bb < 40) SR[aa * 40 + bb] = Math.max(SR[aa * 40 + bb], Math.hypot(x, z)); }
+    skullR = (x, y, z) => { const b = Math.floor((y - 1.4) / 0.01); return b < 0 || b > 39 ? 0 : SR[((Math.round(Math.atan2(x, z - cz) / 6.2832 * NA) + NA) % NA) * 40 + b]; }; scene.traverse(o => { if (!o.isMesh || !o.visible || !/_hat$/.test(o.name)) return; const p = o.geometry.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i) - cz, r = Math.hypot(x, z); if (r < 0.06 || r > 0.122 || r < skullR(x, p.getY(i), p.getZ(i)) - 0.014) continue; const a = (Math.round(Math.atan2(x, z) / 6.2832 * NA) + NA) % NA; if (p.getY(i) < e[a]) { e[a] = p.getY(i); er[a] = r; } } });
+    const med = [...e].filter(v => v < 9).sort((a, b) => a - b)[Math.floor(NA * 0.3)] ?? 9; under = (x, z) => { const a = Math.atan2(x, z - cz) / 6.2832 * NA + NA, i = Math.floor(a), f = a - i, v = j => { const w = e[j % NA]; return w < 9 ? w : med; }; return v(i) * (1 - f) + v(i + 1) * f; };
+    // (how wide the hat is there: the hair comes out from inside it, not from beside it)
+    const mr = [...er].filter(v => v > 0).sort((a, b) => a - b)[Math.floor(NA * 0.5)] ?? 0.1; underR = (x, z) => { const a = Math.atan2(x, z - cz) / 6.2832 * NA + NA, i = Math.floor(a), f = a - i, v = j => er[j % NA] || mr; return v(i) * (1 - f) + v(i + 1) * f; }; }
   for (const o of parts) {
     yield;
     const part = (o.name.match(/_head_(\w+)$/) || [, (o.material.name || "").split("_").pop()])[1];
@@ -313,23 +332,35 @@ function* fitSteps(P, key, opts = {}) {
           if (r < 1e-4 || r >= want) continue; q.setX(i, ax[0] + dx * want / r); q.setZ(i, ax[1] + dz * want / r); moved = true; }
         if (moved) { cg.computeVertexNormals(); cg.computeBoundingSphere(); } } }
     for (let i = 0; i < n; i++) moveAt(pos, i);
-    if (part === "skin" && bare) { if (bareBody(bare)) { neckInto(bare, pos);
-        // (the cut shoulders the head came with, left off: these are his own)
-        if (g.index) { const ix = g.index.array, kept = [], off = i => pos.getY(i) < 1.48 && Math.hypot(pos.getX(i), pos.getZ(i)) > 0.085; for (let t = 0; t < ix.length; t += 3) if (!off(ix[t]) && !off(ix[t + 1]) && !off(ix[t + 2])) kept.push(ix[t], ix[t + 1], ix[t + 2]); g.setIndex(kept); } }
-      underClothes(scene, pos); }
+    if (part === "skin" && bare) { if (bareBody(bare)) joinNeck(bare, pos, g, neckAx); else underClothes(scene, pos); }
+    // (and drawn in a little where the collar stands against it behind)
+    if (part === "skin" && neckAx && !(bare && bareBody(bare))) for (let i = 0; i < n; i++) { const y = pos.getY(i), dz = pos.getZ(i) - neckAx[1]; if (y > 1.492 || dz > 0.01) continue; const k = 1 - 0.07 * sstep(1.492, 1.472, y) * sstep(0.01, -0.02, dz); pos.setX(i, neckAx[0] + (pos.getX(i) - neckAx[0]) * k); pos.setZ(i, neckAx[1] + dz * k); }
+    // (the back of the neck ends inside the collar: what ran on below it, over a bowed back, came out through the coat in a sliver)
+    if (part === "skin" && !bare && g.index && neckAx) { const ix = g.index.array, kept = [], off = i => pos.getY(i) < 1.445 && pos.getZ(i) < neckAx[1] - 0.01; for (let t = 0; t < ix.length; t += 3) if (!off(ix[t]) && !off(ix[t + 1]) && !off(ix[t + 2])) kept.push(ix[t], ix[t + 1], ix[t + 2]); g.setIndex(kept); }
+    if (o.made && under) for (let i = 0; i < n; i++) { const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i), d = under(x, z) + 0.012 - y; if (d < -0.004 || d > 0.075) continue;
+      const r = Math.hypot(x, z - hz), lim = Math.max(underR(x, z) - 0.004, skullR(x, y, z) + 0.005); if (r <= lim) continue; const t = 1 - sstep(0.008, 0.075, d), k = 1 - (1 - lim / r) * t; pos.setX(i, x * k); pos.setZ(i, hz + (z - hz) * k); }
     if (o.made && under && g.index) { const ix = g.index.array, kept = [], low = i => pos.getY(i) < under(pos.getX(i), pos.getZ(i)) + 0.012 && !brow[i];
       // (and the locks that fell over the brow, put back under the hat: a lock at a time, wherever any of it hangs there)
       const brow = new Uint8Array(n), lk = new Int32Array(n).map((_, i) => i), fd = i => { while (lk[i] !== i) i = lk[i] = lk[lk[i]]; return i; };
       for (let t = 0; t < ix.length; t += 3) { const a = fd(ix[t]); lk[fd(ix[t + 1])] = a; lk[fd(ix[t + 2])] = a; }
       for (let i = 0; i < n; i++) if (Math.abs(pos.getX(i)) < 0.058 && pos.getZ(i) > hz + 0.05 && pos.getY(i) < 1.69) brow[fd(i)] = 1; for (let i = 0; i < n; i++) brow[i] = brow[fd(i)];
-      for (let t = 0; t < ix.length; t += 3) if (low(ix[t]) && low(ix[t + 1]) && low(ix[t + 2])) kept.push(ix[t], ix[t + 1], ix[t + 2]);
+      // (and a lock all but its very end under the hat left off whole: the ends by themselves hung in the air behind the neck)
+      const all = new Uint16Array(n), out = new Uint16Array(n), dn = new Float32Array(n); for (let i = 0; i < n; i++) { const k = fd(i); all[k]++; if (low(i)) { out[k]++; dn[k] = Math.max(dn[k], under(pos.getX(i), pos.getZ(i)) - pos.getY(i)); } }
+      for (let t = 0; t < ix.length; t += 3) { const k = fd(ix[t]); if ((out[k] >= all[k] * 0.42 || dn[k] > 0.05) && low(ix[t]) && low(ix[t + 1]) && low(ix[t + 2])) kept.push(ix[t], ix[t + 1], ix[t + 2]); }
       g.setIndex(kept); }
     else if (part === "hair" && !o.made && hatLine != null && g.index) { const ix = g.index.array, kept = [], low = i => pos.getY(i) < hatLine;
       for (let t = 0; t < ix.length; t += 3) if (low(ix[t]) && low(ix[t + 1]) && low(ix[t + 2])) kept.push(ix[t], ix[t + 1], ix[t + 2]);
       g.setIndex(kept); }
-    const si = new Uint16Array(n * 4), sw = new Float32Array(n * 4);
+    const si = new Uint16Array(n * 4), sw = new Float32Array(n * 4), jawC = part === "skin" && neckAx ? [neckAx[0], neckAx[1], 0.06] : null;
     for (let i = 0; i < n; i++) {
-      const w = sstep(yNeck + 0.02, yHead + 0.02, pos.getY(i));
+      const y = pos.getY(i); let w = sstep(yNeck + 0.02, yHead + 0.02, y);
+      // (the head turns as one: what grows on it or lies in it — beard, moustache, teeth — goes wholly with it, and so does
+      //  the jaw, which stands out past the neck; the skin twists in the neck itself. By height alone the lower half of a
+      //  beard stayed behind with the neck when he looked aside, and swept across his chest off one side of his jaw. Long
+      //  hair goes with the head too, only its ends lying where they fell on the shoulders)
+      if (part === "hair") w = C.hairdo === "braids" ? sstep(1.47, 1.585, y) : Math.max(w, 0.45 + 0.55 * sstep(1.4, 1.5, y));   // (a plait lies on the breast and stays there)
+      else if (part !== "skin") w = 1;
+      else if (jawC) { const dx = pos.getX(i) - jawC[0], dz = pos.getZ(i) - jawC[1], r = Math.hypot(dx, dz) / jawC[2]; w = Math.max(w, sstep(JAW - NECK_DROP - 0.022, JAW - NECK_DROP + 0.008, y) * sstep(0.92, 1.18, r) * sstep(-0.35, 0.15, dz / jawC[2])); }
       si[i * 4] = iHead; si[i * 4 + 1] = iNeck; sw[i * 4] = w; sw[i * 4 + 1] = 1 - w;
       // (and what of it lies on the shoulders and breast goes with them, as the clothes over it do)
       if (iChest >= 0 && bare) { const c = (1 - w) * (1 - sstep(1.425, 1.475, pos.getY(i))); si[i * 4 + 2] = iChest; sw[i * 4 + 2] = c; sw[i * 4 + 1] -= c; }
@@ -645,6 +676,7 @@ let HAIRLESS = false;   // (the hair's file not to be had: the heads' old hair)
 const MATS = new Map(), SKIN_K = [0.64, 0.39, 0.4];
 function crowdShade(c, h, uv) {
   return (part, src, opts) => {
+    if (part === "beard" || part === "tash") part = "beard";
     const file = part === "skin" ? c.skinT : part === "eyes" ? c.eyesT : h.tex[part];
     const map = file ? tex(file, true).t : null;
     if (part === "eyes") return shade(part, { map }, opts);
@@ -687,7 +719,7 @@ function sigOf(P, c) {
 }
 // (the outfit's own hair kept, where it's more than a crop: the nations' scalp locks and braids — so a man is the same
 //  man near and far. Not a rover's: its long strands hang over where the new face is)
-const OWN_HAIR = new Set(["warrior", "warrior_braids"]);
+const OWN_HAIR = new Set();   // (the warriors' too are grown now: plaits, and the one long lock of a shaved head)
 const cfgOf = c => ({ hatTrim: true, hairdo: c.hairdo, drop: [...(c.beard === "full" ? [] : c.beard === "tash" ? ["beard"] : ["beard", "tash"]), ...(OWN_HAIR.has(c.model) ? ["hair"] : [])], keep: OWN_HAIR.has(c.model) ? ["hair"] : [] });
 const fitOpts = (c, h, uv, hat) => ({ headModel: MODELS["faces/" + c.head], cfg: cfgOf(c), noWrap: true, shade: crowdShade(c, h, uv), hair: c.hair, beard: c.hair,
   hat: c.bonnet ? "bonnet" : hat ? "hat" : undefined, skin: null });

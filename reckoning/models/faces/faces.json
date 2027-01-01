@@ -128,13 +128,11 @@
    "native": false,
    "sex": "m",
    "tex": {
-    "beard": "beard_beardviking.png",
     "brows": "brows_eyebrow010.png",
     "eyes": "eyes_grey_eye.png",
     "hair": "hair_short02_diffuse.png",
     "lashes": "lashes_eyelashes02.png",
     "skin": "skin_young_lightskinned_male_diffuse.jpg",
-    "tash": "tash_moustacheviking.png",
     "teeth": "teeth_teeth.jpg",
     "tongue": "tongue_tongue01_diffuse.jpg"
    }
@@ -147,13 +145,11 @@
    "native": false,
    "sex": "m",
    "tex": {
-    "beard": "beard_material_diffuse_color1_d.png",
     "brows": "brows_eyebrow007.png",
     "eyes": "eyes_brown_eye.png",
     "hair": "hair_short04_diffuse.png",
     "lashes": "lashes_eyelashes02.png",
     "skin": "skin_young_lightskinned_male_diffuse_bronze.jpg",
-    "tash": "tash_moustacheviking.png",
     "teeth": "teeth_teeth.jpg",
     "tongue": "tongue_tongue01_diffuse.jpg"
    }
@@ -166,13 +162,11 @@
    "native": false,
    "sex": "m",
    "tex": {
-    "beard": "beard_beardviking.png",
     "brows": "brows_eyebrow011.png",
     "eyes": "eyes_brownlight_eye.png",
     "hair": "hair_short01_diffuse.png",
     "lashes": "lashes_eyelashes02.png",
     "skin": "skin_middleage_lightskinned_male_diffuse.jpg",
-    "tash": "tash_moustacheviking.png",
     "teeth": "teeth_teeth.jpg",
     "tongue": "tongue_tongue01_diffuse.jpg"
    }
@@ -185,13 +179,11 @@
    "native": false,
    "sex": "m",
    "tex": {
-    "beard": "beard_beardviking.png",
     "brows": "brows_eyebrow009.png",
     "eyes": "eyes_blue_eye.png",
     "hair": "hair_short01_diffuse.png",
     "lashes": "lashes_eyelashes02.png",
     "skin": "skin_middleage_lightskinned_male_diffuse.jpg",
-    "tash": "tash_moustacheviking.png",
     "teeth": "teeth_teeth.jpg",
     "tongue": "tongue_tongue01_diffuse.jpg"
    }
@@ -204,13 +196,11 @@
    "native": false,
    "sex": "m",
    "tex": {
-    "beard": "beard_material_diffuse_color1_d.png",
     "brows": "brows_eyebrow012.png",
     "eyes": "eyes_green_eye.png",
     "hair": "hair_short04_diffuse.png",
     "lashes": "lashes_eyelashes02.png",
     "skin": "skin_jartur_mid_old_slavic_male_with_genitals_and_beard_lsdif_lighter.jpg",
-    "tash": "tash_moustacheviking.png",
     "teeth": "teeth_teeth.jpg",
     "tongue": "tongue_tongue01_diffuse.jpg"
    }
@@ -223,13 +213,11 @@
    "native": false,
    "sex": "m",
    "tex": {
-    "beard": "beard_beardviking.png",
     "brows": "brows_eyebrow006.png",
     "eyes": "eyes_lightblue_eye.png",
     "hair": "hair_short01_diffuse.png",
     "lashes": "lashes_eyelashes02.png",
     "skin": "skin_old_lightskinned_male_diffuse.jpg",
-    "tash": "tash_moustacheviking.png",
     "teeth": "teeth_teeth.jpg",
     "tongue": "tongue_tongue01_diffuse.jpg"
    }
@@ -242,13 +230,11 @@
    "native": false,
    "sex": "m",
    "tex": {
-    "beard": "beard_material_diffuse_color1_d.png",
     "brows": "brows_eyebrow008.png",
     "eyes": "eyes_brown_eye.png",
     "hair": "hair_short02_diffuse.png",
     "lashes": "lashes_eyelashes02.png",
     "skin": "skin_young_lightskinned_male_diffuse2.jpg",
-    "tash": "tash_moustacheviking.png",
     "teeth": "teeth_teeth.jpg",
     "tongue": "tongue_tongue01_diffuse.jpg"
    }
@@ -261,13 +247,11 @@
    "native": false,
    "sex": "m",
    "tex": {
-    "beard": "beard_beardviking.png",
     "brows": "brows_eyebrow009.png",
     "eyes": "eyes_brown_eye.png",
     "hair": "hair_short02_diffuse.png",
     "lashes": "lashes_eyelashes02.png",
     "skin": "skin_middleage_darkskinned_male_diffuse.jpg",
-    "tash": "tash_moustacheviking.png",
     "teeth": "teeth_teeth.jpg",
     "tongue": "tongue_tongue01_diffuse.jpg"
    }
@@ -280,13 +264,11 @@
    "native": false,
    "sex": "m",
    "tex": {
-    "beard": "beard_beardviking.png",
     "brows": "brows_eyebrow011.png",
     "eyes": "eyes_grey_eye.png",
     "hair": "hair_short04_diffuse.png",
     "lashes": "lashes_eyelashes02.png",
     "skin": "skin_jartur_old_slavic_male_with_genitals_and_beard_lsdif.jpg",
-    "tash": "tash_moustacheviking.png",
     "teeth": "teeth_teeth.jpg",
     "tongue": "tongue_tongue01_diffuse.jpg"
    }
