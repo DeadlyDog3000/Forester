@@ -252,7 +252,7 @@ const finalM = new THREE.ShaderMaterial({
       // the shade leaning a hair cool and the light a hair warm — the look of a graded picture, not a raw one
       if (grade > 0.0) {
         vec3 sc = c * c * (3.0 - 2.0 * c);
-        c = mix(c, sc, 0.36 * grade);
+        c = mix(c, sc, 0.28 * grade);
         float lg = dot(c, vec3(0.2126, 0.7152, 0.0722));
         c *= mix(vec3(1.0), mix(vec3(0.985, 1.0, 1.018), vec3(1.03, 1.0, 0.96), smoothstep(0.15, 0.75, lg)), grade);
       }

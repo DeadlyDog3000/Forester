@@ -984,6 +984,12 @@ function spruceCards(mesh) {
   const g = SHAPES("spruce")[0][0].clone(); g.scale(H, H, H); g.computeBoundingSphere(); g.computeBoundingBox();
   mesh.geometry = g;
   mesh.material = TREE.spruceMat;
+  // (and its bare limbs drawn in to end among the needles: as long as the old crown was wide, they stood out past the new
+  //  one all round, like the ribs of an umbrella)
+  let top = mesh; while (top.parent) top = top.parent;
+  top.traverse(o => { if (!o.isMesh || o === mesh || o.geometry.userData.drawnIn) return; o.geometry.userData.drawnIn = true; const P = o.geometry.attributes.position; if (!P) return;
+    for (let i = 0; i < P.count; i++) { const x = P.getX(i), z = P.getZ(i), r2 = Math.hypot(x, z), lim = Math.max(0.3, 0.1 * (H - P.getY(i))); if (r2 > lim) { const k = (lim + (r2 - lim) * 0.12) / r2; P.setXYZ(i, x * k, P.getY(i), z * k); } }
+    P.needsUpdate = true; o.geometry.computeBoundingBox(); o.geometry.computeBoundingSphere(); });
 }
 // the watch's steel hat as a morion: a tall round crown with a comb along its top, and a narrow brim swept up to a point
 // before and behind. (The model's was a broad saucer, a brim a quarter of a metre out with the crown hardly above it: a

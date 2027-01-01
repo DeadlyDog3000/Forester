@@ -159,7 +159,7 @@ export class Woods extends WorldBase {
     // dark bare earth and old leaves, laid in slow drifts, a little grassier out in the clearing
     const geo = tg.toNonIndexed(); tg.dispose();
     const pos = geo.attributes.position, colors = new Float32Array(pos.count * 3);
-    const PAL = { litter: new THREE.Color(0x4b3e31), leaf: new THREE.Color(0x6a4c31), moss: new THREE.Color(0x3f5624), earth: new THREE.Color(0x30261c), grass: new THREE.Color(0x566a2e), road: new THREE.Color(0x7c6446),
+    const PAL = { litter: new THREE.Color(0x4b3e31), leaf: new THREE.Color(0x6a4c31), moss: new THREE.Color(0x3f5624), earth: new THREE.Color(0x30261c), grass: new THREE.Color(0x5a6634), road: new THREE.Color(0x7c6446),
       fern: new THREE.Color(0x345422), dry: new THREE.Color(0x6f6a3a), stone: new THREE.Color(0x6c695f) };
     const hash = (x, z) => { const h = Math.sin(x * 127.1 + z * 311.7) * 43758.5453; return h - Math.floor(h); };
     const vn = (x, z) => { const i = Math.floor(x), j = Math.floor(z), fx = x - i, fz = z - j, u = fx * fx * (3 - 2 * fx), v = fz * fz * (3 - 2 * fz);

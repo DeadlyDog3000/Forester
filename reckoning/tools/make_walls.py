@@ -96,8 +96,8 @@ def hair(n):
 
 def limewash():
     sw = fbm(5, n=3) * 260; brush = at(fbm(7, 46, n=5), sw, sw * 0.7) * 0.5 + at(fbm(30, 9, n=5), -sw, sw) * 0.3; big = fbm(4, n=6); crack = hair(5) * smooth(0.0, 0.25, fbm(4)) + hair(9) * smooth(0.18, 0.36, fbm(5)) * 0.6; pop = smooth(0.5, 0.6, fbm(60, n=3)) * 0.6
-    H = np.clip(0.62 + brush * 0.28 + big * 0.35 + fbm(40, n=4) * 0.12 - crack * 0.5 - pop * 0.3, 0, 1)
-    k = 1 + brush * 0.16 + big * 0.24 - crack * 0.4 - pop * 0.25; stain = smooth(0.05, 0.5, fbm(9, 3, n=6)); mend = smooth(0.2, 0.24, fbm(3, n=4)) * 0.1
+    H = np.clip(0.62 + brush * 0.28 + big * 0.35 + fbm(40, n=4) * 0.12 - crack * 0.24 - pop * 0.25, 0, 1)
+    k = 1 + brush * 0.16 + big * 0.24 - crack * 0.22 - pop * 0.2; stain = smooth(0.05, 0.5, fbm(9, 3, n=6)); mend = smooth(0.2, 0.24, fbm(3, n=4)) * 0.1
     col = rgb(206, 198, 180) * (k + mend)[..., None]; return col * (1 - stain[..., None] * rgb(0.16, 0.22, 0.32)), H
 
 

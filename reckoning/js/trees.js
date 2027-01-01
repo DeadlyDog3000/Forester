@@ -109,7 +109,7 @@ function spruce(seed, full, far) {
       const az = a0 + k / m * TAU + r.in(-0.2, 0.2), R = reach * r.in(0.72, 1.18), yy = y + r.in(-0.028, 0.028), d = out(az, el + r.in(-0.1, 0.1)), at = new V(0, yy, 0);
       const droop = 0.46 * (1 - y) + 0.03, k1 = (0.82 + 0.3 * y) * r.in(0.88, 1.1);
       if (far) { L.bough("spruce", at, d, R * 1.06, R * 1.12, { droop, roll: (k % 2 ? 0.55 : -0.55) + r.in(-0.15, 0.15), k0: 0.42, k1, n: 1 }); continue; }
-      L.bough("spruce", at, d, R, R * 0.92, { droop, roll: r.in(-0.3, 0.3), k0: 0.34, k1, n: 2, flip: r() < 0.5 });
+      L.bough("spruce", at, d, R, R * 1.08, { droop, roll: r.in(-0.4, 0.4), k0: 0.34, k1, n: 2, flip: r() < 0.5 });
       // (and the curtain of twigs hanging under it)
       if (t < 0.9) L.bough("spruce", at, d, R * 0.96, R * 0.74, { droop: droop + 0.1, roll: Math.PI / 2 + r.in(-0.5, 0.5), k0: 0.28, k1: k1 * 0.86, n: 2, flip: r() < 0.5 });
     }

@@ -123,9 +123,9 @@ def sward():
     for i in range(N):
         x, y = U(0, R), U(0, R); t = i / N; k = (0.42 + 0.72 * t) * U(0.82, 1.18) * (0.8 + 0.4 * clump[int(y) % R, int(x) % R]); c = pick(dry) if rnd.random() < 0.13 else pick(cols)
         b.line(x, y, U(0, 6.28), U(46, 140), int(U(4, 8)), tuple(min(255, int(v * k)) for v in c), 40 + 200 * t, U(-0.9, 0.9), i % 2 == 0, True)
-    for i in range(160):
+    for i in range(110):
         x, y = U(0, R), U(0, R); a = U(0, 6.28)
-        for j in range(3): b.leaf(x, y, a + j * 2.09 + U(-0.2, 0.2), U(20, 32), pick([(82, 116, 48), (96, 130, 58)]), 240)
+        for j in range(3): b.leaf(x, y, a + j * 2.09 + U(-0.2, 0.2), U(20, 32), pick([(62, 86, 36), (70, 94, 42)]), 200)
     return b.done()
 
 

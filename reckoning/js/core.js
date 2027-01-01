@@ -238,7 +238,17 @@ const SURF_GLSL = `
 // THE GROUND: what it is at a point — litter, moss, sward, track, mud or stones — judged from the land's own colour there,
 // each giving way to the next raggedly, the higher bits of one standing through the other (grass through litter, stones
 // through mud). Each is laid on twice, one turned, and the two traded in patches, so its square never shows.
+// (where feet have worn it bare: round the fire, and from door to door — up to sixteen short ways, each from one place to
+// another and so wide; laid by cover.js, which keeps the grass off them too)
+export const WORN = { a: { value: Array.from({ length: 16 }, () => new THREE.Vector4()) }, r: { value: new Array(16).fill(0) }, n: { value: 0 } };
 const GROUND_GLSL = `
+  uniform vec4 dWornA[16]; uniform float dWornR[16]; uniform int dWornN;
+  float dWorn(vec2 p, float j) {
+    float k = 0.0;
+    for (int i = 0; i < 16; i++) { if (i >= dWornN) break; vec4 a = dWornA[i]; vec2 d = a.zw - a.xy; float t = clamp(dot(p - a.xy, d) / max(dot(d, d), 1e-4), 0.0, 1.0), R = dWornR[i];
+      vec2 m = a.xy + d * t + vec2(-d.y, d.x) * sin(t * 6.2832 + float(i) * 1.7) * 0.045; k = max(k, 1.0 - smoothstep(0.45, 1.25, distance(p, m) / R + j)); }
+    return k;
+  }
   uniform highp sampler2DArray dTexG, dTexGN;
   vec2 dGN = vec2(0.0); float dGNk = 0.0;
   const mat2 dGR = mat2(0.788, 0.616, -0.616, 0.788);
@@ -300,11 +310,11 @@ const WALL_MAIN = `
   } else if (s == 7) {
     float red = smoothstep(1.25, 1.7, c0.r / max(c0.g, 1e-3)), l = red > 0.5 ? 1.0 : 6.0, k = red > 0.5 ? 0.345 : 0.5;
     L = dWLay(l, q, gx, gy, k); nr = dWNr(l, q, gx, gy, k) * 1.15;
-    if (red > 0.5) c0 = mix(c0, vec3(lm) * vec3(1.75, 0.82, 0.55), 0.55) * 1.35; else c0 *= 1.15;
-    diffuseColor.rgb = c0 * dRel(L.rgb, 1.9) * (0.74 + big * 0.55);
+    if (red > 0.5) c0 = mix(c0, vec3(lm) * vec3(1.72, 0.88, 0.58), 0.7) * 1.7; else c0 *= 1.15;
+    diffuseColor.rgb = c0 * dRel(L.rgb, 1.35) * (0.72 + big * 0.5); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.085, 0.09, 0.04), smoothstep(0.52, 0.75, dFbm(vec3(q * vec2(1.6, 0.35), 3.3))) * 0.45 * outK);
   } else if (s == 2) {
     L = dWLay(3.0, q, gx, gy, 0.36); nr = dWNr(3.0, q, gx, gy, 0.36);
-    diffuseColor.rgb = c0 * dRel(L.rgb, 1.9) * (0.84 + big * 0.36);
+    diffuseColor.rgb = c0 * dRel(L.rgb, 1.35) * (0.86 + big * 0.3);
   } else {
     L = dWLay(2.0, q, gx, gy, 0.33); nr = dWNr(2.0, q, gx, gy, 0.33) * 0.8;
     vec3 pl = c0 * dRel(L.rgb, 1.7) * (0.82 + big * 0.32);
@@ -314,11 +324,11 @@ const WALL_MAIN = `
       pl *= 1.0 - st * vec3(0.8, 0.92, 1.1) * outK;
       float worst = smoothstep(0.45, 0.68, dFbm(vec3(q * 0.1, 7.7))), low = exp(-max(hy, 0.0) * 0.55);
       float gone = dFbm(vec3(q * 0.62, 4.4)) * 0.72 + dFbm(vec3(q * 2.7, 9.1)) * 0.28 + low * 0.13 + worst * 0.1 - (1.0 - L.a) * 0.06;
-      float e = smoothstep(0.668, 0.684, gone) * outK;
+      float e = smoothstep(0.69, 0.704, gone) * outK;
       if (e > 0.0) {
         vec4 Bk = dWLay(0.0, q, gx, gy, 0.455); vec3 bc = vec3(0.235, 0.12, 0.085) * dRel(Bk.rgb, 1.8) * (0.8 + big * 0.4);
         bc = mix(bc, pl * 0.8, smoothstep(0.55, 0.2, Bk.a) * 0.4);
-        pl = mix(pl, bc, e) * (1.0 - 0.45 * smoothstep(0.67, 0.684, gone) * (1.0 - smoothstep(0.684, 0.7, gone)) * outK); nr = mix(nr, dWNr(0.0, q, gx, gy, 0.455), e);
+        pl = mix(pl, bc, e) * (1.0 - 0.45 * smoothstep(0.69, 0.704, gone) * (1.0 - smoothstep(0.704, 0.72, gone)) * outK); nr = mix(nr, dWNr(0.0, q, gx, gy, 0.455), e);
       } else pl *= 1.0 + 0.07 * smoothstep(0.63, 0.655, gone) * outK;
     }
     diffuseColor.rgb = pl;
@@ -438,6 +448,9 @@ export function addDetail(material, { scale = 1, amount = 0.22, grain = 0.5, gro
   material.onBeforeCompile = sh => {
     detailCompile(sh);
     // (leaves and needles on cards, seen from either side: lit the same from both, not turned to face the ground from behind)
+    // (a card turned edge-on to you is a hard bright line across the crown, and not a bough: gone, as it turns)
+    if (cards) sh.fragmentShader = sh.fragmentShader.replace("#include <alphatest_fragment>", `{ vec3 fnr = cross(dFdx(vViewPosition), dFdy(vViewPosition)); float ev = abs(dot(fnr, vViewPosition)) / max(length(fnr) * length(vViewPosition), 1e-9); diffuseColor.a *= smoothstep(0.07, 0.26, ev); }
+      #include <alphatest_fragment>`);
     if (cards) sh.fragmentShader = sh.fragmentShader.replace("#include <normal_fragment_begin>", THREE.ShaderChunk.normal_fragment_begin.replace("normal *= faceDirection;", ""))
       // (and no shine on them: seen from under a spruce against the low sun, every card edge-on glared a pale tan, and
       //  the boughs overhead looked dead)
@@ -492,7 +505,7 @@ export function addDetail(material, { scale = 1, amount = 0.22, grain = 0.5, gro
       //  the wood lay in full sun, pale as a field — so it's dimmed by how thick the wood stands, as the shadows would)
       reflectedLight.directDiffuse *= 1.0 - 0.75 * dDens * smoothstep(dCanopyFar.x, dCanopyFar.y, distance(vDReal, cameraPosition));
       reflectedLight.directSpecular *= 1.0 - 0.75 * dDens * smoothstep(dCanopyFar.x, dCanopyFar.y, distance(vDReal, cameraPosition));`);
-    if (surface === "ground") { sh.uniforms.dTexG = { value: groundTex }; sh.uniforms.dTexGN = { value: groundNrm }; }
+    if (surface === "ground") { sh.uniforms.dWornA = WORN.a; sh.uniforms.dWornR = WORN.r; sh.uniforms.dWornN = WORN.n; sh.uniforms.dTexG = { value: groundTex }; sh.uniforms.dTexGN = { value: groundNrm }; }
     sh.uniforms.dTexW = { value: wallTex }; sh.uniforms.dTexWN = { value: wallNrm };
     if (surface === "bark") { sh.uniforms.dNotchM = NOTCH_M; sh.uniforms.dNotchP = NOTCH_P; }
     sh.uniforms.dTexA = { value: detailTex[0] }; sh.uniforms.dTexB = { value: detailTex[1] }; sh.uniforms.dTexC = { value: detailTex[2] }; sh.uniforms.dTexCol = { value: colourTex };
@@ -548,11 +561,13 @@ export function addDetail(material, { scale = 1, amount = 0.22, grain = 0.5, gro
           // the real surface first
           int s = ${surf};
           if (s == -1) s = dAutoFull > 0.5 ? dClassify(diffuseColor.rgb, vDNormal) : dClassifySimple(diffuseColor.rgb);
+          bool wasTile = s == 7;
           if (s == 10) { dRot = true; s = 0; }
           if (s == 9) {
             if (vDNormal.y < 0.6) s = 8;
             ${surface === "ground" ? `else if (true) {
               float gd = distance(vDReal, cameraPosition), gh;
+              if (dWornN > 0) { float wn = dWorn(vDReal.xz, (dFbm(vec3(vDReal.xz * 0.9, 2.0)) - 0.5) * 1.5); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.13, 0.096, 0.063), wn * 0.9); }
               diffuseColor.rgb *= dGroundNew(diffuseColor.rgb, vDNormal, vDReal, gd, dRelief, gh);
               dHgt = gh; dHk = 0.0; s = -2;
             }` : ""}
@@ -589,7 +604,7 @@ export function addDetail(material, { scale = 1, amount = 0.22, grain = 0.5, gro
             vec2 q = abs(fn.y) > 0.9 ? vDWorld.zx : vec2(dot(vDWorld, fT), dot(vDWorld, fB)), gx = dFdx(q), gy = dFdy(q); if (abs(fn.y) > 0.9) { fT = vec3(0.0, 0.0, 1.0); fB = vec3(1.0, 0.0, 0.0); }
             vec4 L = dWLay(4.0, q, gx, gy, 0.72); vec2 nr = dWNr(4.0, q, gx, gy, 0.72);
             float outK = 1.0 - dIndoor, lm = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)), age = smoothstep(0.35, 0.7, dFbm(vDWorld * 0.6 + 2.0));
-            vec3 c = mix(diffuseColor.rgb, vec3(lm) * vec3(1.12, 1.0, 0.86) + vec3(0.02, 0.017, 0.013), outK * (0.32 + 0.3 * age));
+            vec3 c = mix(diffuseColor.rgb, vec3(lm) * vec3(1.12, 1.0, 0.86) + vec3(0.02, 0.017, 0.013), outK * (0.32 + 0.3 * age)); c = max(c, vec3(0.05, 0.042, 0.034) * outK * step(0.012, lm));
             diffuseColor.rgb = c * mix(vec3(1.0), dRel(L.rgb, 1.8), 0.9) * (0.66 + 0.5 * L.a);
             dWNk = dRelief > 0.0 ? 1.0 - smoothstep(14.0, 40.0, distance(vDReal, cameraPosition)) : 0.0; dWN = (fT * nr.x + fB * nr.y) * 0.9; s = -3;
           }`}
@@ -670,12 +685,16 @@ export function addDetail(material, { scale = 1, amount = 0.22, grain = 0.5, gro
             ${cards ? `// (on leaves and needles — cards whose light is bent up and out, every one of them \"facing the sky\" — only
             //  in clumps along the boughs' tops, the green showing under and between, not a tree turned to sugar)
             lie = smoothstep(0.5, 0.75, dNoise(vDWorld * 2.3 + 4.0) + vDNormal.y * 0.35 - 0.12) * 0.82 * dSnow * dSnowK;` : ""}
+            if (wasTile) lie = smoothstep(0.1, 0.34, vDNormal.y + (dNoise(vDWorld * 0.9) - 0.5) * 0.16) * dSnow * dSnowK * 0.96;
             if (dRoof.w > 0.5 && vDWorld.y < dRoofSize.z) {
               vec2 dd = vDWorld.xz - dRoof.xy; float rc = cos(dRoof.z), rs = sin(dRoof.z);
               vec2 lp = vec2(dd.x * rc - dd.y * rs, dd.x * rs + dd.y * rc);
               if (abs(lp.x) < dRoofSize.x && abs(lp.y) < dRoofSize.y) lie = 0.0;
             }
-            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.92, 0.96), lie);
+            ${surface === "ground" ? `// (drifted by the wind, its crust a little broken, never a flat white)
+            { vec2 q = vDReal.xz, gx = dFdx(q), gy = dFdy(q); vec2 sn = dWNr(2.0, q, gx, gy, 0.21) * 0.9 + dWNr(2.0, q.yx + 3.7, gx.yx, gy.yx, 0.057) * 1.1; float dr = dFbm(vec3(q * 0.35, 1.0)), dr2 = dFbm(vec3(q * vec2(0.9, 0.3), 5.0));
+              dGN = mix(dGN, sn * 0.75, lie); dGNk = mix(dGNk, 1.0 - smoothstep(60.0, 140.0, distance(vDReal, cameraPosition)), lie);
+              diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.66, 0.72, 0.82), vec3(0.88, 0.9, 0.93), smoothstep(0.3, 0.68, dr * 0.6 + dr2 * 0.4)), lie); }` : "diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.84, 0.87, 0.92), lie);"}
           }
         }`)
       .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>

@@ -8,13 +8,13 @@
 // the wind with the trees, and lies under the snow in winter. Only the ground
 // near you has it; as you walk, it is laid again round where you are.
 
-import { THREE, SNOW, clamp, camera } from "./core.js";
+import { THREE, SNOW, clamp, camera, WORN } from "./core.js";
 import { addSway, swayGeo } from "./models.js";
 import { G } from "./engine.js";
 import { CLEARING, CABIN, FIRE, STACK, BLOCK, pondK } from "./woods.js";
 import { BUILDINGS } from "./town.js";
 import { translucent, parting, PUSH } from "./aaa.js";
-import { Cover } from "./cover.js";
+import { Cover, wornAt } from "./cover.js";
 
 let R = 26, STEP = 0.38, MAX = 16000;
 // (on Ultra a thicker sward, further out: a tuft every 30 cm rather than 38, and out to 32 m — set as a world is built)
@@ -90,6 +90,13 @@ export class Grass {
     this.cx = Infinity; this.cz = Infinity; this.t = 0; this.snowAt = -1;
     // (what grows among and beyond the blades: tussocks, bilberry, ferns, twigs — cover.js)
     if (!w.grassAt) { w.clearing = CLEARING; w.pondK = pondK; w.coverSpots = () => [[FIRE.x, FIRE.z, 3.4], [STACK.x, STACK.z, 2.2], [BLOCK.x, BLOCK.z, 1.6]]; w.coverRects = () => w.cabinUp || w.cabin ? [[CABIN.x, CABIN.z, Math.cos(CABIN.ry), Math.sin(CABIN.ry), 3.3, 3.9]] : []; }
+    if (!w.grassAt) w.wornWays = () => {
+      const L = [[FIRE.x, FIRE.z, FIRE.x + 0.1, FIRE.z, 3.6]], to = (x, z, r) => L.push([FIRE.x, FIRE.z, x, z, r]), T = G.town && G.town.S;
+      if (w.cabinUp || w.cabin) to(CABIN.x + Math.sin(CABIN.ry) * 4, CABIN.z + Math.cos(CABIN.ry) * 4, 0.95);
+      to(STACK.x, STACK.z, 0.7); to(BLOCK.x, BLOCK.z, 0.9);
+      if (T && !(G.town.streetLvl >= 3)) for (const b of T.buildings) { const d = BUILDINGS[b.type]; if (!d || d.path || b.done === false || L.length >= 16) continue; to(b.x + Math.sin(b.ry || 0) * ((d.d || 4) / 2 + 0.4), b.z + Math.cos(b.ry || 0) * ((d.d || 4) / 2 + 0.4), 0.8); }
+      return L;
+    };
     this.cover = new Cover(w);
   }
   hide() { this.mesh.visible = this.flowers.visible = false; this.cover.show(false); }
@@ -196,7 +203,7 @@ export class Grass {
     this.pending = false;
     // (the year in the sward: fresh and bright in spring, going over in late summer, straw-coloured through autumn)
     const yd = town ? ((town.day % 8) + 8) % 8 : 2, autumn = [0, 0, 0.06, 0.2, 0.42, 0.6, 0.65, 0.65][yd], fresh = yd < 2 ? 0.14 : 0;
-    const spring = new THREE.Color(0x86c04e);
+    const spring = new THREE.Color(0x7c9a4c);
     for (const [di, dj] of OFFS) {
       if (n >= MAX) break;
       const i = ci + di, j = cj + dj;
@@ -211,7 +218,7 @@ export class Grass {
         const lx = (x - bx) * co - (z - bz) * si, lz = (x - bx) * si + (z - bz) * co;
         if (Math.abs(lx) < hw && Math.abs(lz) < hd) { hit = true; break; }
       }
-      if (hit) continue;
+      if (hit || (WORN.n.value && wornAt(x, z) > 0.45 + hash(i, j, 9) * 0.4)) continue;
       // (thinning out to nothing at the edge of what's laid, so there's no line where it stops)
       const edge = clamp((R - dd) / 6, 0, 1), sc = q.sc * (0.4 + edge * 0.6) * (1 - snow);
       d.position.set(x, q.y - 0.02, z); d.rotation.set(0, q.ry, 0); d.scale.set(sc * 1.4, sc * q.sy, sc * 1.4);

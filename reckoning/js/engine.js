@@ -11,7 +11,7 @@ import { SHADOW_SOFT } from "./aaa.js";   // (the finer light: soft shadows, lig
 import { tickSky } from "./skyair.js";   // (the clouds)
 import { Motes } from "./motes.js";   // (dust in the sunlight)
 import { crowdFaces } from "./face.js";   // (real faces: sets FACE.fit and FACE.person in models.js; crowdFaces, the crowd's near the eye)
-import { THREE, renderer, camera, clamp, lerp, angDiff, makeSky, flicker, MAT, AUTO_FULL, noSnow, RELIEF, RIM, INDOOR_K, TIME_UNI, addDetail, ownGrain, NOTCH_M, NOTCH_P, FLAMES, ENVK, FIREDAY, WET, SKYLIT, SKYENV, setSkyEnv, CANOPY } from "./core.js";
+import { THREE, renderer, camera, clamp, lerp, angDiff, makeSky, flicker, MAT, AUTO_FULL, noSnow, RELIEF, RIM, INDOOR_K, TIME_UNI, addDetail, ownGrain, NOTCH_M, NOTCH_P, FLAMES, ENVK, FIREDAY, WET, SKYLIT, SKYENV, setSkyEnv, CANOPY, WORN, addHook } from "./core.js";
 import { Billboards } from "./billboards.js";
 import { renderFrame, post, warmViews, warmOnce } from "./post.js";
 import { reflectWater } from "./water.js";
@@ -55,7 +55,27 @@ function gripMesh(side) {
 }
 // (skin, not plastic: a soft reddish glow where the light grazes it, as light comes back out of real skin; the coat a
 //  wool, dull and soft at its edges; the shirt's linen thin enough to see both sides of)
-const ARMS_M = { get fpSkin() { return this._fps ??= this.skin.clone(); }, get fpSleeve() { return this._fpsl ??= this.sleeve.clone(); }, get fpCuff() { return this._fpc ??= this.cuff.clone(); }, get gripSkin() { const m = this._grip ??= this.skin.clone(); m.side = THREE.DoubleSide; m.vertexColors = true; m.color.copy(this.skin.color); return m; }, skin: new THREE.MeshPhysicalMaterial({ color: 0xe8c4a0, roughness: 0.48, sheen: 0.8, sheenRoughness: 0.4, sheenColor: new THREE.Color(0xff8f70) }), sleeve: new THREE.MeshPhysicalMaterial({ color: 0x4d5a3c, roughness: 0.88, sheen: 0.65, sheenRoughness: 0.72, sheenColor: new THREE.Color(0xa6a894), side: THREE.DoubleSide }), cuff: new THREE.MeshStandardMaterial({ color: 0xd9d2c3, roughness: 0.82, side: THREE.DoubleSide }) };
+const ARMS_M = { get fpSkin() { return this._fps ??= this.skin.clone(); }, get fpSleeve() { return this._fpsl ??= sleeveCloth(this.sleeve.clone(), false); }, get fpCuff() { return this._fpc ??= sleeveCloth(this.cuff.clone(), true); }, get gripSkin() { const m = this._grip ??= this.skin.clone(); m.side = THREE.DoubleSide; m.vertexColors = true; m.color.copy(this.skin.color); return m; }, skin: new THREE.MeshPhysicalMaterial({ color: 0xe8c4a0, roughness: 0.48, sheen: 0.8, sheenRoughness: 0.4, sheenColor: new THREE.Color(0xff8f70) }), sleeve: new THREE.MeshPhysicalMaterial({ color: 0x4d5a3c, roughness: 0.88, sheen: 0.65, sheenRoughness: 0.72, sheenColor: new THREE.Color(0xa6a894), side: THREE.DoubleSide }), cuff: new THREE.MeshStandardMaterial({ color: 0xd9d2c3, roughness: 0.82, side: THREE.DoubleSide }) };
+// (and its cloth as you see it, a hand's breadth from your eye: the twill of the wool and its nap, the creases it has
+//  fallen into across the arm, closest at the elbow and the wrist, a little wear along the top of each)
+const sleeveCloth = (m, linen) => addHook(m, sh => {
+  sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vSlP;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvSlP = position;");
+  sh.fragmentShader = sh.fragmentShader.replace("#include <common>", `#include <common>
+    varying vec3 vSlP; float slH, slF;
+    float slR(vec3 p) { return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }
+    float slN(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(mix(slR(i), slR(i + vec3(1,0,0)), f.x), mix(slR(i + vec3(0,1,0)), slR(i + vec3(1,1,0)), f.x), f.y), mix(mix(slR(i + vec3(0,0,1)), slR(i + vec3(1,0,1)), f.x), mix(slR(i + vec3(0,1,1)), slR(i + vec3(1,1,1)), f.x), f.y), f.z); }`)
+    .replace("#include <color_fragment>", `#include <color_fragment>
+      { vec3 p = vSlP; float l = p.x + p.y + p.z;
+        float c1 = slN(p * vec3(26.0) + slN(p * 9.0) * 3.0), c2 = slN(p * 58.0 + 7.0); slF = 1.0 - abs(c1 * 2.0 - 1.0); slF = slF * slF * 0.75 + c2 * 0.25;
+        vec3 q = p / ${linen ? "0.0016" : "0.0024"}; float aa = 1.0 - smoothstep(0.1, 0.36, length(fwidth(q)));
+        float tw = 0.5 + 0.5 * sin(6.2832 * (q.x + q.y + q.z)), cr = 0.5 + 0.5 * sin(6.2832 * (q.x - q.y)) * sin(6.2832 * (q.z - q.y));
+        float nap = slN(p * 380.0) * 0.6 + slN(p * 900.0) * 0.4, na = 1.0 - smoothstep(0.5, 1.2, length(fwidth(p * 380.0)));
+        slH = slF * 0.007 + (mix(tw, cr, ${linen ? "0.8" : "0.3"}) - 0.5) * aa * 0.0004 + (nap - 0.5) * na * 0.0003;
+        diffuseColor.rgb *= (0.78 + 0.34 * slF) * (1.0 + (mix(tw, cr, 0.4) - 0.5) * aa * 0.3 + (nap - 0.5) * na * 0.34) * (0.9 + 0.2 * slN(p * 12.0 + 3.0)); }`)
+    .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>
+      { vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), r1 = cross(sy, normal), r2 = cross(normal, sx); float det = dot(sx, r1) * faceDirection; vec2 dh = vec2(dFdx(slH), dFdy(slH));
+        if (abs(det) > 1e-9) normal = normalize(abs(det) * normal - sign(det) * (dh.x * r1 + dh.y * r2)); }`);
+}, "slv" + (linen ? 1 : 0));
 // a coat's sleeve, base at the shoulder, one long: round and full, with the soft creases of wool along it
 const SHOULDER_DROP = new THREE.Vector3(0, -0.14, 0.04);
 // (where the one-skin arms stand in the view model: their shoulders a little below and behind your eye)
@@ -325,7 +345,7 @@ function applyAtmo(a00) {
   sun.color.copy(a.sunC); sun.intensity = a.sunI * (1 + 0.2 * dayK);
   G.envDay = clamp((a.sunI - 0.5) / 1.2, 0, 1);
   G.sunDir = a.sun.clone ? a.sun.clone().normalize() : new THREE.Vector3(...a.sun).normalize();
-  hemi.color.copy(a.hemiS); hemi.groundColor.copy(a.hemiG); hemi.intensity = a.hemiI * (1 - 0.06 * dayK);
+  hemi.color.copy(a.hemiS); hemi.groundColor.copy(a.hemiG); hemi.intensity = a.hemiI * (1.1 - 0.06 * dayK);
   hemiBase.s.copy(hemi.color); hemiBase.g.copy(hemi.groundColor); hemiBase.i = hemi.intensity; canopyTint();
   fill.intensity = a.fill ?? 0.1; G.fillBase = fill.intensity;
   rimBase.copy(a.hemiS).multiplyScalar(0.55 * a.hemiI);
@@ -3333,7 +3353,7 @@ export function setGraphics({ shadows = "high", drawMul = 1 } = {}) {
 // Base for a map: the root group, its collision, and what lives in it.
 export class WorldBase {
   constructor(Collision) {
-    this.root = new THREE.Group();
+    this.root = new THREE.Group(); WORN.n.value = 0;
     this.col = new Collision();
     this.interact = []; this.triggers = []; this.actors = []; this.flames = []; this.lights = [];
     this.bounds = null;

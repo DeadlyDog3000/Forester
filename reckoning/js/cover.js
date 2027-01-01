@@ -7,14 +7,14 @@
 // the twigs, cones and old leaves that lie about any wood. Laid round where you look from, and laid again as you go;
 // each spot of ground is worked out once and is always the same. A clump is a few cards of leaf (art/tex/plants.jpg).
 
-import { THREE, SNOW, clamp } from "./core.js";
+import { THREE, SNOW, clamp, WORN } from "./core.js";
 import { addSway, swayGeo } from "./models.js";
 import { PLANTS } from "./trees.js";
 import { G } from "./engine.js";
 import { translucent, parting } from "./aaa.js";
 import { BUILDINGS } from "./town.js";
 
-const TAU = Math.PI * 2;
+const TAU = Math.PI * 2, _gc = new THREE.Color();
 const hash = (i, j, k) => { const h = Math.sin(i * 127.1 + j * 311.7 + k * 74.7) * 43758.5453; return h - Math.floor(h); };
 const vn = (x, z, k) => { const i = Math.floor(x), j = Math.floor(z), fx = x - i, fz = z - j, u = fx * fx * (3 - 2 * fx), v = fz * fz * (3 - 2 * fz);
   return (hash(i, j, k) * (1 - u) + hash(i + 1, j, k) * u) * (1 - v) + (hash(i, j + 1, k) * (1 - u) + hash(i + 1, j + 1, k) * u) * v; };
@@ -50,6 +50,9 @@ const KINDS = {
   sorr:  { geo: () => clump(6, { n: 4, w: 1.25, lean: 0.5, out: 0.25, seed: 11 }), max: 900, far: 0.5, h: [0.14, 0.24], w: [0.3, 0.45] },
   heath: { geo: () => clump(7, { n: 6, w: 1.05, lean: 0.5, out: 0.25, seed: 13 }), max: 1300, far: 0.85, h: [0.26, 0.42], w: [0.42, 0.62] },
 };
+// how worn the ground is at a place (0: not at all): the shader's own sum, near enough
+export const wornAt = (x, z) => { let k = 0; for (let i = 0; i < WORN.n.value; i++) { const a = WORN.a.value[i], dx = a.z - a.x, dz = a.w - a.y, t = clamp(((x - a.x) * dx + (z - a.y) * dz) / Math.max(dx * dx + dz * dz, 1e-4), 0, 1), s = Math.sin(t * TAU + i * 1.7) * 0.045;
+  k = Math.max(k, 1 - clamp((Math.hypot(x - a.x - dx * t + dz * s, z - a.y - dz * t - dx * s) / WORN.r.value[i] - 0.5) / 0.6, 0, 1)); } return k; };
 const DRY = new THREE.Color(1.55, 1.25, 0.78);
 
 export class Cover {
@@ -59,7 +62,7 @@ export class Cover {
       const m = new THREE.MeshStandardMaterial({ map: PLANTS, vertexColors: true, alphaTest: 0.42, alphaToCoverage: true, side: THREE.DoubleSide, roughness: 0.92 });
       if (lie) { m.polygonOffset = true; m.polygonOffsetFactor = -1; m.polygonOffsetUnits = -2; }
       // (both faces lit as one: a leaf's back isn't its underside; and no shine on a card seen edge-on)
-      m.onBeforeCompile = sh => { sh.fragmentShader = sh.fragmentShader.replace("#include <normal_fragment_begin>", THREE.ShaderChunk.normal_fragment_begin.replace("normal *= faceDirection;", "")).replace("#include <aomap_fragment>", "reflectedLight.directSpecular *= 0.2; reflectedLight.indirectSpecular *= 0.15;\n#include <aomap_fragment>"); };
+      m.onBeforeCompile = sh => { sh.fragmentShader = sh.fragmentShader.replace("#include <normal_fragment_begin>", THREE.ShaderChunk.normal_fragment_begin.replace("normal *= faceDirection;", "")).replace("#include <aomap_fragment>", "reflectedLight.directSpecular *= 0.2; reflectedLight.indirectSpecular *= 0.15;\n#include <aomap_fragment>"); if (!lie) sh.fragmentShader = sh.fragmentShader.replace("#include <alphatest_fragment>", "{ vec3 fnr = cross(dFdx(vViewPosition), dFdy(vViewPosition)); diffuseColor.a *= smoothstep(0.06, 0.22, abs(dot(fnr, vViewPosition)) / max(length(fnr) * length(vViewPosition), 1e-9)); }\n#include <alphatest_fragment>"); };
       if (!lie) { addSway(m); translucent(m, 0.4, [1.05, 1.15, 0.7]); parting(m); }
       return m;
     };
@@ -108,7 +111,9 @@ export class Cover {
   make(k, x, z, i, j) {
     const K = KINDS[k], a = hash(i, j, 25), b = hash(i, j, 26), g = K.w[0] + (K.w[1] - K.w[0]) * a, v = 0.74 + hash(i, j, 27) * 0.42, warm = hash(i, j, 28);
     const e = 0.5, y = this.w.heightAt(x, z), sx = K.lie ? (this.w.heightAt(x + e, z) - this.w.heightAt(x - e, z)) / (2 * e) : 0, sz = K.lie ? (this.w.heightAt(x, z + e) - this.w.heightAt(x, z - e)) / (2 * e) : 0;
-    return { k, x, y, z, sx, sz, ry: b * TAU, g, h: K.even ? g : K.h[0] + (K.h[1] - K.h[0]) * b, c: [v * (0.92 + warm * 0.2), v, v * (0.98 - warm * 0.16)], ph: (x * 0.9 + z * 0.7) % TAU };
+    // (grass and seed-heads take after the ground they stand in: gone to straw on the steppe, green on a bank)
+    let tr = 1, tg = 1, tb = 1; if ((k === "tuss" || k === "seed") && this.w.groundColour) { const c = this.w.groundColour(x, z, _gc), d = clamp((c.r / Math.max(c.g, 1e-3) - 0.95) / 0.3, 0, 1) * (this.w.grassAt ? 1 : 0.35); tr = 1 + d * 0.95; tg = 1 + d * 0.5; tb = 1 - d * 0.1; }
+    return { k, x, y, z, sx, sz, ry: b * TAU, g, h: K.even ? g : K.h[0] + (K.h[1] - K.h[0]) * b, c: [v * (0.92 + warm * 0.2) * tr, v * tg, v * (0.98 - warm * 0.16) * tb], ph: (x * 0.9 + z * 0.7) % TAU };
   }
   update(dt, cam) {
     const snow = SNOW.value, q = G.settings && G.settings.quality, show = snow < 0.5 && !(this.w.cave && this.w.cave.inside);
@@ -126,7 +131,13 @@ export class Cover {
     for (let n = this.at | 0; n < this.offs.length; n++) { const i = ci + this.offs[n][0], j = cj + this.offs[n][1], key = i * 100003 + j; if (C.has(key)) continue; if (performance.now() > until) { this.at = n; return; } C.set(key, this.cell(i, j)); }
     this.at = this.offs.length;
   }
+  // the ways people walk here: round the fire, and from it to each door and the work-places
+  wear() {
+    const w = this.w; if (w.grassAt || !w.wornWays) return; const L = w.wornWays().slice(0, 16);
+    L.forEach((q, i) => { WORN.a.value[i].set(q[0], q[1], q[2], q[3]); WORN.r.value[i] = q[4]; }); WORN.n.value = L.length;
+  }
   lay(cx, cz, snow) {
+    this.wear();
     const S = this.step, R = this.R, w = this.w, C = this.cache;
     if (C.size > 120000) C.clear();
     this.cx = cx; this.cz = cz; this.snowAt = snow; this.t = 0; this.at = 0;
@@ -144,6 +155,7 @@ export class Cover {
       const K = KINDS[q.k], n = N[q.k]; if (n >= K.max) continue;
       const dd = Math.hypot(q.x - cx, q.z - cz), lim = R * K.far; if (dd > lim) continue;
       if (paved && Math.hypot(q.x - w.clearing.x, q.z - w.clearing.z) < paved) continue;
+      if (WORN.n.value && wornAt(q.x, q.z) > 0.35) continue;
       for (const s of spots) if ((q.x - s[0]) ** 2 + (q.z - s[1]) ** 2 < s[2] * s[2]) continue spot;
       for (const [bx, bz, co, si, hw, hd] of rects) { const lx = (q.x - bx) * co - (q.z - bz) * si, lz = (q.x - bx) * si + (q.z - bz) * co; if (Math.abs(lx) < hw && Math.abs(lz) < hd) continue spot; }
       const f = clamp((lim - dd) / (lim * 0.2), 0, 1) * (1 - snow), m = this.kinds[q.k];
