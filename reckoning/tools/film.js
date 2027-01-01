@@ -258,7 +258,7 @@ export const SHOTS = {
   city: {
     secs: 7,
     async stage() { await chapter(14, {}, TOWNSAVE(), 2); await preloadTown(4); showcaseTown(4); blendAtmo("dusk", "night", 0.5); rig.run(2); },
-    cam: (t, c) => { const a = 3.3 + t * 0.9, r = 34 - t * 6, h = 9 + t * 11; rig.look(c, [FIRE.x + Math.cos(a) * r, gy(FIRE.x, FIRE.z) + h, FIRE.z + Math.sin(a) * r], [FIRE.x, gy(FIRE.x, FIRE.z) + 5, FIRE.z], 55); },
+    cam: (t, c) => { const a = 2.9 + t * 0.5, r = 46 - t * 4, h = 30 + t * 5; rig.look(c, [FIRE.x + Math.cos(a) * r, gy(FIRE.x, FIRE.z) + h, FIRE.z + Math.sin(a) * r], [FIRE.x, gy(FIRE.x, FIRE.z) + 5, FIRE.z], 55); },
   },
   raid: {
     secs: 4.5,

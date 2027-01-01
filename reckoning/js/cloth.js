@@ -102,7 +102,7 @@ const CLOTH_GLSL = `
     transformed += mix(d0, d1, fr);
     // (and the cloth itself kept off the legs, every thread of it: the net's points stand a hand apart, and between them
     //  a knee put forward came through the front of a coat)
-    float lk = smoothstep(0.02, 0.16, aCloth.y);
+    float lk = smoothstep(0.04, 0.22, aCloth.y);
     if (lk > 0.0 && uClothL[0].w > 0.0) for (int k = 0; k < 4; k++) { vec4 A = uClothL[k * 2], B = uClothL[k * 2 + 1]; vec3 ab = B.xyz - A.xyz; float u = clamp(dot(transformed - A.xyz, ab) / max(1e-5, dot(ab, ab)), 0.0, 1.0);
       vec3 q = transformed - A.xyz - ab * u; float l = length(q), r = mix(A.w, B.w, u) + uClothO; if (l < r && l > 1e-4) transformed += q * ((r - l) * 0.72 / l * lk); } }`;   // (most of the way: a pocket's flap stays outside its pocket)
 const CLOTH_DECL = `attribute vec2 aCloth; uniform vec3 uClothD[${N}]; uniform vec4 uClothL[8]; uniform float uClothO;`;
@@ -324,7 +324,7 @@ function step(C, frame) {
     _n3.setFromMatrix4(_T.copy(o.matrixWorld).invert());
     const U = part.uni.value, d = _d3, LU = part.uni.legs.value;
     // (the legs as the piece has them: knee-breeches full at the thigh, a boot or a stocking below)
-    for (let k = 0; k < legs.length && k < 4; k++) for (let e = 0; e < 2; e++) { d.copy(legs[k][e]).applyMatrix4(_T); const i = (k * 2 + e) * 4; LU[i] = d.x; LU[i + 1] = d.y; LU[i + 2] = d.z; LU[i + 3] = C.slim ? [0.108, 0.09, 0.086, 0.058][(k & 1) * 2 + e] : [0.128, 0.113, 0.106, 0.066][(k & 1) * 2 + e]; }
+    for (let k = 0; k < legs.length && k < 4; k++) for (let e = 0; e < 2; e++) { d.copy(legs[k][e]).applyMatrix4(_T); const i = (k * 2 + e) * 4; LU[i] = d.x; LU[i + 1] = d.y; LU[i + 2] = d.z; LU[i + 3] = C.slim ? [0.074, 0.09, 0.086, 0.058][(k & 1) * 2 + e] : [0.108, 0.113, 0.106, 0.066][(k & 1) * 2 + e]; }
     for (let i = 0; i < N; i++) { d.subVectors(P[i], T[i]); if (d.lengthSq() > 1.44) d.setLength(1.2); d.applyMatrix3(_n3).toArray(U, i * 3); }
   }
 }

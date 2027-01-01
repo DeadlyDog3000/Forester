@@ -1440,7 +1440,7 @@ function wornCloth(m, part) {
           vec3 wp = vWornP;
           float n1 = wN(wp * 7.0), n2 = wN(wp * 23.0 + 4.0), n3 = wN(wp * 2.3 + 9.0);
           // (mud from the ground: up the hem and the stockings, ragged at its upper edge)
-          float mud = 1.0 - smoothstep(0.1, MUD_TOP + (n1 - 0.5) * 0.35, wp.y);
+          float mud = 1.0 - smoothstep(0.1, max(0.16, MUD_TOP + (n1 - 0.5) * 0.35), wp.y);   // (never below where it starts: turned about, it laid a hard-edged brown blot on every apron)
           vec3 mudC = vec3(0.24, 0.19, 0.13);
           diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 0.45 + mudC * 0.45, clamp(mud * (0.7 + n2 * 0.6), 0.0, 0.92));
           // (stains: broad blotches, darker and browner)
@@ -1573,7 +1573,8 @@ function easyTurns(P, key, act, v) {
   for (const q of ["L", "R"]) { const sg = q === "L" ? 1 : -1, let_ = q === loose;
     add("thigh." + q, [X, let_ ? -4.5 * k : 0.5], [Z, 2.4 * s * k + (let_ ? 2.5 * sg : -0.8 * sg)], [Y, let_ ? 9 * sg : 4 * sg]);
     add("shin." + q, [X, let_ ? 9 * k : 0]); add("foot." + q, [X, let_ ? -4.5 * k : 0]);
-    add("upper_arm." + q, [X, let_ ? 2 : 5], [Z, sg * (let_ ? -1 : 1.5)]);
+    const full = /woman|sister|albers/.test(key) ? 4.5 : 0;   // (clear of a full skirt)
+    add("upper_arm." + q, [X, let_ ? 2 : 5], [Z, sg * ((let_ ? -1 : 1.5) + full)]);
     add("forearm." + q, [Y, -9 * sg], [X, (let_ ? -12 : -18) * k]); add("hand." + q, [Y, -12 * sg], [X, -4], [Z, -3 * sg]); }
   EASY.set(id, out); return out;
 }

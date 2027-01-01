@@ -1,7 +1,7 @@
 // ===========================================================================
 //  FORESTER: RECKONING — Copyright (c) 2026 Roan Fraese / DeadlyDog Productions
 // ===========================================================================
-// THE PEOPLE AS SEEN FROM FAR OFF: for every rigged person in models/, a copy of about a third of the facets
+// THE PEOPLE AS SEEN FROM FAR OFF: for every rigged person in models/, a copy of about a sixth of the facets
 // (<name>_far.glb), made with gltfpack's simplifier (meshoptimizer, MIT), on the same skeleton and with the same pieces
 // by the same names. A man of a battle's ranks or a town's crowd, made one piece (mergeRig in js/models.js), is drawn
 // with it past fifteen yards. The game loads them after the start, as it needs them (manifest.json's "_far").
@@ -19,7 +19,7 @@ import { fileURLToPath } from "node:url";
 const DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "models");
 // (packed as packmodels.mjs packs, and simplified: -si the share of facets kept. Not -sp, which may open the seams to
 //  get there: the coat-tails came apart in cracks)
-const ARGS = ["-cc", "-noq", "-kn", "-km", "-ke", "-kv", "-si", "0.33"];
+const ARGS = ["-cc", "-noq", "-kn", "-km", "-ke", "-kv", "-si", "0.17"];
 
 const gltfJson = file => { const b = fs.readFileSync(file); return JSON.parse(b.subarray(20, 20 + b.readUInt32LE(12)).toString("utf8")); };
 // (gltfpack drops the meshes' names, which the game finds a person's pieces by: given back from the model, node by node)
