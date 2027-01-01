@@ -20,19 +20,22 @@ const KIND = {
   bat:     { span: 0.3, speed: 6, alt: [3, 12], rate: 11, col: 0x2a2220, n: [2, 5], erratic: true },
   gull:    { span: 1.15, speed: 7.5, alt: [7, 24], rate: 3.4, col: 0xe6e6e2, n: [1, 3], glide: true },
 };
-// a bird: a slim body and two wings, each wing's points marked with how far out along it they lie (for the beat)
+// a bird: a rounded body, head and bill, a tail fanned behind, and two long wings bent at the wrist, broad at the arm
+// and drawn out to a point, each point of them marked with how far out along the wing it lies (for the beat)
 function birdGeo() {
   const P = [], W = [], I = [];
   const v = (x, y, z, w) => { P.push(x, y, z); W.push(w); return P.length / 3 - 1; };
-  // body, along +z (forward), a flat diamond seen from above and a little depth
-  const nose = v(0, 0, 0.5, 0), tail = v(0, 0.01, -0.5, 0), l = v(-0.09, 0, 0.05, 0), r = v(0.09, 0, 0.05, 0), top = v(0, 0.07, 0.05, 0), bot = v(0, -0.06, 0.05, 0);
-  I.push(nose, l, top, nose, top, r, tail, top, l, tail, r, top, nose, bot, l, nose, r, bot, tail, l, bot, tail, bot, r);
-  // the tail fan
-  const t1 = v(-0.12, 0, -0.62, 0), t2 = v(0.12, 0, -0.62, 0); I.push(tail, t1, t2, tail, t2, t1);
-  // wings: root at the body, a bend at the wrist, the tip; swept a little back
+  // the body, along +z (forward), ring behind ring: bill, head, neck, breast, belly and rump
+  const N = 8, RINGS = [[0.54, 0.004, -0.01], [0.455, 0.016, 0], [0.43, 0.04, 0.012], [0.37, 0.058, 0.014], [0.29, 0.055, 0.005], [0.16, 0.085, -0.008], [0, 0.095, -0.012], [-0.18, 0.07, -0.004], [-0.34, 0.038, 0.006], [-0.44, 0.02, 0.01]];
+  const at = RINGS.map(([z, r, y]) => Array.from({ length: N }, (_, k) => v(Math.cos(k / N * 6.2832) * r, y + Math.sin(k / N * 6.2832) * r * 0.88, z, 0)));
+  for (let q = 0; q + 1 < at.length; q++) for (let k = 0; k < N; k++) { const a = at[q][k], b = at[q][(k + 1) % N], c = at[q + 1][k], d = at[q + 1][(k + 1) % N]; I.push(a, c, b, b, c, d); }
+  // the tail fan, its end a shallow curve
+  let pt = null; for (let k = -3; k <= 3; k++) { const a = v(k * 0.012, 0.012, -0.34, 0), b = v(k * 0.042, 0.006 - Math.abs(k) * 0.003, -0.66 + k * k * 0.005, 0); if (pt) I.push(pt[0], a, pt[1], a, b, pt[1]); pt = [a, b]; }
+  // the wings: out from the shoulder, [how far out, the leading edge, the trailing edge]
+  const ST = [[0.05, 0.15, -0.13], [0.16, 0.185, -0.135], [0.3, 0.215, -0.115], [0.44, 0.215, -0.1], [0.56, 0.165, -0.11], [0.68, 0.09, -0.135], [0.8, -0.005, -0.17], [0.91, -0.11, -0.215], [1.0, -0.235, -0.25]];
   for (const s of [-1, 1]) {
-    const a = v(s * 0.08, 0.02, 0.18, 0), b = v(s * 0.08, 0.02, -0.12, 0), m = v(s * 0.5, 0.02, 0.05, s * 0.5), m2 = v(s * 0.5, 0.02, -0.18, s * 0.5), tip = v(s * 1.0, 0.02, -0.22, s);
-    I.push(a, m, b, b, m, m2, m, tip, m2, a, b, m, b, m2, m, m, m2, tip);
+    let pv = null;
+    for (const [x, f, b] of ST) { const arch = (f - b) * 0.09, row = [[0, 0], [0.3, 1], [0.65, 0.7], [1, 0]].map(([t, h]) => v(s * x, 0.03 + arch * h, f + (b - f) * t, s * x)); if (pv) for (let k = 0; k < 3; k++) { const q = [pv[k], row[k], pv[k + 1], row[k], row[k + 1], pv[k + 1]]; I.push(...(s > 0 ? q : q.reverse())); } pv = row; }
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute("position", new THREE.Float32BufferAttribute(P, 3));
@@ -54,12 +57,23 @@ export class Birds {
       sh.uniforms.uT = this.uT;
       sh.vertexShader = sh.vertexShader
         .replace("#include <common>", "#include <common>\nattribute float aWing; attribute vec3 aFlap; uniform float uT;")
+        // (a gull's own colours: pearl grey above the wing, its tips black, its bill yellow; the darker birds keep their one)
+        .replace("#include <color_vertex>", `#include <color_vertex>
+          if (instanceColor.r > 0.6) { float ow = abs(aWing);
+            vColor.rgb *= mix(1.0, 0.62, smoothstep(0.06, 0.14, ow));
+            vColor.rgb *= mix(1.0, 0.07, smoothstep(0.84, 0.9, ow));
+            if (position.z > 0.45) vColor.rgb *= vec3(0.95, 0.62, 0.12); }`)
         .replace("#include <begin_vertex>", `#include <begin_vertex>
           float wa = sin(uT * aFlap.y * 6.2832 + aFlap.x) * aFlap.z;
           float aw = abs(aWing);
+          // (held out, the arm slants up to the wrist and the hand down from it, as a gliding bird's do)
+          transformed.y += min(aw, 0.46) * 0.24 - max(aw - 0.46, 0.0) * 0.26;
           // (the wing hinges at the body and bends again at the wrist: the outer half goes further)
           transformed.y += wa * aw * (0.55 + aw * 0.45);
           transformed.x *= 1.0 - abs(wa) * aw * 0.12;`);
+      // (light comes through a wing's feathers: from below it's a paler shade of what falls on it, not a black card)
+      sh.fragmentShader = sh.fragmentShader.replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>
+          if (!gl_FrontFacing) { normal = -normal; diffuseColor.rgb *= 0.72; }`);
     };
     this.mesh = new THREE.InstancedMesh(geo, mat, MAX);
     this.mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(MAX * 3), 3);

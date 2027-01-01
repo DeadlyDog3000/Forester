@@ -20,6 +20,7 @@ export const CHANGELOG = [
       "People have real hair, from a labourer's crop to the magistrate's great curled wig, and real hands. The women wear gathered linen caps, and the janissaries their tall folded felt ones.",
       "They stand like people too: weight on one leg, a knee let go, each their own way. Heads turn on their necks.",
       "A brick town's paving follows its streets from door to door, with grass between the houses, instead of one round patch of cobbles under everything.",
+      "The gulls, crows, buzzards and finches have proper bodies and long bent wings, and the firewood by your hearth is split logs, no two the same.",
       "Snow drifts on the open ground and lies thick on the roofs. Your coat sleeves are woven cloth when you look down at them.",
       "If your computer finds it heavy, Settings has Balanced and Performance, and the game still steps down by itself when it runs slowly.",
     ],
