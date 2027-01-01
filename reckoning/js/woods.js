@@ -6,6 +6,7 @@
 // the bells behind, and at the end of it a clearing with a burned cabin.
 
 import { THREE, rockGeo, mergeGeos, Builder, Collision, MAT, mat, rng, prismGeo, makeFlame, TAU, clamp, addDetail, SNOW, ROOFED, ROOFSIZE, ownGrainAll, fadeLimbs, skyLit, camera } from "./core.js";
+import { addBillet, BILLET_MAT } from "./firewood.js";
 import { WorldBase, G } from "./engine.js";
 import { BOUGHS, bushGeo } from "./trees.js";
 import { P, forestInstances, makeSpruce, TREE, FOL, modelCopy, ensureModel, SWAY, swayGeo, addSway, realPart, realMany, makeLogs, brackenPart } from "./models.js";
@@ -1876,9 +1877,9 @@ export class Woods extends WorldBase {
       this.hearth.position.set(fx, this.cabinY + 0.2, fz);
       // three split logs laid across the dogs, and one fallen in front
       const b = new Builder();
-      for (const [ox, oy, a] of [[0, 0.2, 0], [0, 0.29, 0.08], [0, 0.2, -0.1]]) b.add(new THREE.CylinderGeometry(0.06, 0.07, 0.62, 6), 0x3a2618, fx, this.cabinY + oy, fz + ox, 0, CABIN.ry + Math.PI / 2 + a, Math.PI / 2);
+      for (const [ox, oy, a] of [[-0.05, 0.2, 0], [0, 0.3, 0.14], [0.07, 0.2, -0.1]]) addBillet(b, 0.065, 0.62, fx, this.cabinY + oy, fz + ox, 0, CABIN.ry + Math.PI / 2 + a, Math.PI / 2, Math.round(oy * 30 + ox * 40), 0.72);
       void x; void z;
-      this.hearthLogs = b.build(MAT.rough); this.root.add(this.hearthLogs);
+      this.hearthLogs = b.build(BILLET_MAT); this.root.add(this.hearthLogs);
       this.hearth.userData.flame.base = 5;
       this.root.add(this.hearth); this.flames.push(this.hearth);
     }
