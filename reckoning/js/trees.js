@@ -176,7 +176,7 @@ function broad(seed, { cy, rx, ry, fork, arms = 7, n = 88, s = 0.165, flat = 0 }
     const h = heads[i % H], y = r.in(-0.55, 1), q = Math.sqrt(1 - Math.min(1, y * y)), a = r() * TAU, dk = new V(Math.cos(a) * q, y * (1 - flat), Math.sin(a) * q).normalize(), at = h.clone().addScaledVector(dk, s * 0.1);
     const S = s * (far ? 1.5 : 1) * r.in(0.84, 1.2), lift = at.clone().sub(mid).normalize().y;
     L.mid.copy(h).lerp(mid, 0.45); L.mid.y -= ry * 0.25;
-    L.bough("oak", at, dk, S, S * 0.84, { roll: r.in(-1.5, 1.5), droop: 0.12, k0: 0.42 + 0.14 * lift, k1: (0.86 + 0.2 * lift + 0.1 * y) * r.in(0.88, 1.1), n: 1, flip: r() < 0.5 });
+    L.bough("oak", at, dk, S, S * 0.84, { roll: r.in(-1.5, 1.5) * (1 - flat * 0.75), droop: 0.12, k0: 0.42 + 0.14 * lift, k1: (0.86 + 0.2 * lift + 0.1 * y) * r.in(0.88, 1.1), n: 1, flip: r() < 0.5 });
   }
   return [L.geo(), W.geo()];
 }
@@ -191,7 +191,7 @@ const made = new Map();
 const once = (k, f) => { let g = made.get(k); if (!g) made.set(k, g = f()); return g; };
 const BROAD = {
   oak: { cy: 0.62, rx: 0.34, ry: 0.33, fork: 0.28, arms: 8, n: 104, s: 0.17 },
-  acacia: { cy: 0.72, rx: 0.42, ry: 0.11, fork: 0.42, arms: 8, n: 84, s: 0.16, flat: 0.5 },
+  acacia: { cy: 0.86, rx: 0.56, ry: 0.05, fork: 0.44, arms: 9, n: 132, s: 0.15, flat: 0.88 },
   jungle: { cy: 0.84, rx: 0.2, ry: 0.15, fork: 0.68, arms: 7, n: 84, s: 0.115 },
   scrub: { cy: 0.3, rx: 0.42, ry: 0.32, fork: 0.02, arms: 6, n: 44, s: 0.3 },
 };

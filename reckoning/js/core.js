@@ -323,7 +323,7 @@ const WALL_MAIN = `
       float hy = vDWorld.y - dGround, run = dFbm(vec3(q.x * 2.2, q.y * 0.16, 1.7)), st = smoothstep(0.5, 0.78, run) * 0.3 + smoothstep(0.52, 0.75, mid) * 0.14;
       pl *= 1.0 - st * vec3(0.8, 0.92, 1.1) * outK;
       float worst = smoothstep(0.45, 0.68, dFbm(vec3(q * 0.1, 7.7))), low = exp(-max(hy, 0.0) * 0.55);
-      float gone = dFbm(vec3(q * 0.62, 4.4)) * 0.72 + dFbm(vec3(q * 2.7, 9.1)) * 0.28 + low * 0.13 + worst * 0.1 - (1.0 - L.a) * 0.06;
+      float gone = dFbm(vec3(q * 0.62, 4.4)) * 0.72 + dFbm(vec3(q * 2.7, 9.1)) * 0.28 + low * 0.13 + worst * 0.07 - (1.0 - L.a) * 0.06;
       float e = smoothstep(0.69, 0.704, gone) * outK;
       if (e > 0.0) {
         vec4 Bk = dWLay(0.0, q, gx, gy, 0.455); vec3 bc = vec3(0.235, 0.12, 0.085) * dRel(Bk.rgb, 1.8) * (0.8 + big * 0.4);
@@ -360,10 +360,10 @@ const RELIEF_GLSL = `
 export function cobbled(m, { wet = 0.5, mud = 0.6, quay = false, scale = 0.32 } = {}) {
   m.map = null;
   return addHook(m, sh => {
-    sh.uniforms.dTexW = { value: wallTex }; sh.uniforms.dTexWN = { value: wallNrm }; sh.uniforms.cWet = WET; sh.uniforms.cRel = RELIEF;
+    sh.uniforms.dTexW = { value: wallTex }; sh.uniforms.dTexWN = { value: wallNrm }; sh.uniforms.cWet = WET; sh.uniforms.cSnow = SNOW; sh.uniforms.cRel = RELIEF;
     sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vStW;").replace("#include <worldpos_vertex>", "#include <worldpos_vertex>\nvStW = (modelMatrix * vec4(transformed, 1.0)).xyz;");
     sh.fragmentShader = sh.fragmentShader.replace("#include <common>", `#include <common>
-      varying vec3 vStW; uniform highp sampler2DArray dTexW, dTexWN; uniform float cWet, cRel;
+      varying vec3 vStW; uniform highp sampler2DArray dTexW, dTexWN; uniform float cWet, cRel, cSnow;
       float stH(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
       float stN(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(stH(i), stH(i + vec2(1, 0)), f.x), mix(stH(i + vec2(0, 1)), stH(i + vec2(1, 1)), f.x), f.y); }
       float stF(vec2 p) { return stN(p) * 0.5 + stN(p * 2.1 + 3.0) * 0.3 + stN(p * 4.3 + 7.0) * 0.2; }
@@ -384,7 +384,9 @@ export function cobbled(m, { wet = 0.5, mud = 0.6, quay = false, scale = 0.32 } 
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.062, 0.046, 0.031) * (0.8 + big * 0.6), clamp(stM2, 0.0, 1.0) * (0.45 + 0.5 * stMud));
         float stStraw = smoothstep(0.83, 0.9, stN(vStW.xz * vec2(3.1, 9.0))) * smoothstep(0.5, 0.75, stF(vStW.xz * 0.25 + 5.0));
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.3, 0.24, 0.12), stStraw * 0.55 * (1.0 - stPud));
-        diffuseColor.rgb *= 1.0 - stPud * 0.45 - quayWet * 0.18 - cWet * 0.2;`)
+        diffuseColor.rgb *= 1.0 - stPud * 0.45 - quayWet * 0.18 - cWet * 0.2;
+        // (in winter the snow trodden off the stones and lying in the joints and the quiet corners)
+        if (cSnow > 0.0) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.8, 0.83, 0.88), cSnow * smoothstep(0.35, 0.75, big * 0.9 + (1.0 - stL.a) * 0.45));`)
       .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>
         normal = normalize(normal + mat3(viewMatrix) * vec3(stNr.x, 0.0, stNr.y) * 1.0 * (1.0 - stPud * 0.97) * (1.0 - smoothstep(20.0, 60.0, length(vViewPosition))) * step(0.001, cRel));`)
       .replace("#include <roughnessmap_fragment>", `#include <roughnessmap_fragment>
@@ -456,7 +458,7 @@ export function addDetail(material, { scale = 1, amount = 0.22, grain = 0.5, gro
       //  the boughs overhead looked dead)
       // (but the light comes through them, as through any leaf held up to it: a little of the sun's on every card,
       //  facing it or not, and more, green, where it stands behind them)
-      .replace("#include <aomap_fragment>", `reflectedLight.directSpecular *= 0.12; reflectedLight.indirectSpecular *= 0.12;
+      .replace("#include <aomap_fragment>", `reflectedLight.directSpecular *= 0.12; reflectedLight.indirectSpecular *= 0.12; reflectedLight.indirectDiffuse *= 1.4;
         #if NUM_DIR_LIGHTS > 0
         { float tr = max(dot(-normalize(vViewPosition), directionalLights[0].direction), 0.0);
           reflectedLight.directDiffuse += diffuseColor.rgb * directionalLights[0].color * (0.24 + 0.55 * tr * tr * tr) * vec3(0.9, 1.05, 0.7); }

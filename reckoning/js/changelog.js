@@ -7,6 +7,20 @@
 
 export const CHANGELOG = [
   {
+    v: "1.99.313", date: "31 December 2026", title: "The whole game, redrawn",
+    items: [
+      "The graphics have been redone from the ground up. Every wood, town, harbour and battlefield looks different, and your saves carry on as they were.",
+      "Trees are grown bough by bough now: spruces that droop, tall red-barked pines, birches hung with fine twigs, broad oaks. Bushes, ferns, bilberry, heather and long grass grow under them.",
+      "The ground is real ground: needles, moss, grass, mud and stones, with a worn cart track through it and trodden paths from your fire to each door.",
+      "Clouds have depth and drift over you, lit by wherever the sun stands. The night has its stars and the Milky Way back, and sunsets are calmer in colour.",
+      "Hamburg is built properly: brick in its courses, clay roof tiles, limewash cracked and coming away to the brick, timber frames with braces, dormers, and wet cobbles underfoot.",
+      "Your own town gets the same: tiled roofs, weathered plaster, brickwork, hewn logs and planks with their grain and nails.",
+      "The Elbe, the ponds and the sea ruffle in the wind, and hold long broken reflections of the ships and houses over them.",
+      "Snow drifts on the open ground and lies thick on the roofs. Your coat sleeves are woven cloth when you look down at them.",
+      "If your computer finds it heavy, Settings has Balanced and Performance, and the game still steps down by itself when it runs slowly.",
+    ],
+  },
+  {
     v: "1.99.312", date: "17 December 2026", title: "A better ending to the demo",
     items: [
       "The demo's last page now tells you what Part Two holds: the rye in before the frost, the first winter, and strangers on the road in spring.",

@@ -333,6 +333,9 @@ export class Wilds extends WorldBase {
     if (f > 0.35) c.lerp(PAL.litter, clamp((f - 0.35) * 2.2, 0, 0.85)).lerp(PAL.moss, hash(x * 0.05, z * 0.05) > 0.6 ? 0.35 : 0);
     if (h < WATER + 2.4) c.lerp(rocky > 0.5 ? PAL.stone : PAL.sand, clamp((WATER + 2.4 - h) / 1, 0, 1) * 0.5);
     if (steep > 0.16) c.lerp(PAL.stone, clamp((steep - 0.16) * 4, 0, 0.9));
+    // (the country's colours are map colours: as ground underfoot, lit by the sun, the pale ones are taken down to what
+    //  grass, heath and dry earth really give back — the ice is left alone)
+    { const l = c.r * 0.3 + c.g * 0.59 + c.b * 0.11, sat = (Math.max(c.r, c.g, c.b) - Math.min(c.r, c.g, c.b)) / Math.max(c.r, c.g, c.b, 1e-3); if (l > 0.1 && sat > 0.1) c.multiplyScalar((0.1 + (l - 0.1) * 0.2) / l); }
     if (h > this.snowLine - 6) c.lerp(PAL.snow, clamp((h - this.snowLine + 6) / 8, 0, 1) * (steep > 0.45 ? 0.4 : 1));
     return c;
   }

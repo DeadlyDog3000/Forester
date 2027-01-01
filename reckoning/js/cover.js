@@ -44,7 +44,7 @@ const KINDS = {
   tuss:  { geo: () => clump(0, { n: 5, w: 1.25, lean: 0.34, seed: 3 }), max: 6500, far: 1, h: [0.24, 0.5], w: [0.36, 0.68] },
   seed:  { geo: () => clump(1, { n: 4, w: 0.85, lean: 0.24, seed: 5 }), max: 1600, far: 1, h: [0.42, 0.75], w: [0.5, 0.75] },
   bilb:  { geo: () => clump(2, { n: 6, w: 1.0, lean: 0.55, out: 0.3, seed: 7 }), max: 3200, far: 0.8, h: [0.2, 0.36], w: [0.42, 0.66] },
-  fern:  { geo: () => clump(3, { n: 9, w: 0.6, lean: 0.7, out: 0.06, seg: 4, arch: 1.25, seed: 9, k0: 0.5 }), max: 900, far: 1, h: [0.6, 1.0], w: [0.6, 1.0], even: true },
+  fern:  { geo: () => clump(3, { n: 9, w: 0.6, lean: 0.7, out: 0.06, seg: 4, arch: 1.25, seed: 9, k0: 0.5 }), max: 900, far: 1, h: [0.5, 0.85], w: [0.5, 0.85], even: true },
   twig:  { geo: () => clump(4, { flat: true }), max: 1500, far: 0.55, h: [1, 1], w: [0.9, 1.8], lie: true },
   leaf:  { geo: () => clump(5, { flat: true }), max: 1100, far: 0.5, h: [1, 1], w: [0.7, 1.3], lie: true },
   sorr:  { geo: () => clump(6, { n: 4, w: 1.25, lean: 0.5, out: 0.25, seed: 11 }), max: 900, far: 0.5, h: [0.14, 0.24], w: [0.3, 0.45] },
@@ -87,7 +87,7 @@ export class Cover {
         else if (B > 0.56 && p < 0.4 && b !== "desert" && b !== "savanna") k = "fern";
         else if (p < 0.3) k = b === "temperate" || b === "rainforest" ? "leaf" : "twig"; else if (p < 0.55) k = "tuss";
       } else if (b === "heath" && A > 0.45 && p < 0.7) k = "heath";
-      else if (p < 0.34 * d + (C > 0.6 ? 0.3 : 0)) k = p2 < (b === "savanna" || b === "grassland" || b === "wetland" ? 0.45 : 0.22) ? "seed" : "tuss";
+      else if (p < 0.6 * d + (C > 0.6 ? 0.25 : 0)) k = p2 < (b === "savanna" || b === "grassland" || b === "wetland" ? 0.45 : 0.22) ? "seed" : "tuss";
     } else {
       if (w.brookAt) { const q = w.brookAt(x, z); if (q && q.d < q.w + 0.15) return null; if (q && q.d < q.w + 1.6 && p < 0.7) k = p2 < 0.4 ? "seed" : p2 < 0.7 ? "fern" : "tuss"; }
       const pk = w.pondK ? w.pondK(x, z) : 9; if (pk < 1.05) return null;
@@ -97,7 +97,7 @@ export class Cover {
         else if (dr < 3.1) { if (p < 0.95 * (0.35 + C)) k = p2 < 0.1 ? "seed" : p2 > 0.86 && dr > 2 ? "fern" : p2 > 0.72 && dr > 1.7 ? "sorr" : "tuss"; else if (p2 < 0.3) k = "twig"; }
         else if (open > 0.5) { if (p < 0.16 + (C > 0.6 ? 0.35 : 0)) k = p2 < 0.35 ? "seed" : p2 < 0.45 ? "sorr" : "tuss"; }
         else if (A > 0.5 && p < 0.8) k = B > 0.66 ? "heath" : "bilb";
-        else if (B > 0.6 && p < 0.42) k = "fern";
+        else if (B > 0.6 && p < 0.3) k = "fern";
         else if (B < 0.34 && p < 0.55) k = p2 < 0.65 ? "tuss" : "sorr";
         else if (p < 0.36) k = C > 0.55 ? "leaf" : "twig"; else if (p < 0.62) k = p2 < 0.6 ? "tuss" : p2 < 0.75 ? "bilb" : p2 < 0.9 ? "sorr" : "fern";
       }
@@ -113,6 +113,7 @@ export class Cover {
     const e = 0.5, y = this.w.heightAt(x, z), sx = K.lie ? (this.w.heightAt(x + e, z) - this.w.heightAt(x - e, z)) / (2 * e) : 0, sz = K.lie ? (this.w.heightAt(x, z + e) - this.w.heightAt(x, z - e)) / (2 * e) : 0;
     // (grass and seed-heads take after the ground they stand in: gone to straw on the steppe, green on a bank)
     let tr = 1, tg = 1, tb = 1; if ((k === "tuss" || k === "seed") && this.w.groundColour) { const c = this.w.groundColour(x, z, _gc), d = clamp((c.r / Math.max(c.g, 1e-3) - 0.95) / 0.3, 0, 1) * (this.w.grassAt ? 1 : 0.35); tr = 1 + d * 0.95; tg = 1 + d * 0.5; tb = 1 - d * 0.1; }
+    if (k === "fern") { tr *= 1.25; tg *= 1.2; tb *= 1.1; }
     return { k, x, y, z, sx, sz, ry: b * TAU, g, h: K.even ? g : K.h[0] + (K.h[1] - K.h[0]) * b, c: [v * (0.92 + warm * 0.2) * tr, v * tg, v * (0.98 - warm * 0.16) * tb], ph: (x * 0.9 + z * 0.7) % TAU };
   }
   update(dt, cam) {
