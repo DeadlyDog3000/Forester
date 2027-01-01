@@ -146,6 +146,9 @@ function pullWaist(g, top, bodice, gap, band = false) {
   }
   P.needsUpdate = true;
 }
+// (the clothes of the newest models were cut and hung on a dressmaker's dummy before they came here — see
+// tools/wardrobe — their folds are their own: nothing here re-hangs them)
+export const made = o => (o.userData.made || (o.parent && o.parent.userData.made)) === 2;
 const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const SEED = k => { let h = 7; for (const c of k) h = (h * 31 + c.charCodeAt(0)) % 997; return h / 97; };
 
@@ -154,7 +157,7 @@ export function tailor(key, scene) {
   if (!/_far$/.test(key)) try { tailorCravat(key, scene); tailorBodice(key, scene); } catch (e) { console.warn("cravat", key, e); }
   const near = !/_far$/.test(key), who = key.replace(/_far$/, ""), seed = SEED(who);
   const mesh = {};
-  scene.traverse(o => { if (!o.isMesh || !o.geometry || o.geometry.userData.tailored) return; const nm = (o.material?.name || "").split("_").pop().replace(/\.\d+$/, ""); if (o.name === who + "_" + nm || o.name === key + "_" + nm) mesh[nm] = o; });
+  scene.traverse(o => { if (!o.isMesh || !o.geometry || o.geometry.userData.tailored) return; const nm = (o.material?.name || "").split("_").pop().replace(/\.\d+$/, ""); if (o.name === who + "_" + nm || o.name === key + "_" + nm) if (!made(o)) mesh[nm] = o; });
   const cut = o => { if (near) { o.geometry = subdivide(o.geometry); } o.geometry.userData.tailored = true; return o.geometry; };
   // the skirt and the apron over it
   if (mesh.skirt) {
@@ -341,7 +344,7 @@ function newCravat(g, surf, bands) {
 export function tailorCravat(key, scene) {
   const who = key.replace(/_far$/, "");
   let lin = null; scene.traverse(o => { if (o.isMesh && o.name === key + "_linen" && !o.geometry.userData.cravat) lin = o; });
-  if (!lin || !lin.geometry.index) return;
+  if (!lin || !lin.geometry.index || made(lin)) return;
   const P = lin.geometry.attributes.position; let low = 0; for (let i = 0; i < P.count; i++) if (P.getY(i) < 1.455) low++;
   // (only a man's: a woman's linen is her kerchief and her cuffs, low on her too)
   if (low < 6 || !/brother|father|jakob|magistrate|watchman|musketeer|townsman/.test(who) || /watchwoman/.test(who)) return;
@@ -369,7 +372,7 @@ function tube(V, T, a, b, r, seg = 6) {
 }
 export function tailorBodice(key, scene) {
   let lin = null; scene.traverse(o => { if (o.isMesh && o.name === key + "_linen" && !o.geometry.userData.bodice) lin = o; });
-  if (!lin || !lin.geometry.index) return false;
+  if (!lin || !lin.geometry.index || made(lin)) return false;
   const g = lin.geometry, P = g.attributes.position, { comp, list } = parts(g);
   const lacing = list.filter(c => c.y1 - c.y0 < 0.008 && c.x1 - c.x0 < 0.05 && c.x1 < 0.03 && c.y1 < 1.31 && c.y0 > 1.05);
   if (lacing.length < 3) return false;

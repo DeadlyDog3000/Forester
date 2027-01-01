@@ -129,10 +129,11 @@ function* fitSteps(P, key, opts = {}) {
     if (!/^(linen|coat|vest|shirt|collar)$/.test(part || "")) return;
     // (both faces drawn: past the new, slighter neck you looked into the opening and saw the sky through the coat)
     o.material.side = THREE.DoubleSide;
+    const own = o.userData.made === 2;   // (cut for this neck already: left as it was made)
     const g = o.geometry.clone(), p = g.attributes.position; let cx = 0, cz = 0, k = 0;
     for (let i = 0; i < p.count; i++) if (p.getY(i) > 1.43) { cx += p.getX(i); cz += p.getZ(i); k++; }
     if (!k) return; cx /= k; cz /= k;
-    for (let i = 0; i < p.count; i++) { const y = p.getY(i); if (y <= 1.4) continue; const t = sstep(1.4, 1.5, y), f = 1 - 0.3 * t;
+    if (!own) for (let i = 0; i < p.count; i++) { const y = p.getY(i); if (y <= 1.4) continue; const t = sstep(1.4, 1.5, y), f = 1 - 0.3 * t;
       p.setX(i, cx + (p.getX(i) - cx) * f); p.setZ(i, cz + (p.getZ(i) - cz) * f);
       // (and its edge stood up round the neck a little higher, as a collar sits: brought down to 1.475, the neck showed
       //  long above it — a hand's width of throat under a short head)
@@ -143,7 +144,7 @@ function* fitSteps(P, key, opts = {}) {
     if (part === "coat" || !collarC) { let x0 = 9, x1 = -9, z0 = 9, z1 = -9;
       for (let i = 0; i < p.count; i++) if (p.getY(i) > 1.465) { x0 = Math.min(x0, p.getX(i)); x1 = Math.max(x1, p.getX(i)); z0 = Math.min(z0, p.getZ(i)); z1 = Math.max(z1, p.getZ(i)); }
       if (x1 > x0) collarC = [(x0 + x1) / 2, (z0 + z1) / 2]; }
-    g.computeVertexNormals(); g.computeBoundingSphere(); o.geometry = g; rims.push([g, part, o.name]); });
+    if (!own) g.computeVertexNormals(); g.computeBoundingSphere(); o.geometry = g; rims.push([g, part, o.name, own]); });
   yield;
   // the old head away (its skin, eyes, irises and hair), the new one on its bones
   const C = opts.cfg || CAST[key] || {}; opts = { hair: C.hair, beard: C.beard, skin: C.skin, brows: C.brows, ...Object.fromEntries(Object.entries(opts).filter(([, v]) => v != null)) };
@@ -211,7 +212,7 @@ function* fitSteps(P, key, opts = {}) {
       // (and under a coat of its own, the body's own coat-top tucked inside the neck, out of sight: its collar showed as a
       //  dark tooth through the coat's)
       const outer = rims.some(([, cp, cn]) => cp === "coat" && !/_body/.test(cn));
-      for (const [cg, cpart, cname] of rims) { const q = cg.attributes.position; let moved = false, tuck = outer && cpart === "coat" && /_body/.test(cname);
+      for (const [cg, cpart, cname, own] of rims) { if (own) continue; const q = cg.attributes.position; let moved = false, tuck = outer && cpart === "coat" && /_body/.test(cname);
         const lk = (LAYER[cpart] || 1.06) + (cpart === "coat" && !/_body/.test(cname) ? 0.03 : 0);
         if (tuck) { for (let i = 0; i < q.count; i++) { const y = q.getY(i); if (y < 1.468) continue; const dx = q.getX(i) - ax[0], dz = q.getZ(i) - ax[1], r = Math.hypot(dx, dz), t = rn * 0.9;
           if (r > t) { q.setX(i, ax[0] + dx * t / r); q.setZ(i, ax[1] + dz * t / r); moved = true; } }
@@ -283,7 +284,7 @@ function* fitSteps(P, key, opts = {}) {
   // and fought in black streaks, slivers of shirt and bare patches. One clean band of the outermost cloth laid round the
   // back and sides over all of them, as a collar sits: standing from the shoulders up against the neck, its edge rolled
   // over with a thickness to it. On the same bones as the cloth under it, so it moves with him ----
-  if (neckAx && rims.length) try {
+  if (neckAx && rims.length && !rims.some(r => r[3])) try {
     const NA = 48, [ax, az] = neckAx, bin = (dx, dz) => ((Math.round(Math.atan2(dz, dx) / (Math.PI * 2) * NA) % NA) + NA) % NA;
     // (the outermost: whichever garment stands furthest out behind the neck)
     let outer = null, best = 0;

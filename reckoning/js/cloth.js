@@ -20,7 +20,7 @@ const _m = new THREE.Matrix4(), _n3 = new THREE.Matrix3(), _v = new THREE.Vector
 const id = (r, s) => r * S + ((s % S) + S) % S;
 
 // where each vertex lies on the net: round the body (0..1) and down it (0 the waist, 1 the hem of the longest piece)
-function prepare(geo, top, lo, hipX, hipZ) {
+function prepare(geo, top, lo, hipX, hipZ, arms) {
   if (geo.userData.cloth) return geo.userData.cloth;
   const p = geo.attributes.position, n = p.count, span = Math.max(0.15, top - lo);
   const at = new Float32Array(n * 2);
@@ -28,6 +28,8 @@ function prepare(geo, top, lo, hipX, hipZ) {
     const x = p.getX(i) - hipX, z = p.getZ(i) - hipZ;
     let a = Math.atan2(z, x) / (Math.PI * 2); if (a < 0) a += 1;
     at[i * 2] = a; at[i * 2 + 1] = Math.max(0, Math.min(1, (top - p.getY(i)) / span));
+    // (a sleeve that reaches below the waist goes with the arm, and is none of the skirts')
+    if (arms && at[i * 2 + 1] > 0) { let w = 0; for (let k = 0; k < 4; k++) if (arms.has(geo.attributes.skinIndex.getComponent(i, k))) w += geo.attributes.skinWeight.getComponent(i, k); if (w > 0.3) at[i * 2 + 1] = 0; }
   }
   geo.setAttribute("aCloth", new THREE.BufferAttribute(at, 2));
   return (geo.userData.cloth = { si: geo.attributes.skinIndex, sw: geo.attributes.skinWeight, at, reweighted: false });
@@ -141,6 +143,7 @@ export function attachCloth(P, scene) {
   const B = n => bones[bi(n)];
   const hips = bones[hipI], legs = [["thigh.L", "shin.L"], ["shin.L", "foot.L"], ["thigh.R", "shin.R"], ["shin.R", "foot.R"]].map(([a, b]) => [B(a), B(b)]).filter(([a, b]) => a && b);
   const legSet = new Set(bones.map((b, i) => /^(thigh|shin)/.test(b.name) ? i : -1).filter(i => i >= 0));
+  const armSet = new Set(bones.map((b, i) => /^(shoulder|upper_arm|forearm|hand)/.test(b.name) ? i : -1).filter(i => i >= 0));
   // (where the hips are in the shape's own space at rest)
   const hipRest = new THREE.Vector3().setFromMatrixPosition(_m.copy(meshes[0].skeleton.boneInverses[hipI]).invert().premultiply(new THREE.Matrix4().copy(meshes[0].bindMatrix).invert()));
   // (only what hangs below the waist: a coat's body above it, sleeves and all, is left as it was)
@@ -155,7 +158,7 @@ export function attachCloth(P, scene) {
     let g = g0.userData.clothGeo;
     if (!g) { g = g0.clone(); g.userData = { clothSrc: g0 }; g0.userData.clothGeo = g; }
     o.geometry = g; geos.push(g);
-    const info = prepare(g, top, lo, hipRest.x, hipRest.z);
+    const info = prepare(g, top, lo, hipRest.x, hipRest.z, armSet);
     reweight(info, hipI, legSet);
     const uni = newUni();
     o.material = clothMaterial(o.material, uni); o.customDepthMaterial = clothDepth(uni);

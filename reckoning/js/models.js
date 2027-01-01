@@ -1403,8 +1403,8 @@ const ARM_X = {};
 function armOf(key, scene) {
   if (ARM_X[key] !== undefined) return ARM_X[key];
   let sum = 0, n = 0;
-  scene.traverse(o => { if (!o.isMesh || !/_body/.test(o.name) || !/_coat$/.test(o.material?.name || "")) return; const P = o.geometry.attributes.position;
-    for (let i = 0; i < P.count; i++) { const y = P.getY(i), x = Math.abs(P.getX(i)); if (y > 1.1 && y < 1.3 && x > 0.17) { sum += x; n++; } } });
+  scene.traverse(o => { if (!o.isMesh || !(/_body/.test(o.name) || o.userData.made) || !/_coat$/.test(o.material?.name || "")) return; const P = o.geometry.attributes.position, x0 = o.userData.made ? 0.19 : 0.17;
+    for (let i = 0; i < P.count; i++) { const y = P.getY(i), x = Math.abs(P.getX(i)); if (y > 1.1 && y < 1.3 && x > x0) { sum += x; n++; } } });
   return (ARM_X[key] = n > 20 ? Math.round(sum / n * 200) / 200 : 0);
 }
 // (a bodice laced up the front: a woman's, whose model has a skirt, and her lacing re-made — see garments.js)
