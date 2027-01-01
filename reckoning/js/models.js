@@ -876,7 +876,7 @@ export function makePerson(o = {}) {
     // a child's head is big for the body; it evens out as they grow
     setHeadScale(k) { this.headK = k; neck.scale.setScalar(k); if (this.headBone) this.headBone.scale.setScalar(k); },
   };
-  if (o.model && MODELS[o.model]) useModel(P, o.model, { coat, legs, vest: o.vest, cuff: o.cuff ?? o.vest, skirt: skirt ? (o.skirtColor ?? coat) : undefined, apron: o.apron, hat: o.hatColor, sash: o.sash, hide: o.hide, skin: o.skinColor, hair: o.hairColor, iris: o.eyeColor, stockings: o.stockingsColor, linen: o.linenColor });
+  if (o.model && MODELS[o.model]) useModel(P, o.model, { coat, legs, vest: o.vest, cuff: o.cuff ?? o.vest, skirt: skirt ? (o.skirtColor ?? coat) : undefined, apron: o.apron, hat: o.hatColor, sash: o.sash, hide: o.hide, stance: ((o.seed ?? (o.name ? o.name.length * 7 : 3)) * 0.7548777 + (coat >>> 0) * 0.0091) % 1, neck: ((o.seed ?? 0) * 0.6180339 + (coat >>> 0) * 0.0137) % 1, skin: o.skinColor, hair: o.hairColor, iris: o.eyeColor, stockings: o.stockingsColor, linen: o.linenColor });
   // (a real face, where one's been made for them: see face.js
   //  — or, for anyone else, one of the crowd's, made when they first come near: see face.js crowdFaces)
   if (o.model && MODELS[o.model] && FACE.person) FACE.person(P, o);
@@ -1557,6 +1557,33 @@ function strandHair(m) {
 }
 // (a hidden thing's place left as it was: three works out every object's place each frame, seen or not; one with
 //  nothing hung on it not even visited — a hidden skinned piece would otherwise turn its bind matrix over every time)
+// ---- how people stand. The library's idle has them at attention on both feet, the arms hung straight and the palms to
+// the front, like figures in a shop. Here the weight's on one leg and the other knee let go, the hips and shoulders a
+// little aslant to each other, the elbows bent and the hands turned in to the thigh: each of them their own way of it,
+// some on the left leg and some on the right. Turns added to the clip's own, worked out once in the model's own frame ----
+const EASY = new Map();
+function easyTurns(P, key, act, v) {
+  const side = v < 0.5 ? 1 : -1, n = Math.floor((v * 2 % 1) * 4), id = `${key}|${side}|${n}`; if (EASY.has(id)) return EASY.get(id);
+  const B = P.bones, first = new Map(); for (const t of act.getClip().tracks) { const [b, prop] = t.name.split("."); if (prop === "quaternion") first.set(b, new THREE.Quaternion().fromArray(t.values, 0)); }
+  const wq = b => { const q = new THREE.Quaternion(); for (let o = b; o && o.isBone; o = o.parent) q.premultiply(first.get(o.name) || o.quaternion); return q; };
+  const X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(0, 0, 1), D = Math.PI / 180, out = [], k = [0.8, 1, 1.2, 1.35][n];
+  const add = (name, ...turns) => { const b = B[name]; if (!b) return; const W = wq(b), R = new THREE.Quaternion(); for (const [ax, a] of turns) R.premultiply(new THREE.Quaternion().setFromAxisAngle(ax, a * D)); out.push([b.name, W.clone().invert().multiply(R).multiply(W)]); };
+  const loose = side > 0 ? "L" : "R", s = side;   // (the leg let go: the left is at +x)
+  add("hips", [Z, -2.4 * s * k]); add("spine", [Z, 2.6 * s * k]); add("chest", [Z, 1.6 * s * k], [Y, 2.5 * s]); add("neck", [Z, -1.2 * s * k]); add("head", [Y, -4 * s], [X, 1.5]);
+  for (const q of ["L", "R"]) { const sg = q === "L" ? 1 : -1, let_ = q === loose;
+    add("thigh." + q, [X, let_ ? -4.5 * k : 0.5], [Z, 2.4 * s * k + (let_ ? 2.5 * sg : -0.8 * sg)], [Y, let_ ? 9 * sg : 4 * sg]);
+    add("shin." + q, [X, let_ ? 9 * k : 0]); add("foot." + q, [X, let_ ? -4.5 * k : 0]);
+    add("upper_arm." + q, [X, let_ ? 2 : 5], [Z, sg * (let_ ? -1 : 1.5)]);
+    add("forearm." + q, [Y, -9 * sg], [X, (let_ ? -12 : -18) * k]); add("hand." + q, [Y, -12 * sg], [X, -4], [Z, -3 * sg]); }
+  EASY.set(id, out); return out;
+}
+const _eq = new THREE.Quaternion(), _e1 = new THREE.Quaternion();
+function standEasy(P, key, act, v) {
+  const L = P._easy || (P._easy = easyTurns(P, key, act, v).map(([n, q]) => [P.bones[n], q, /[L]$/.test(n) && /arm|hand/.test(n) ? 1 : /[R]$/.test(n) && /arm|hand/.test(n) ? 2 : 0])), back = [];
+  for (const [b, q, arm] of L) { if (arm === 1 && P._gripL || arm === 2 && P._gripR) continue;   // (an arm with something in its hand is the clip's own)
+    back.push([b, b.quaternion.clone()]); b.quaternion.multiply(_eq.copy(_e1).slerp(q, P.easeK)); }
+  P._easeBack = back;
+}
 const stay = () => {};
 function freeze(o, on) { o.matrixAutoUpdate = !on; o.matrixWorldAutoUpdate = !on; if (!on) { o.matrixWorldNeedsUpdate = true; delete o.updateMatrixWorld; } else if (!o.children.length) o.updateMatrixWorld = stay; }
 function useModel(P, key, colors = {}) {
@@ -1576,6 +1603,10 @@ function useModel(P, key, colors = {}) {
       P.setGrip = (l, r) => { for (const [s, on] of [["L", l], ["R", r]]) { for (const o of H[s].grip) o.visible = !!on; for (const o of H[s].rest) o.visible = !on; } P._gripL = !!l; P._gripR = !!r; };
       P.setGrip(false, false);
     } }
+  // (what's worn at the neck: a cravat was for the better-off and for best; a labouring man had his shirt's own collar,
+  //  turned down. The model has both, and each man one of them)
+  { let plain = null, tied = null; m.scene.traverse(o => { if (!o.isMesh) return; if (/_linen_b$/.test(o.name)) plain = o; else if (/_linen$/.test(o.name)) tied = o; });
+    if (plain && tied) { const no = (colors.neck ?? 0) > 0.42 ? tied : plain; no.visible = false; no.parent.remove(no); } }
   // this person's own colours on the parts that vary: one model, a varied crowd
   const own = {};
   m.scene.traverse(o => {
@@ -1779,7 +1810,9 @@ function useModel(P, key, colors = {}) {
     if (this._aimBack) { for (const [b, q] of this._aimBack) b.quaternion.copy(q); this._aimBack = null; }
     if (this._handBack) { for (const [b, q] of this._handBack) b.quaternion.copy(q); this._handBack = null; }
     if (this._torchBack) { for (const [b, q] of this._torchBack) b.quaternion.copy(q); this._torchBack = null; }
+    if (this._easeBack) { for (const [b, q] of this._easeBack) b.quaternion.copy(q); this._easeBack = null; }
     mixer.update(dt);
+    { const at = cur === acts.idle && !moving && !this.fight && !this.aimH && !(this.sitting > 0.1) ? 1 : 0; this.easeK = (this.easeK ?? at) + (at - (this.easeK ?? at)) * Math.min(1, dt * 5); if (this.easeK > 0.02) standEasy(this, key, acts.idle, colors.stance ?? 0); }
     aimPlace(this, dt);
     torchOverhead(this, dt);
     // swimming: laid along the water (as the code-built body is), the arms and legs in their stroke over the clip

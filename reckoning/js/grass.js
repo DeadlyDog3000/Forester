@@ -191,7 +191,7 @@ export class Grass {
     if (w.cabinUp || w.cabin) rects.push([CABIN.x, CABIN.z, Math.cos(CABIN.ry), Math.sin(CABIN.ry), 3.3, 3.9]);
     if (w.grassRects) rects.push(...w.grassRects(cx, cz, R + 14));
     const spots = w.grassAt ? [] : [[FIRE.x, FIRE.z, 3.4], [STACK.x, STACK.z, 2.2], [BLOCK.x, BLOCK.z, 1.6]];
-    const paved = town && town.streetLvl >= 3 ? CLEARING.r - 2 : 0;
+    const paved = town && town.streetLvl >= 3 && town.isPaved;
     const c = new THREE.Color(), d = new THREE.Object3D(), dry = new THREE.Color(0xb0a160);
     let n = 0;
     const i0 = Math.floor((cx - R) / STEP), i1 = Math.ceil((cx + R) / STEP), j0 = Math.floor((cz - R) / STEP), j1 = Math.ceil((cz + R) / STEP);
@@ -211,7 +211,7 @@ export class Grass {
       if (q === undefined) { if (performance.now() > until) { this.pending = true; continue; } q = this.cell(i, j); }
       if (!q) continue;
       const x = q.x, z = q.z, dd = Math.hypot(x - cx, z - cz); if (dd > R) continue;
-      if (paved && Math.hypot(x - FIRE.x, z - FIRE.z) < paved) continue;
+      if (paved && town.isPaved(x, z)) continue;
       let hit = false;
       for (const [sx, sz, sr] of spots) if ((x - sx) ** 2 + (z - sz) ** 2 < sr * sr) { hit = true; break; }
       if (!hit) for (const [bx, bz, co, si, hw, hd] of rects) {
@@ -240,7 +240,7 @@ export class Grass {
         const q = cache.get(i * 100003 + j); if (!q || !q.open) continue;
         if (hash(i, j, 11) > 0.13) continue;
         const x = q.x + 0.12, z = q.z - 0.1, dd = Math.hypot(x - cx, z - cz); if (dd > R - 2) continue;
-        if (paved && Math.hypot(x - FIRE.x, z - FIRE.z) < paved) continue;
+        if (paved && town.isPaved(x, z)) continue;
         let hit = false;
         for (const [sx, sz, sr] of spots) if ((x - sx) ** 2 + (z - sz) ** 2 < sr * sr) { hit = true; break; }
         if (!hit) for (const [bx, bz, co, si, hw, hd] of rects) { const lx = (x - bx) * co - (z - bz) * si, lz = (x - bx) * si + (z - bz) * co; if (Math.abs(lx) < hw && Math.abs(lz) < hd) { hit = true; break; } }

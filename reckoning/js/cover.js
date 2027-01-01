@@ -147,7 +147,7 @@ export class Cover {
     const rects = [], town = G.town;
     if (town && town.S && !w.grassAt) for (const b of town.S.buildings) { const d = BUILDINGS[b.type]; if (!d || Math.hypot(b.x - cx, b.z - cz) > R + 14) continue; const bw = (d.w || 4) * (b.type === "woodshed" ? b.bays || 1 : 1); rects.push([b.x, b.z, Math.cos(b.ry || 0), Math.sin(b.ry || 0), bw / 2 + (d.path ? 0.1 : 0.4), (d.d || 4) / 2 + (d.path ? 0.1 : 0.4)]); }
     if (w.coverRects) rects.push(...w.coverRects()); if (w.grassRects) rects.push(...w.grassRects(cx, cz, R + 14));
-    const spots = w.coverSpots ? w.coverSpots() : [], paved = town && town.streetLvl >= 3 && w.clearing ? w.clearing.r - 2 : 0;
+    const spots = w.coverSpots ? w.coverSpots() : [], paved = town && town.streetLvl >= 3 && w.clearing && town.isPaved;
     const yd = town ? ((town.day % 8) + 8) % 8 : 2, autumn = [0, 0, 0.06, 0.2, 0.42, 0.6, 0.65, 0.65][yd];
     const ci = Math.round(cx / S), cj = Math.round(cz / S), N = {}, d = new THREE.Object3D(), c = new THREE.Color(), nrm = new THREE.Vector3(), Y = new THREE.Vector3(0, 1, 0), turn = new THREE.Quaternion();
     for (const k in KINDS) N[k] = 0;
@@ -155,7 +155,7 @@ export class Cover {
       const q = C.get((ci + di) * 100003 + cj + dj); if (!q) continue;
       const K = KINDS[q.k], n = N[q.k]; if (n >= K.max) continue;
       const dd = Math.hypot(q.x - cx, q.z - cz), lim = R * K.far; if (dd > lim) continue;
-      if (paved && Math.hypot(q.x - w.clearing.x, q.z - w.clearing.z) < paved) continue;
+      if (paved && town.isPaved(q.x, q.z)) continue;
       if (WORN.n.value && wornAt(q.x, q.z) > 0.35) continue;
       for (const s of spots) if ((q.x - s[0]) ** 2 + (q.z - s[1]) ** 2 < s[2] * s[2]) continue spot;
       for (const [bx, bz, co, si, hw, hd] of rects) { const lx = (q.x - bx) * co - (q.z - bz) * si, lz = (q.x - bx) * si + (q.z - bz) * co; if (Math.abs(lx) < hw && Math.abs(lz) < hd) continue spot; }

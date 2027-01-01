@@ -14,11 +14,46 @@ const sstep = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a)
 // each one's own colouring, as tools/blender/people.py has them; and what of their old head they keep (the magistrate's
 // full-bottomed wig: nothing like it among MakeHuman's hair)
 const CAST = {
-  sister: { hair: 0x6e4c30 }, brother: { hair: 0x654428 }, father: { hair: 0x5a4a3c, beard: 0x5e5248 },
-  jakob: { hair: 0x9a9a9a, beard: 0xa8a8a8, drop: ["hair"], skin: [0.8, 0.8, 0.88], brows: 0x8a8070 },
-  magistrate: { hair: 0xd8d4cc, beard: 0xb8b4ac, keep: ["hair"], drop: ["beard"], skin: [0.84, 0.82, 0.84] },
-  watchman: { hair: 0x3a2a1e, beard: 0x3a2a1e }, albers: { hair: 0x8a8078, hatTrim: true },
+  sister: { hair: 0x6e4c30 }, brother: { hair: 0x654428 }, father: { hair: 0x5a4a3c, beard: 0x5e5248, lines: 0.4 },
+  jakob: { lines: 0.55, hair: 0x9a9a9a, beard: 0xa8a8a8, drop: ["hair"], skin: [0.8, 0.8, 0.88], brows: 0x8a8070 },
+  magistrate: { lines: 0.5, hair: 0xd8d4cc, beard: 0xb8b4ac, drop: ["beard"], skin: [0.84, 0.82, 0.84] },
+  watchman: { hair: 0x3a2a1e, beard: 0x3a2a1e }, albers: { lines: 0.45, hair: 0x8a8078, hatTrim: true },
 };
+// ---- the hair. MakeHuman's was a cap of a few hundred wide flat strips: a wig from any distance, a helmet near. In its
+// place our own, grown from the scalp a lock at a time (tools/blender/hair.py), each lock a strip of drawn strands: the
+// ways it was worn in 1683 — a man's own hair to the shoulder, or the full curled periwig; a labourer's cut at the ears;
+// a woman's combed back and pinned in a knot, or under a cap. One file of them all, and one picture ----
+const HAIRDO = { sister: "pinned", brother: "short", father: "wavy", jakob: "thin", magistrate: "curls", watchman: "long", albers: "hood" };
+const SKULL = { pinned: 0.0205, hood: 0.0205 };   // (how far forward the crown of the head it was grown on sat: the men's 0.0066)
+const hairOf = style => { const H = style && MODELS["faces/hair"]; if (!H) return null; let g = null; H.scene.traverse(o => { if (!g && o.isMesh && (o.name === style || (o.parent && o.parent.name === style))) g = o.geometry; }); return g; };
+// (a crowd's: by who they are, and by chance)
+function styleOf(c) {
+  const k = hash(c.seed, 23); if (c.native || OWN_HAIR.has(c.model)) return null;
+  if (c.f) return c.bonnet ? "hood" : "pinned";
+  if (/janissary/.test(c.model)) return "crop"; if (/strelets|haiduk/.test(c.model)) return k < 0.5 ? "crop" : "short";
+  if (satOf(c.hair) < 0.14 && lumOf(c.hair) > 0.3) return k < 0.55 ? "thin" : "long";
+  if (/musketeer|watchman/.test(c.model)) return k < 0.45 ? "long" : k < 0.8 ? "wavy" : "short";
+  return k < 0.3 ? "long" : k < 0.55 ? "wavy" : k < 0.88 ? "short" : "crop";
+}
+let STRANDS = null; const strandsTex = () => STRANDS || (STRANDS = new THREE.TextureLoader().load(FDIR + "hair_strands.png", t => { t.anisotropy = 4; }), STRANDS.flipY = false, STRANDS.wrapS = THREE.RepeatWrapping, STRANDS);
+function strandShade(hex) {
+  const m = new THREE.MeshStandardMaterial({ map: strandsTex(), alphaTest: 0.3, alphaToCoverage: true, side: THREE.DoubleSide, roughness: 0.5 });
+  m.color.set(hex ?? 0x5a3d25);
+  m.onBeforeCompile = sh => {
+    // (each strand its own light and dark; darker at the root and down in the depth of it)
+    sh.fragmentShader = sh.fragmentShader.replace("#include <map_fragment>", `vec4 hT = texture2D(map, vMapUv);
+      // (far off the strands thin away to nothing in the smaller pictures: held as thick as they were)
+      { vec2 tx = dFdx(vMapUv * vec2(512.0, 1024.0)), ty = dFdy(vMapUv * vec2(512.0, 1024.0)); hT.a *= 1.0 + max(0.0, 0.5 * log2(max(dot(tx, tx), dot(ty, ty)))) * 0.28; } diffuseColor.a *= min(1.0, hT.a);
+      float hL = hT.r; diffuseColor.rgb *= (0.45 + hL * 1.25) * mix(0.72, 1.08, smoothstep(0.0, 0.45, vMapUv.y)); diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.1, 1.02, 0.9), smoothstep(0.5, 1.0, vMapUv.y) * 0.25);`)
+      // (lit by the way the lock lies on the head, whichever side of the strip is seen)
+      .replace("#include <normal_fragment_begin>", "float faceDirection = 1.0; vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;")
+      .replace("#include <roughnessmap_fragment>", "float roughnessFactor = roughness + (0.5 - hL) * 0.35;")
+      // (and light through and round it: no lock in the shade is black)
+      .replace("#include <lights_fragment_end>", `#include <lights_fragment_end>
+        reflectedLight.directDiffuse += diffuseColor.rgb * 0.05 * dot(reflectedLight.directDiffuse, vec3(0.333)); reflectedLight.directSpecular *= mix(vec3(0.8), diffuseColor.rgb * 3.0, 0.6);`);
+  };
+  m.customProgramCacheKey = () => "hairStrands"; m.userData.part = "hair"; return m;
+}
 // the skin's relief — pores, the fine creases, the lines of the brow — one map for every face (Mindfront's, the one CC0
 // MakeHuman skin with a normal map; every MakeHuman skin is laid out the same, so it fits any of them)
 let NRM = null;
@@ -31,7 +66,7 @@ function shade(part, src, opts) {
   const map = src.map || null; if (map) { map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8; }
   if (part === "skin") {
     // (a living face: soft, a little oily at the nose and brow — see weatheredSkin, which the body's skin has too)
-    const m = new THREE.MeshPhysicalMaterial({ map, normalMap: skinNormal(), normalScale: new THREE.Vector2(0.55, -0.55), roughness: 0.6, sheen: 0.3, sheenRoughness: 0.55, sheenColor: new THREE.Color(0.85, 0.45, 0.35), specularIntensity: 0.5 });
+    const m = new THREE.MeshPhysicalMaterial({ map, normalMap: skinNormal(), normalScale: new THREE.Vector2(opts.lines ?? 0.2, -(opts.lines ?? 0.2)), roughness: 0.6, sheen: 0.3, sheenRoughness: 0.55, sheenColor: new THREE.Color(0.85, 0.45, 0.35), specularIntensity: 0.5 });
     m.color.setRGB(...(opts.skin || [0.9, 0.85, 0.83]));   // (out of doors in 1683: weathered, warmer than the scan's pale indoor skin)
     // (light into skin and out again a little way off, reddened: the edge of a shadow on a face soft and warm, never the
     //  grey of a lit statue's — a wrap of the light past the terminator, tinted blood-red, and the shade itself not grey)
@@ -106,6 +141,36 @@ function neckTrim(g, axis, rn, below = axis) {
     const f = t / r; p.setX(i, cx + dx * f); p.setZ(i, cz + dz * f); }
 }
 
+// (the shoulders and breast the head's own skin runs on into kept under the clothes that lie over them: any of it
+// outside the nearest cloth, or a hair's breadth under it, moved in along the cloth's own facing)
+// (a man bare to the waist: his own breast and arms, sculpted, in place of the head's cut shoulders)
+const bareBody = o => { if (o.userData.bareBody === undefined) { const p = o.geometry.attributes.position; let lo = 9; for (let i = 0; i < p.count; i++) lo = Math.min(lo, p.getY(i)); o.userData.bareBody = lo < 1.0; } return o.userData.bareBody; };
+function underClothes(scene, pos) {
+  const C = [], g = 0.0095; scene.traverse(o => { if (!o.isMesh || o.userData.made !== 2 || !o.visible || !(/_(coat|linen|vest)$/.test(o.name) || /_skin_c$/.test(o.name) && bareBody(o))) return;
+    const p = o.geometry.attributes.position, n = o.geometry.attributes.normal; for (let i = 0; i < p.count; i++) { const y = p.getY(i); if (y > 1.33 && y < 1.5 && Math.abs(p.getX(i)) < 0.2 && p.getX(i) * n.getX(i) + (y - 1.3) * n.getY(i) + p.getZ(i) * n.getZ(i) > 0.02) C.push(p.getX(i), y, p.getZ(i), n.getX(i), n.getY(i), n.getZ(i)); } });
+  // (the cloth's points filed by 2.5 cm cells)
+  const S = 0.025, M = new Map(), K = (x, y, z) => ((x + 64) * 256 + (y + 64)) * 256 + (z + 64); for (let k = 0; k < C.length; k += 6) { const c = K(Math.floor(C[k] / S), Math.floor(C[k + 1] / S), Math.floor(C[k + 2] / S)); const a = M.get(c); if (a) a.push(k); else M.set(c, [k]); }
+  for (let i = 0; i < pos.count; i++) { if (pos.getY(i) > 1.475) continue;
+    for (let it = 0; it < 2; it++) { const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i), a = Math.floor(x / S), b = Math.floor(y / S), c = Math.floor(z / S); let bd = 0.0012, bk = -1;
+      for (let u = -1; u <= 1; u++) for (let v = -1; v <= 1; v++) for (let w = -1; w <= 1; w++) { const L = M.get(K(a + u, b + v, c + w)); if (L) for (const k of L) { const d = (C[k] - x) ** 2 + (C[k + 1] - y) ** 2 + (C[k + 2] - z) ** 2; if (d < bd) { bd = d; bk = k; } } }
+      if (bk < 0) break; const s = (x - C[bk]) * C[bk + 3] + (y - C[bk + 1]) * C[bk + 4] + (z - C[bk + 2]) * C[bk + 5]; if (s <= -g) break; const m = s + g; pos.setXYZ(i, x - C[bk + 3] * m, y - C[bk + 4] * m, z - C[bk + 5] * m); } }
+}
+// the breast and arms an open collar or a short sleeve leaves bare: the face's own skin carried on over them, each point
+// taking its colour from the nearest of the neck's, so there's no seam where the one leaves off
+function bareSkin(o, head, under) {
+  const g = o.geometry.clone(), p = g.attributes.position, q = head.geometry.attributes.position, u = head.geometry.attributes.uv; if (!u) return;
+  const low = []; for (let i = 0; i < q.count; i++) { const y = q.getY(i); if (y > 1.385 && y < 1.46 && Math.abs(q.getX(i)) < 0.1) low.push(i); }
+  if (!low.length) return; const uv = new Float32Array(p.count * 2);
+  for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = Math.max(1.4, p.getY(i)), z = p.getZ(i), arm = Math.abs(x) > 0.14; let b = low[0], bd = 9;
+    for (const k of low) { const d = arm ? Math.abs(q.getX(k) - Math.sign(x) * 0.05) + Math.abs(q.getY(k) - 1.41) + (q.getZ(k) < 0.03 ? 1 : 0) : (q.getX(k) - x) ** 2 + (q.getY(k) - y) ** 2 + (q.getZ(k) - z) ** 2; if (d < bd) { bd = d; b = k; } }
+    uv[i * 2] = u.getX(b); uv[i * 2 + 1] = u.getY(b); }
+  g.setAttribute("uv", new THREE.BufferAttribute(uv, 2)); if (!bareBody(o)) g.deleteAttribute("color"); if (under && !bareBody(o)) underClothes(under, p); o.geometry = g;
+}
+
+// (the sculpted body's own shading — the hollows between the muscles — over the face's skin)
+const BODIED = new Map();
+function ofBody(o, m) { if (!/_skin_c$/.test(o.name) || !bareBody(o)) return m; let b = BODIED.get(m.uuid); if (!b) { b = m.clone(); b.onBeforeCompile = m.onBeforeCompile; b.customProgramCacheKey = () => m.customProgramCacheKey() + "B"; b.vertexColors = true; BODIED.set(m.uuid, b); } return b; }
+const bareParts = scene => { const L = []; scene.traverse(o => { if (o.isMesh && (/_skin_c$/.test(o.name) || /_hand(rest|grip)[LR]_skin$/.test(o.name)) && o.geometry.attributes.uv) L.push(o); }); return L; };
 // (made at once: the cast's; see fitSteps for a crowd face's, a stage a frame)
 export function fitHead(P, key, opts = {}) { const g = fitSteps(P, key, opts); let r; while (!(r = g.next()).done); return r.value; }
 function* fitSteps(P, key, opts = {}) {
@@ -113,10 +178,10 @@ function* fitSteps(P, key, opts = {}) {
   const H = opts.headModel || MODELS[key + "_head"], scene = P.modelScene; if (!H || !scene) return false;
   const old = skinOf(scene); if (!old) return false;
   const bones = old.skeleton.bones, bi = n => bones.findIndex(b => b.name === n);
-  const iHead = bi("head"), iNeck = bi("neck"); if (iHead < 0 || iNeck < 0) return false;
+  const iHead = bi("head"), iNeck = bi("neck"), iChest = bi("chest"); if (iHead < 0 || iNeck < 0) return false;
   // (where the neck bone and the head bone stand, in the model's own frame: the neck bends below, the head turns above)
   scene.updateMatrixWorld(true);
-  const toM = b => new THREE.Vector3().setFromMatrixPosition(old.skeleton.boneInverses[bones.indexOf(b)].clone().invert()).applyMatrix4(old.bindMatrixInverse);
+  const toM = b => new THREE.Vector3().setFromMatrixPosition(old.skeleton.boneInverses[bones.indexOf(b)].clone().invert()).applyMatrix4(old.bindMatrix.clone().invert());   // (bindMatrixInverse is where the man stands in the world, not where he was bound: the necks of a crowd all turned in one piece with the head)
   const yNeck = toM(bones[iNeck]).y, yHead = toM(bones[iHead]).y;
   // (the top of the body under the clothes, which rose round the old, thicker neck, brought down inside the collar: it
   //  showed round the new one as a grey dome)
@@ -147,7 +212,7 @@ function* fitSteps(P, key, opts = {}) {
     if (!own) g.computeVertexNormals(); g.computeBoundingSphere(); o.geometry = g; rims.push([g, part, o.name, own]); });
   yield;
   // the old head away (its skin, eyes, irises and hair), the new one on its bones
-  const C = opts.cfg || CAST[key] || {}; opts = { hair: C.hair, beard: C.beard, skin: C.skin, brows: C.brows, ...Object.fromEntries(Object.entries(opts).filter(([, v]) => v != null)) };
+  const C = opts.cfg || CAST[key] || {}; opts = { hair: C.hair, beard: C.beard, skin: C.skin, brows: C.brows, lines: C.lines, ...Object.fromEntries(Object.entries(opts).filter(([, v]) => v != null)) };
   const keep = new Set(C.keep || []);
   // (what of the new head is left off: hair a cap or a bonnet sits close over would come through it — Jakob's grey crop,
   //  Frau Albers' bun — and the magistrate's curled moustache read, beside his old wig, as a black hook at the nose)
@@ -158,7 +223,7 @@ function* fitSteps(P, key, opts = {}) {
   if (opts.hat && C.hatTrim) scene.traverse(o => { if (o.isMesh && /_hat$/.test(o.name) && o.visible) { o.geometry.computeBoundingBox(); hatLine = Math.min(hatLine ?? 9, o.geometry.boundingBox.min.y + 0.03); } });
   // (a bonnet's back, cut to hang inside the old neck, came out through the fuller nape of the new one in dark spots:
   //  what of it hangs below the ears drawn in, out of sight)
-  if (opts.hat === "bonnet") scene.traverse(o => { if (!o.isMesh || !/_hat$/.test(o.name)) return; const g = o.geometry.clone(), p = g.attributes.position;
+  if (opts.hat === "bonnet") scene.traverse(o => { if (!o.isMesh || !/_hat$/.test(o.name) || o.userData.made === 2) return; const g = o.geometry.clone(), p = g.attributes.position;
     for (let i = 0; i < p.count; i++) { const y = p.getY(i), z = p.getZ(i); if (y > 1.63) continue;
       // (and its ties, which ran through her throat under the chin)
       if (z > -0.01) { if (y < 1.56) { const f = 0.55; p.setX(i, p.getX(i) * f); p.setZ(i, z * f); } continue; }
@@ -186,10 +251,19 @@ function* fitSteps(P, key, opts = {}) {
     g.computeBoundingBox(); g.computeBoundingSphere(); o.geometry = g; });
   if (hatLine != null) hatLine -= NECK_DROP;
   if (!opts.hidden) scene.traverse(o => { const m = o.isMesh && /_(skin|eyes|iris|hair|beard|tash)$/.exec(o.name); if (m && !/hand/i.test(o.name) && !keep.has(m[1])) o.visible = false; });
-  let neckAx = null;
+  let neckAx = null, bare = null; scene.traverse(o => { if (o.isMesh && /_skin_c$/.test(o.name)) bare = o; });
   const face = { meshes: [], keyed: [], eyes: null, t: Math.random() * 10, blink: 2 + Math.random() * 3, blinkT: -1, look: new THREE.Vector2(), lookTo: new THREE.Vector2(), lookT: 1, talk: 0, vis: 0 };
   if (opts.track) opts.track.face = face;
-  const parts = []; H.scene.traverse(o => { if (o.isMesh) parts.push(o); });
+  let parts = []; H.scene.traverse(o => { if (o.isMesh) parts.push(o); });
+  const own = hairOf(C.hairdo || HAIRDO[key]);
+  if (own) { let z = 0, k = 0; const sk = parts.find(o => /_head_skin$/.test(o.name)), q = sk && sk.geometry.attributes.position; if (q) for (let i = 0; i < q.count; i++) if (q.getY(i) > 1.72) { z += q.getZ(i); k++; }
+    const g = own.clone(), p = g.attributes.position, dz = k ? z / k - (SKULL[C.hairdo || HAIRDO[key]] ?? 0.0066) : 0; if (dz) for (let i = 0; i < p.count; i++) p.setZ(i, p.getZ(i) + dz);
+    drop.delete("hair"); parts = parts.filter(o => !/_head_hair$/.test(o.name)); parts.push({ name: key + "_head_hair", geometry: g, material: { name: "hair_hair" }, made: true }); }
+  // (a hat's lower edge on the head, all the way round: hair above it left off — not the brim's, out past the head)
+  let hatted = false; scene.traverse(o => { if (o.isMesh && o.visible && /_hat$/.test(o.name)) hatted = true; });
+  let under = null, hz = 0; if (own && hatted && (C.hairdo || HAIRDO[key]) !== "hood") { const sk = parts.find(o => /_head_skin$/.test(o.name)).geometry.attributes.position; let cz = 0, k = 0; for (let i = 0; i < sk.count; i++) if (sk.getY(i) > 1.68) { cz += sk.getZ(i); k++; } hz = cz = cz / (k || 1) + headDZ;
+    const NA = 24, e = new Float32Array(NA).fill(9); scene.traverse(o => { if (!o.isMesh || !o.visible || !/_hat$/.test(o.name)) return; const p = o.geometry.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i) - cz, r = Math.hypot(x, z); if (r < 0.06 || r > 0.122) continue; const a = (Math.round(Math.atan2(x, z) / 6.2832 * NA) + NA) % NA; e[a] = Math.min(e[a], p.getY(i)); } });
+    const med = [...e].filter(v => v < 9).sort((a, b) => a - b)[Math.floor(NA * 0.3)] ?? 9; under = (x, z) => { const a = Math.atan2(x, z - cz) / 6.2832 * NA + NA, i = Math.floor(a), f = a - i, v = j => { const w = e[j % NA]; return w < 9 ? w : med; }; return v(i) * (1 - f) + v(i + 1) * f; }; }
   for (const o of parts) {
     yield;
     const part = (o.name.match(/_head_(\w+)$/) || [, (o.material.name || "").split("_").pop()])[1];
@@ -200,8 +274,11 @@ function* fitSteps(P, key, opts = {}) {
     //  brother's — the gums showed pink at the chin)
     if (part === "teeth" || part === "tongue") { g.computeBoundingBox(); const c = g.boundingBox.getCenter(new THREE.Vector3());
       for (let i = 0; i < n; i++) pos.setXYZ(i, c.x + (pos.getX(i) - c.x) * 0.9, c.y + (pos.getY(i) - c.y) * 0.92, c.z + (pos.getZ(i) - c.z) * 0.95 - 0.003); }
-    if (part === "skin") { const c0 = collarC || [0, 0], ax = [c0[0], neckZ(g, c0[0], c0[1])], rn0 = neckR(g, ax); neckTrim(g, ax, rn0, c0); neckAx = ax;
-      for (let i = 0; i < n; i++) { const y = pos.getY(i); if (y > JAW + 0.016) continue; const k = 1 - (1 - NECK_SLIM) * (1 - sstep(JAW - 0.004, JAW + 0.016, y));
+    if (part === "skin") { const c0 = collarC || [0, 0], ax = [c0[0], neckZ(g, c0[0], c0[1])], rn0 = neckR(g, ax);
+      // (open at the throat: the whole neck and the top of the breast kept as MakeHuman has them, the rest of the breast
+      //  below carried on in the same skin — see bareSkin)
+      if (!bare) neckTrim(g, ax, rn0, c0); neckAx = ax;
+      for (let i = 0; i < n; i++) { const y = pos.getY(i); if (y > JAW + 0.016) continue; const k = 1 - (1 - NECK_SLIM) * (1 - sstep(JAW - 0.004, JAW + 0.016, y)) * (bare ? sstep(1.42, 1.48, y) : 1);
         pos.setX(i, ax[0] + (pos.getX(i) - ax[0]) * k); pos.setZ(i, ax[1] + (pos.getZ(i) - ax[1]) * k); }
       const rn = rn0 * NECK_SLIM;
       // (and the coat's top edge, which curled in to where the old neck was, opened out to sit on the new one: it sank
@@ -222,20 +299,33 @@ function* fitSteps(P, key, opts = {}) {
           if (r < 1e-4 || r >= want) continue; q.setX(i, ax[0] + dx * want / r); q.setZ(i, ax[1] + dz * want / r); moved = true; }
         if (moved) { cg.computeVertexNormals(); cg.computeBoundingSphere(); } } }
     for (let i = 0; i < n; i++) moveAt(pos, i);
-    if (part === "hair" && hatLine != null && g.index) { const ix = g.index.array, kept = [], low = i => pos.getY(i) < hatLine;
+    if (part === "skin" && bare) underClothes(scene, pos);
+    if (o.made && under && g.index) { const ix = g.index.array, kept = [], low = i => pos.getY(i) < under(pos.getX(i), pos.getZ(i)) + 0.012 && !brow[i];
+      // (and the locks that fell over the brow, put back under the hat: a lock at a time, wherever any of it hangs there)
+      const brow = new Uint8Array(n), lk = new Int32Array(n).map((_, i) => i), fd = i => { while (lk[i] !== i) i = lk[i] = lk[lk[i]]; return i; };
+      for (let t = 0; t < ix.length; t += 3) { const a = fd(ix[t]); lk[fd(ix[t + 1])] = a; lk[fd(ix[t + 2])] = a; }
+      for (let i = 0; i < n; i++) if (Math.abs(pos.getX(i)) < 0.058 && pos.getZ(i) > hz + 0.05 && pos.getY(i) < 1.69) brow[fd(i)] = 1; for (let i = 0; i < n; i++) brow[i] = brow[fd(i)];
+      for (let t = 0; t < ix.length; t += 3) if (low(ix[t]) && low(ix[t + 1]) && low(ix[t + 2])) kept.push(ix[t], ix[t + 1], ix[t + 2]);
+      g.setIndex(kept); }
+    else if (part === "hair" && !o.made && hatLine != null && g.index) { const ix = g.index.array, kept = [], low = i => pos.getY(i) < hatLine;
       for (let t = 0; t < ix.length; t += 3) if (low(ix[t]) && low(ix[t + 1]) && low(ix[t + 2])) kept.push(ix[t], ix[t + 1], ix[t + 2]);
       g.setIndex(kept); }
     const si = new Uint16Array(n * 4), sw = new Float32Array(n * 4);
     for (let i = 0; i < n; i++) {
       const w = sstep(yNeck + 0.02, yHead + 0.02, pos.getY(i));
       si[i * 4] = iHead; si[i * 4 + 1] = iNeck; sw[i * 4] = w; sw[i * 4 + 1] = 1 - w;
+      // (and what of it lies on the shoulders and breast goes with them, as the clothes over it do)
+      if (iChest >= 0 && bare) { const c = (1 - w) * (1 - sstep(1.425, 1.475, pos.getY(i))); si[i * 4 + 2] = iChest; sw[i * 4 + 2] = c; sw[i * 4 + 1] -= c; }
     }
     g.setAttribute("skinIndex", new THREE.Uint16BufferAttribute(si, 4)); g.setAttribute("skinWeight", new THREE.Float32BufferAttribute(sw, 4));
-    const m = new THREE.SkinnedMesh(g, (opts.shade || shade)(part, o.material, opts));
+    const m = new THREE.SkinnedMesh(g, o.made && !opts.shade ? strandShade(opts.hair) : (opts.shade || shade)(part, o.material, opts));
     m.name = `${key}_head_${part}`; m.userData.noMerge = true; m.frustumCulled = false; m.castShadow = true; m.receiveShadow = true;
     if (o.morphTargetDictionary) { m.morphTargetDictionary = { ...o.morphTargetDictionary }; m.morphTargetInfluences = new Array(o.morphTargetInfluences.length).fill(0); face.keyed.push(m); }
     old.parent.add(m); m.bind(old.skeleton, old.bindMatrix); if (opts.hidden) m.visible = false;
     face.meshes.push(m);
+    if (part === "skin" && bare) bareSkin(bare, m, scene);
+    // (and the hands in it too: one skin, pores, veins, nails and all, from the picture the face is from)
+    if (part === "skin") { const L = bareParts(scene); if (opts.track) opts.track.skin = [L, m.material]; else for (const o of L) { o.material = ofBody(o, m.material); o.userData.noMerge = true; } }
     if (part === "eyes") face.eyes = m;
   }
   // (a hat that comes down about the face — a fur hat's flaps — kept off it: cut for the old head, slighter, they hung
@@ -247,7 +337,7 @@ function* fitSteps(P, key, opts = {}) {
       for (let i = 0; i < sq.count; i++) { const y = sq.getY(i); if (y > 1.6 && y < 1.7) { cx += sq.getX(i); cz += sq.getZ(i); k++; } }
       if (k) { cx /= k; cz /= k; const NA = 48, HY0 = 1.44, NY = 28, rmax = new Float32Array(NA * NY), bin = (dx, dz) => ((Math.round(Math.atan2(dz, dx) / (Math.PI * 2) * NA) % NA) + NA) % NA;
         for (let i = 0; i < sq.count; i++) { const y = sq.getY(i); if (y < HY0 || y >= HY0 + NY * 0.01) continue; const dx = sq.getX(i) - cx, dz = sq.getZ(i) - cz, a = bin(dx, dz), yb = Math.floor((y - HY0) / 0.01); rmax[a * NY + yb] = Math.max(rmax[a * NY + yb], Math.hypot(dx, dz)); }
-        scene.traverse(o => { if (!o.isMesh || !o.visible || !/_hat$/.test(o.name)) return; const q = o.geometry.attributes.position; let moved = false;
+        scene.traverse(o => { if (!o.isMesh || !o.visible || !/_hat$/.test(o.name) || o.userData.made === 2) return; const q = o.geometry.attributes.position; let moved = false;
           for (let i = 0; i < q.count; i++) { const y = q.getY(i); if (y < HY0 || y >= HY0 + NY * 0.01 || y > 1.7) continue; const dx = q.getX(i) - cx, dz = q.getZ(i) - cz, r = Math.hypot(dx, dz); if (r < 1e-4) continue;
             const a = bin(dx, dz), yb = Math.floor((y - HY0) / 0.01); let lim = 0;
             for (const aa of [a, (a + 1) % NA, (a + NA - 1) % NA]) for (let d = -1; d <= 1; d++) { const b2 = yb + d; if (b2 >= 0 && b2 < NY) lim = Math.max(lim, rmax[aa * NY + b2]); }
@@ -268,7 +358,7 @@ function* fitSteps(P, key, opts = {}) {
         const a = bin(dx, dz), yb = Math.min(NY - 1, Math.floor((y - Y0) / 0.01)); rmin[a * NY + yb] = Math.min(rmin[a * NY + yb], r); top[a] = Math.max(top[a], y); } }
     // (a ragged edge evened: each angle's top the lowest of it and its neighbours', so nothing slips out between them)
     const topS = top.map((t, a) => Math.min(t, top[(a + 1) % NA], top[(a + NA - 1) % NA]));
-    for (const m of face.meshes) { const part = m.name.split("_").pop(); if (part !== "skin" && part !== "hair") continue;
+    for (const m of face.meshes) { const part = m.name.split("_").pop(); if (part !== "skin" && (part !== "hair" || own)) continue;
       const q = m.geometry.attributes.position; let moved = false;
       for (let i = 0; i < q.count; i++) { const y = q.getY(i), dx = q.getX(i) - ax, dz = q.getZ(i) - az, r = Math.hypot(dx, dz); if (r < 1e-4 || y < Y0) continue;
         const a = bin(dx, dz); if (y > topS[a] - 0.003) continue;
@@ -534,12 +624,14 @@ function skinMean(name, uv) {
   const m = k ? [r / k, g / k, b / k] : [0.5, 0.4, 0.35]; MEAN.set(name, m); return m;
 }
 // the materials, shared by every face of the same texture and colour (only the eyes each their own: they turn)
+let HAIRLESS = false;   // (the hair's file not to be had: the heads' old hair)
 const MATS = new Map(), SKIN_K = [0.64, 0.39, 0.4];
 function crowdShade(c, h, uv) {
   return (part, src, opts) => {
     const file = part === "skin" ? c.skinT : part === "eyes" ? c.eyesT : h.tex[part];
     const map = file ? tex(file, true).t : null;
     if (part === "eyes") return shade(part, { map }, opts);
+    if (part === "hair" && c.hairdo) { const k = "strands|" + c.hair; if (!MATS.has(k)) MATS.set(k, strandShade(c.hair)); return MATS.get(k); }
     const col = part === "skin" ? c.skin : part === "teeth" || part === "tongue" ? 0 : c.hair, k = `${part}|${file}|${col}|${part === "skin" ? c.paint : ""}`;
     let m = MATS.get(k); if (m) return m;
     if (part === "skin") {
@@ -574,12 +666,12 @@ const FITS = new Map();
 const TOUCHED = o => /_hat$|^trim_|_(skin|eyes|iris|hair|beard|tash)$|_body(_\d+)?$/.test(o.name) || /^(linen|coat|vest|shirt|collar)$/.test(o.material && o.material.userData && o.material.userData.part || "");
 function sigOf(P, c) {
   const ids = []; P.modelScene.traverse(o => { if (o.isMesh && o.geometry && TOUCHED(o) && !/_head_/.test(o.name)) ids.push(o.name + ":" + o.geometry.uuid + (o.visible ? "" : "-")); });
-  return `${c.head}|${c.beard}|${c.bonnet ? 1 : 0}|${ids.join(",")}`;
+  return `${c.head}|${c.hairdo || ""}|${c.beard}|${c.bonnet ? 1 : 0}|${ids.join(",")}`;
 }
 // (the outfit's own hair kept, where it's more than a crop: the nations' scalp locks and braids — so a man is the same
 //  man near and far. Not a rover's: its long strands hang over where the new face is)
 const OWN_HAIR = new Set(["warrior", "warrior_braids"]);
-const cfgOf = c => ({ hatTrim: true, drop: [...(c.beard === "full" ? [] : c.beard === "tash" ? ["beard"] : ["beard", "tash"]), ...(OWN_HAIR.has(c.model) ? ["hair"] : [])], keep: OWN_HAIR.has(c.model) ? ["hair"] : [] });
+const cfgOf = c => ({ hatTrim: true, hairdo: c.hairdo, drop: [...(c.beard === "full" ? [] : c.beard === "tash" ? ["beard"] : ["beard", "tash"]), ...(OWN_HAIR.has(c.model) ? ["hair"] : [])], keep: OWN_HAIR.has(c.model) ? ["hair"] : [] });
 const fitOpts = (c, h, uv, hat) => ({ headModel: MODELS["faces/" + c.head], cfg: cfgOf(c), noWrap: true, shade: crowdShade(c, h, uv), hair: c.hair, beard: c.hair,
   hat: c.bonnet ? "bonnet" : hat ? "hat" : undefined, skin: null });
 const skinUV = H => { let uv = null; H.scene.traverse(o => { if (!uv && o.isMesh && /_head_skin$/.test(o.name)) uv = o.geometry.attributes.uv; }); return uv; };
@@ -621,7 +713,7 @@ function stepBuild(J) {
   if (face.band && face.bandOuter) F.band = { geo: share(face.band.geometry), outer: J.before.get(face.bandOuter).uuid };
   FITS.set(J.key, F);
   // (this person's own state, as anyone's after them: the swaps undone again when the face is let go)
-  const st = { sw: [], hid: J.hid, meshes: [...face.meshes, ...(face.band ? [face.band] : [])], face };
+  const st = { mats: J.track.skin ? J.track.skin[0].map(o => [o, null, ofBody(o, J.track.skin[1])]) : [], sw: [], hid: J.hid, meshes: [...face.meshes, ...(face.band ? [face.band] : [])], face };
   boundFace(P, st.meshes);
   for (const [o, g] of J.before) if (o.geometry !== g) st.sw.push([o, g, o.geometry]);
   face.mouth = face.meshes.filter(m => /_(teeth|tongue)$/.test(m.name)); if (!face.mouth.length) face.mouth = null;
@@ -652,6 +744,7 @@ function applyFit(P, c, h, F) {
     old.parent.add(m); m.bind(old.skeleton, old.bindMatrix); face.meshes.push(m);
     if (hd.part === "eyes") { face.eyes = m; turnEyes(face, m.material, F.eyeC); }
   }
+  { const sk = face.meshes.find(m => /_head_skin$/.test(m.name)); if (sk) st.mats = bareParts(scene).concat(st.sw.filter(([o]) => /_skin_c$/.test(o.name)).map(([o]) => o)).filter((o, i, L) => L.indexOf(o) === i).map(o => [o, null, ofBody(o, sk.material)]); }
   st.meshes = [...face.meshes];
   face.mouth = face.meshes.filter(m => /_(teeth|tongue)$/.test(m.name)); if (!face.mouth.length) face.mouth = null;
   if (F.band && outer) { const m = new THREE.SkinnedMesh(F.band.geo, outer.material); m.name = "crowd_collarband"; m.userData.noMerge = true; m.frustumCulled = false; m.castShadow = true; m.receiveShadow = true;
@@ -668,6 +761,7 @@ function wrapUpdate(P) {
 function setOn(P, on) {
   const c = P.crowd, st = c && c.st; if (!st || c.on === on) return;
   for (const [o, g0, g1] of st.sw) o.geometry = on ? g1 : g0;
+  for (const q of st.mats || []) { if (on) { q[1] = q[0].material; q[0].material = q[2]; q[0].userData.noMerge = true; } else if (q[1]) { q[0].material = q[1]; q[0].userData.noMerge = false; } }
   for (const o of st.hid) o.visible = !on;
   for (const m of st.meshes) m.visible = on;
   c.on = on; P.crowdOn = on; P.face = on ? st.face : null;
@@ -678,6 +772,8 @@ function ready(c) {
   if (!c.head) { c.head = pickHead(c); if (!c.head) { c.none = true; return false; } }
   const h = BOOK[c.head]; if (!h) { c.none = true; return false; }
   if (!MODELS["faces/" + c.head]) { ensureModel("faces/" + h.file.replace(/\.glb$/, "")); return false; }
+  if (!MODELS["faces/hair"] && !HAIRLESS) { ensureModel("faces/hair").then(ok => { if (!ok) HAIRLESS = true; }, () => { HAIRLESS = true; }); return false; }
+  if (c.hairdo === undefined) c.hairdo = HAIRLESS ? null : styleOf(c);
   c.skinT = c.skinT || skinTex(c, h); c.eyesT = c.eyesT || eyesTex(c, h);
   let ok = true;
   for (const f of [c.skinT, c.eyesT, ...Object.entries(h.tex).filter(([p]) => p !== "skin" && p !== "eyes").map(([, f]) => f)]) { const T = tex(f, true); if (T.bad) { c.none = true; return false; } if (!T.ok) ok = false; }

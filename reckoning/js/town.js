@@ -34,6 +34,7 @@ import { NATIONS, NEAR, ensureEurope, europeDay, strengthOf, the, The } from "./
 import { DISEASES, catchSomething, sicken, diseaseName } from "./disease.js";
 import { ensurePerson, gainSkill, workSkill, armSkill, temperWork, temperArm, JOB_SKILL, SKILL_NAME, MARKS, moodOf, skillLvl, MASTER_AT, trainCost, govBonus } from "./people.js";
 import { mercLook } from "./tribes.js";
+import * as PAVING from "./paving.js";
 import { CLEARING, CABIN, STACK, BLOCK, FIRE, RING, HUNT, inPoly, POND, pondK } from "./woods.js";
 import { FURNITURE, ROOM, halfSize, fitsRoom, ghostOf } from "./furnish.js";
 import { TECH, START_TECH, BUILD_GATES, JOB_GATES, CIVIC, CIVIC_UPKEEP, techCost, techTime } from "./gov.js";
@@ -1737,33 +1738,36 @@ export class Town {
   // ---- the ground between the houses: trodden earth, then cobbles, then paving and street lamps ----
   updateStreets() {
     const lvl = this.tierLevel, w = this.w;
-    if (this.streetLvl === lvl) return;
-    this.streetLvl = lvl;
-    for (const b of this.S.buildings) if (b.type === "path" && this.vis.get(b) && this.vis.get(b).userData.cob !== (lvl >= 3)) this.show(b);
-    if (this.streets) { w.root.remove(this.streets); this.streets = null; }
+    // (and laid again when a house goes up or comes down: the streets go to the doors)
+    const sig = lvl < 3 ? "" : this.S.buildings.filter(b => b.done !== false).map(b => b.type + Math.round(b.x * 2) + "," + Math.round(b.z * 2) + "," + Math.round((b.ry || 0) * 10) + (b.bays || "")).join(";");
+    if (this.streetLvl === lvl && this.streetSig === sig) return;
+    const was = this.streetLvl; this.streetLvl = lvl; this.streetSig = sig;
+    if (was !== lvl) for (const b of this.S.buildings) if (b.type === "path" && this.vis.get(b) && this.vis.get(b).userData.cob !== (lvl >= 3)) this.show(b);
+    if (this.streets) { w.root.remove(this.streets); this.streets.traverse(o => { if (o.isMesh && o.userData.paving) o.geometry.dispose(); }); this.streets = null; this.paving = null; }
     if (lvl < 3) return;
-    const g = new THREE.Group(), R = CLEARING.r - 2;
-    const geo = new THREE.RingGeometry(0.01, R, 72, 18);
-    geo.rotateX(-Math.PI / 2);
-    const pos = geo.attributes.position;
-    for (let i = 0; i < pos.count; i++) pos.setY(i, w.heightAt(pos.getX(i) + FIRE.x, pos.getZ(i) + FIRE.z) + 0.04);
-    geo.computeVertexNormals();
-    // the texture repeats every few metres, in world terms
-    const uv = geo.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, pos.getX(i) / 3.2, pos.getZ(i) / 3.2);
-    const m = cobbled(new THREE.MeshStandardMaterial({ roughness: 0.95, color: lvl >= 4 ? 0x7c7a78 : 0x8f877a, polygonOffset: true, polygonOffsetFactor: -2 }), { wet: 0.4, mud: lvl >= 4 ? 0.2 : 0.5 });
-    const disc = new THREE.Mesh(geo, m); disc.position.set(FIRE.x, 0, FIRE.z); disc.receiveShadow = true;
-    g.add(disc);
-    // street lamps round the square, once it is a city
-    for (let i = 0; i < 8; i++) {
-      const a = i / 8 * Math.PI * 2 + 0.2, x = FIRE.x + Math.cos(a) * (R - 1.5), z = FIRE.z + Math.sin(a) * (R - 1.5);
-      if (w.col.solidAt(x, w.heightAt(x, z) + 1, z, 0.5)) continue;
+    const g = new THREE.Group(), rects = [];
+    for (const b of this.S.buildings) { const d = BUILDINGS[b.type]; if (!d || b.done === false || (this.inColony && this.inColony(b.x, b.z)) || /field|farm|pen|pasture|graveyard|garden/.test(b.type)) continue;
+      rects.push({ x: b.x, z: b.z, ry: b.ry || 0, w: (d.w || 4) * (b.type === "woodshed" ? b.bays || 1 : 1), d: d.d || 4, path: !!d.path }); }
+    if (w.cabinUp || w.cabin) rects.push({ x: CABIN.x, z: CABIN.z, ry: CABIN.ry, w: 5.8, d: 6.8 });
+    const P = this.paving = PAVING.plan({ x: FIRE.x, z: FIRE.z, r: 6.2 }, rects);
+    const road = PAVING.lay(P, (x, z) => w.heightAt(x, z), { color: lvl >= 4 ? 0x7c7a78 : 0x8f877a, mud: lvl >= 4 ? 0.2 : 0.5 }); road.userData.paving = true;
+    g.add(road);
+    // street lamps along the streets and about the square
+    const spots = []; for (let i = 0; i < 4; i++) { const a = i / 4 * Math.PI * 2 + 0.7; spots.push([FIRE.x + Math.cos(a) * 6.4, FIRE.z + Math.sin(a) * 6.4, a]); }
+    for (const q of P.segs) { const L = Math.hypot(q.x1 - q.x0, q.z1 - q.z0); if (L < 7) continue; const nx = -(q.z1 - q.z0) / L, nz = (q.x1 - q.x0) / L, t = 0.62; spots.push([q.x0 + (q.x1 - q.x0) * t + nx * (q.r + 0.1), q.z0 + (q.z1 - q.z0) * t + nz * (q.r + 0.1), Math.atan2(nz, nx)]); }
+    const lit = []; for (const [x, z, a] of spots) {
+      if (lit.length >= 10) break;
+      if (lit.some(l => Math.hypot(l[0] - x, l[1] - z) < 7) || w.col.solidAt(x, w.heightAt(x, z) + 1, z, 0.5)) continue;
       const lm = modelCopy(lvl >= 4 ? "town/lamp_4" : "town/lamp_1");
       if (!lm) { ensureModel(lvl >= 4 ? "town/lamp_4" : "town/lamp_1").then(() => { this.streetLvl = null; this.updateStreets(); }); break; }
-      lm.scene.position.set(x, w.heightAt(x, z), z); lm.scene.rotation.y = -a + Math.PI / 2;
+      lm.scene.position.set(x, w.heightAt(x, z), z); lm.scene.rotation.y = -a + Math.PI / 2; lit.push([x, z]);
       g.add(lm.scene);
     }
     w.root.add(g); this.streets = g;
   }
+
+  // (whether a place is on the paving: no grass there)
+  isPaved(x, z) { return !!this.paving && PAVING.pavedAt(this.paving, x, z) < 0.25; }
 
   on(ev, f) { this.hooks.push([ev, f]); }
   emit(ev, x, y) { for (const [e, f] of this.hooks) if (e === ev) f(x, y); }

@@ -51,16 +51,17 @@ function showcaseTown(tier) {
   const t = G.town; if (!t) return;
   for (const b of t.S.buildings.filter(b => b.type !== "field")) { const g = t.vis.get(b); if (g) { G.world.root.remove(g); if (g.userData.col) g.userData.col.disabled = true; } }
   t.S.buildings = t.S.buildings.filter(b => b.type === "field");
+  // (a town as towns grew: a crooked high street through the market square, two lanes off it, the houses shoulder to
+  //  shoulder along them with their doors on the street; the church, the hall and the market about the square)
+  const ways = [[[-1, 0.15], [0.10, 0.0]], [[1, -0.1], [-0.14, 0.0]], [[0.25, 1], [0.0, 0.2]], [[-0.2, -1], [0.0, -0.16]]].map(([d, bend]) => { const l = Math.hypot(...d); return u => [FIRE.x + d[0] / l * u + bend[1] * u * u / 14 - d[1] / l * bend[0] * u * u / 8, FIRE.z + d[1] / l * u + d[0] / l * bend[0] * u * u / 8]; });
+  const rnd = k => { const q = Math.sin(k * 127.1 + 11.7) * 43758.5453; return q - Math.floor(q); };
+  const spotFor = (type, k) => { const D = BUILDINGS[type].d || 4, W = BUILDINGS[type].w || 4, civic = /townhall|church|market|well/.test(type);
+    for (let u = civic ? 8 : 9; u < 36; u += 0.5) for (let n = 0; n < ways.length * 2; n++) { const w = ways[(n + k) % ways.length], sd = n < ways.length ? 1 : -1, [x0, z0] = w(u), [x1, z1] = w(u + 0.6), l = Math.hypot(x1 - x0, z1 - z0), nx = -(z1 - z0) / l * sd, nz = (x1 - x0) / l * sd, off = 2.5 + D / 2 + rnd(k) * 0.5;
+      const x = x0 + nx * off, z = z0 + nz * off, ry = Math.atan2(-nx, -nz) + (rnd(k + 40) - 0.5) * 0.12; if (t.fits(type, x, z, ry)) return { x, z, ry }; }
+    return null; };
   let i = 0;
   for (const type of TOWN_PLAN) {
-    let spot = null;
-    for (let r = 9; r < 34 && !spot; r += 0.6) for (let a = i * 0.9; a < i * 0.9 + 6.28 && !spot; a += 0.17) {
-      const x = FIRE.x + Math.cos(a) * r, z = FIRE.z + Math.sin(a) * r;
-      // face the square
-      const ry = Math.atan2(FIRE.x - x, FIRE.z - z);
-      if (t.fits(type, x, z, ry)) spot = { x, z, ry };
-    }
-    i++;
+    const spot = spotFor(type, i); i++;
     if (!spot) continue;
     const def = BUILDINGS[type];
     const b = { type, x: spot.x, z: spot.z, ry: spot.ry, logs: def.cost, got: { ...(def.mats || {}) }, done: true, tier: Math.min(tier, type === "well" && tier === 2 ? 2 : tier) };
@@ -247,12 +248,12 @@ export const SHOTS = {
   town2: {
     secs: 5,
     async stage() { await chapter(14, {}, TOWNSAVE(), 2); await preloadTown(2); showcaseTown(2); setAtmo("afternoon"); rig.run(2); },
-    cam: (t, c) => { const a = 2.55 + t * 0.35; rig.look(c, [FIRE.x + Math.cos(a) * 36, gy(FIRE.x, FIRE.z) + 19, FIRE.z + Math.sin(a) * 30], [FIRE.x, gy(FIRE.x, FIRE.z) + 3, FIRE.z], 50); },
+    cam: (t, c) => { const a = 2.55 + t * 0.35; rig.look(c, [FIRE.x + Math.cos(a) * 42, gy(FIRE.x, FIRE.z) + 27, FIRE.z + Math.sin(a) * 36], [FIRE.x, gy(FIRE.x, FIRE.z) + 2, FIRE.z], 50); },
   },
   town3: {
     secs: 5,
     async stage() { await chapter(14, {}, TOWNSAVE(), 2); await preloadTown(3); showcaseTown(3); setAtmo("evening"); rig.run(2); },
-    cam: (t, c) => { const a = 2.9 + t * 0.35; rig.look(c, [FIRE.x + Math.cos(a) * 36, gy(FIRE.x, FIRE.z) + 14, FIRE.z + Math.sin(a) * 28], [FIRE.x, gy(FIRE.x, FIRE.z) + 4, FIRE.z], 50); },
+    cam: (t, c) => { const a = 2.9 + t * 0.35; rig.look(c, [FIRE.x + Math.cos(a) * 44, gy(FIRE.x, FIRE.z) + 30, FIRE.z + Math.sin(a) * 38], [FIRE.x, gy(FIRE.x, FIRE.z) + 1, FIRE.z], 50); },
   },
   city: {
     secs: 7,

@@ -99,8 +99,13 @@ const CLOTH_GLSL = `
   { float rf = aCloth.y * ${R}.0; int r0 = min(int(floor(rf)), ${R}), r1 = min(r0 + 1, ${R}); float fr = rf - float(r0);
     float sf = aCloth.x * ${S}.0; int s0 = int(floor(sf)) % ${S}, s1 = (s0 + 1) % ${S}; float fs = fract(sf);
     vec3 d0 = mix(uClothD[r0 * ${S} + s0], uClothD[r0 * ${S} + s1], fs), d1 = mix(uClothD[r1 * ${S} + s0], uClothD[r1 * ${S} + s1], fs);
-    transformed += mix(d0, d1, fr); }`;
-const CLOTH_DECL = `attribute vec2 aCloth; uniform vec3 uClothD[${N}];`;
+    transformed += mix(d0, d1, fr);
+    // (and the cloth itself kept off the legs, every thread of it: the net's points stand a hand apart, and between them
+    //  a knee put forward came through the front of a coat)
+    float lk = smoothstep(0.02, 0.16, aCloth.y);
+    if (lk > 0.0 && uClothL[0].w > 0.0) for (int k = 0; k < 4; k++) { vec4 A = uClothL[k * 2], B = uClothL[k * 2 + 1]; vec3 ab = B.xyz - A.xyz; float u = clamp(dot(transformed - A.xyz, ab) / max(1e-5, dot(ab, ab)), 0.0, 1.0);
+      vec3 q = transformed - A.xyz - ab * u; float l = length(q), r = mix(A.w, B.w, u) + uClothO; if (l < r && l > 1e-4) transformed += q * ((r - l) * 0.72 / l * lk); } }`;   // (most of the way: a pocket's flap stays outside its pocket)
+const CLOTH_DECL = `attribute vec2 aCloth; uniform vec3 uClothD[${N}]; uniform vec4 uClothL[8]; uniform float uClothO;`;
 // (each cloth material's own original, without the cloth: kept apart from userData, which a copy turns to plain JSON)
 const CLOTH_SRC = new WeakMap();
 export const clothSrcOf = m => CLOTH_SRC.get(m);
@@ -114,7 +119,7 @@ function clothMaterial(src, uni) {
   if (src.userData.detail) addDetail(m, src.userData.detail);
   inheritHooks(src, m);
   addHook(m, sh => {
-    sh.uniforms.uClothD = uni;
+    sh.uniforms.uClothD = uni; sh.uniforms.uClothL = uni.legs; sh.uniforms.uClothO = uni.over;
     sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\n" + CLOTH_DECL).replace("#include <skinning_vertex>", "#include <skinning_vertex>" + CLOTH_GLSL);
   }, "cloth");
   return m;
@@ -123,7 +128,7 @@ function clothMaterial(src, uni) {
 function clothDepth(uni) {
   const d = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
   d.onBeforeCompile = sh => {
-    sh.uniforms.uClothD = uni;
+    sh.uniforms.uClothD = uni; sh.uniforms.uClothL = uni.legs; sh.uniforms.uClothO = uni.over;
     sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\n" + CLOTH_DECL).replace("#include <skinning_vertex>", "#include <skinning_vertex>" + CLOTH_GLSL);
   };
   d.customProgramCacheKey = () => "clothdepth" + N;
@@ -131,26 +136,29 @@ function clothDepth(uni) {
 }
 // (as one flat array of numbers, not N vectors: three hands that to the GPU as it is, where vectors it copied out into
 //  one each time a piece was drawn — every man's coat, in the shadow too, every frame)
-const newUni = () => ({ value: new Float32Array(N * 3) });
+const newUni = (over = 0) => ({ value: new Float32Array(N * 3), legs: { value: new Float32Array(32) }, over: { value: over } });
 
 // put cloth on a person: their model's scene, as made for them (see useModel)
 export function attachCloth(P, scene) {
   const meshes = [];
-  scene.traverse(o => { if (o.isSkinnedMesh && o.material && !Array.isArray(o.material) && PARTS.test(o.material.name || "")) meshes.push(o); });
+  scene.traverse(o => { if (o.isSkinnedMesh && o.material && !Array.isArray(o.material) && (PARTS.test(o.material.name || "") || o.userData.made === 2 && /_(sash|metal)$/.test(o.material.name || "") && !/_b$/.test(o.name))) meshes.push(o); });
+  // (a coat's buttons and the ends of a sash go with the coat; the coat first, the net is hung from it)
+  const trim = o => /_(sash|metal)$/.test(o.material.name); meshes.sort((a, b) => trim(a) - trim(b)); if (meshes.length && trim(meshes[0])) return null;
   if (!meshes.length) return null;
   const bones = meshes[0].skeleton.bones, bi = n => bones.findIndex(b => b.name === n);
   const hipI = bi("hips"); if (hipI < 0) return null;
-  const B = n => bones[bi(n)];
+  const B = n => bones[bi(n)] || bones[bi(n.replace(".", ""))];   // (the loader takes the dots out of their names: for want of this the legs were never found, and pushed nothing)
   const hips = bones[hipI], legs = [["thigh.L", "shin.L"], ["shin.L", "foot.L"], ["thigh.R", "shin.R"], ["shin.R", "foot.R"]].map(([a, b]) => [B(a), B(b)]).filter(([a, b]) => a && b);
   const legSet = new Set(bones.map((b, i) => /^(thigh|shin)/.test(b.name) ? i : -1).filter(i => i >= 0));
   const armSet = new Set(bones.map((b, i) => /^(shoulder|upper_arm|forearm|hand)/.test(b.name) ? i : -1).filter(i => i >= 0));
   // (where the hips are in the shape's own space at rest)
   const hipRest = new THREE.Vector3().setFromMatrixPosition(_m.copy(meshes[0].skeleton.boneInverses[hipI]).invert().premultiply(new THREE.Matrix4().copy(meshes[0].bindMatrix).invert()));
   // (only what hangs below the waist: a coat's body above it, sleeves and all, is left as it was)
-  const hanging = meshes.filter(o => { o.geometry.computeBoundingBox(); return o.geometry.boundingBox.min.y < hipRest.y - 0.25; });
+  const hanging = meshes.filter(o => { o.geometry.computeBoundingBox(); return o.geometry.boundingBox.min.y < hipRest.y - (trim(o) ? 0.02 : 0.25); });
+  if (hanging.every(trim)) return null;
   if (!hanging.length) return null;
-  const top = hipRest.y + 0.02, lo = Math.min(...hanging.map(o => o.geometry.boundingBox.min.y));
-  const C = { P, hips, legs, spine: B("spine"), parts: [], frame: -1, t: 0, pts: null };
+  const top = hipRest.y + 0.02, lo = Math.min(...hanging.filter(o => !trim(o)).map(o => o.geometry.boundingBox.min.y));
+  const C = { P, slim: meshes.some(o => /_skirt$/.test(o.material.name)), hips, legs, spine: B("spine"), parts: [], frame: -1, t: 0, pts: null };
   const geos = [];
   for (const o of hanging) {
     // (the flowing shape a copy of the model's, made once and shared by everyone wearing it)
@@ -159,14 +167,15 @@ export function attachCloth(P, scene) {
     if (!g) { g = g0.clone(); g.userData = { clothSrc: g0 }; g0.userData.clothGeo = g; }
     o.geometry = g; geos.push(g);
     const info = prepare(g, top, lo, hipRest.x, hipRest.z, armSet);
+    if (/_metal$/.test(o.material.name) && !info.own) { info.own = true; const q = g.attributes.position; for (let i = 0; i < q.count; i++) if (Math.abs(q.getX(i)) < 0.036 && q.getY(i) > 0.8) info.at[i * 2 + 1] = 0; }   // (a waistcoat's buttons: the waistcoat's)
     reweight(info, hipI, legSet);
-    const uni = newUni();
+    const uni = newUni(/_apron$/.test(o.material.name) ? 0.014 : /_sash$/.test(o.material.name) ? 0.012 : /_metal$/.test(o.material.name) ? 0.003 : 0);
     o.material = clothMaterial(o.material, uni); o.customDepthMaterial = clothDepth(uni);
     C.parts.push({ o, uni }); SIM_OF.set(o, C);
     o.onBeforeRender = renderer => step(C, renderer.info.render.frame);
   }
   // (the net at rest: worked out once for each model, from all its hanging pieces together)
-  C.rest = geos[0].userData.clothNet ??= restNet(geos, top, lo, hipRest.x, hipRest.z);
+  C.rest = geos[0].userData.clothNet ??= restNet(geos.filter((g, i) => !trim(hanging[i])), top, lo, hipRest.x, hipRest.z);
   C.hipRest = hipRest;
   // (how it hangs: as made, but never drawn in going down — the shapes as made bellied out over the knees and tucked in
   //  at the hem, so every skirt and apron stood like a jar; cloth falls straight from the widest of hips and knees, or
@@ -267,7 +276,7 @@ function step(C, frame) {
   // (the ground once, under the hips: under one person it's as good as flat — looked up for every point of the net, six
   //  times over, it was most of the cost)
   const g0 = gy ? gy(pelvis.x, pelvis.z) + 0.02 : null;
-  const LR = 0.082 * scale, BR = 0.122 * scale, pull = (1 - Math.pow(0.18, dt)) * keep * keep;
+  const LR = [0.112 * scale, 0.082 * scale], BR = 0.122 * scale, pull = (1 - Math.pow(0.18, dt)) * keep * keep;
   const minR = (0.45 + 0.43 * keep) / 1.06;
   // (and the things about him — a bench, a table, a barrel, a wall, a trunk: the cloth that meets one is pushed aside by it)
   const col = Gw && Gw.world && Gw.world.col, objs = col && col.near ? [...col.near(pelvis.x, pelvis.z, 1)].filter(o => !o.disabled && o.y1 > (g0 ?? pelvis.y - 1) - 0.1 && o.y0 < pelvis.y) : [];
@@ -301,7 +310,7 @@ function step(C, frame) {
     }
     for (let r = 1; r <= R; r++) for (let s = 0; s < S; s++) {
       const p = P[id(r, s)];
-      for (const [a, b] of legs) outOf(p, a, b, LR);
+      for (let k = 0; k < legs.length; k++) outOf(p, legs[k][0], legs[k][1], LR[k & 1]);   // (the thigh in its breeches, fuller than the shin)
       outOf(p, pelvis, chest, BR);
       // (sitting — on a bench, a log, in the saddle — the seat under him: cloth over it rests on it and falls from its edge)
       if (seat && Math.hypot(p.x - pelvis.x, p.z - pelvis.z) < 0.3 * scale && p.y < seat) p.y = seat;
@@ -313,7 +322,9 @@ function step(C, frame) {
   for (const part of C.parts) {
     const o = part.o;
     _n3.setFromMatrix4(_T.copy(o.matrixWorld).invert());
-    const U = part.uni.value, d = _d3;
+    const U = part.uni.value, d = _d3, LU = part.uni.legs.value;
+    // (the legs as the piece has them: knee-breeches full at the thigh, a boot or a stocking below)
+    for (let k = 0; k < legs.length && k < 4; k++) for (let e = 0; e < 2; e++) { d.copy(legs[k][e]).applyMatrix4(_T); const i = (k * 2 + e) * 4; LU[i] = d.x; LU[i + 1] = d.y; LU[i + 2] = d.z; LU[i + 3] = C.slim ? [0.108, 0.09, 0.086, 0.058][(k & 1) * 2 + e] : [0.128, 0.113, 0.106, 0.066][(k & 1) * 2 + e]; }
     for (let i = 0; i < N; i++) { d.subVectors(P[i], T[i]); if (d.lengthSq() > 1.44) d.setLength(1.2); d.applyMatrix3(_n3).toArray(U, i * 3); }
   }
 }
