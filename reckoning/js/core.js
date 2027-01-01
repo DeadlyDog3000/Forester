@@ -603,7 +603,9 @@ export function addDetail(material, { scale = 1, amount = 0.22, grain = 0.5, gro
           } else if (s == 0 && dWeather > 0.5) {
             // (sawn and hewn timber: split along its grain, boards side by side, gone grey where the weather's at it)
             vec3 fn = normalize(vDNormal), fT = normalize(cross(vec3(0.0, 1.0, 0.0), fn) + vec3(1e-4, 0.0, 0.0)), fB = cross(fn, fT);
-            vec2 q = abs(fn.y) > 0.9 ? vDWorld.zx : vec2(dot(vDWorld, fT), dot(vDWorld, fB)), gx = dFdx(q), gy = dFdy(q); if (abs(fn.y) > 0.9) { fT = vec3(0.0, 0.0, 1.0); fB = vec3(1.0, 0.0, 0.0); }
+            // (your cabin stands a little turned: its floor and its boards lie along it, not along the map)
+            vec2 cy = dRoof.w > 0.5 && distance(vDReal.xz, dRoof.xy) < 4.6 ? vec2(sin(dRoof.z), cos(dRoof.z)) : vec2(0.0, 1.0); vec3 ya = vec3(cy.x, 0.0, cy.y), xa = vec3(cy.y, 0.0, -cy.x);
+            vec2 q = abs(fn.y) > 0.9 ? vec2(dot(vDWorld, ya), dot(vDWorld, xa)) : vec2(dot(vDWorld, fT), dot(vDWorld, fB)), gx = dFdx(q), gy = dFdy(q); if (abs(fn.y) > 0.9) { fT = ya; fB = xa; }
             vec4 L = dWLay(4.0, q, gx, gy, 0.72); vec2 nr = dWNr(4.0, q, gx, gy, 0.72);
             float outK = 1.0 - dIndoor, lm = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)), age = smoothstep(0.35, 0.7, dFbm(vDWorld * 0.6 + 2.0));
             vec3 c = mix(diffuseColor.rgb, vec3(lm) * vec3(1.12, 1.0, 0.86) + vec3(0.02, 0.017, 0.013), outK * (0.32 + 0.3 * age)); c = max(c, vec3(0.05, 0.042, 0.034) * outK * step(0.012, lm));
