@@ -8,6 +8,7 @@
 
 import "./keys.js";   // (first: your own keys turned into the game's before anything else hears them)
 import { SHADOW_SOFT } from "./aaa.js";   // (the finer light: soft shadows, light through leaves)
+import { tickSky } from "./skyair.js";   // (the clouds)
 import { Motes } from "./motes.js";   // (dust in the sunlight)
 import { crowdFaces } from "./face.js";   // (real faces: sets FACE.fit and FACE.person in models.js; crowdFaces, the crowd's near the eye)
 import { THREE, renderer, camera, clamp, lerp, angDiff, makeSky, flicker, MAT, AUTO_FULL, noSnow, RELIEF, RIM, INDOOR_K, TIME_UNI, addDetail, ownGrain, NOTCH_M, NOTCH_P, FLAMES, ENVK, FIREDAY, WET, SKYLIT, SKYENV, setSkyEnv, CANOPY } from "./core.js";
@@ -347,7 +348,7 @@ function applyAtmo(a00) {
   const u = sky.material.uniforms;
   u.top.value.copy(a.top); u.mid.value.copy(a.mid); u.bottom.value.copy(a.bot);
   u.sunDir.value.copy(G.sunDir); u.sunCol.value.copy(a.sunC).multiplyScalar(Math.min(1, a.sunI / 2));
-  sky.userData.stars.material.opacity = a.stars;
+  u.starK.value = a.stars; sky.userData.stars.visible = a.stars > 0.01; u.haze.value.copy(a.fog);
   // (the moon: out with the stars, behind the cloud; full every eighth day, waxing and waning between)
   u.moonK.value = clamp(a.stars * 1.2, 0, 1) * (1 - Math.min(1, (G.cloud || 0) * 1.3));
   // (the clouds: a fair day's scatter, thickening with the weather; lit by the day, near black by night)
@@ -3275,7 +3276,9 @@ export function frame(dt, skipRender) {
   // (hard shadows, the cheaper kind, are only redrawn every other frame)
   if (G.shadowEvery > 1) renderer.shadowMap.needsUpdate = (G.frameN = (G.frameN || 0) + 1) % G.shadowEvery === 0;
   if (!skipRender) {
-    if (!SKYENV.tex || (G.envN = (G.envN || 0) + 1) % 30 === 0) updateSkyEnv();
+    // (the clouds first: a little more of their map, then — every half-second, or when the hour has jumped — the sky as things see it)
+    const u = sky.material.uniforms, leapt = tickSky(renderer, { sun: G.sunDir || u.sunDir.value, cover: u.cloudK.value, t: u.cloudT.value, fine: !(G.settings && (G.settings.quality === "performance" || G.settings.quality === "balanced")) });
+    if (!SKYENV.tex || leapt || (G.envN = (G.envN || 0) + 1) % 30 === 0) updateSkyEnv();
     // (the mirror, when it's drawn, has just worked out the place of everything in the scene: the frame itself doesn't
     //  go through all of it again straight after — in a battle, sixteen thousand things)
     // (one made a frame — all of them while a new place is still settling, before its first look round: see warmViews)

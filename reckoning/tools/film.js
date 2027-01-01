@@ -747,4 +747,4 @@ export const film = {
     return n;
   },
 };
-window.film = film; window.__lines = lines;
+window.film = film; window.__SHOTS = SHOTS; window.__lines = lines;
