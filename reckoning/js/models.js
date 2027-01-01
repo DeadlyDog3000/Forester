@@ -2970,14 +2970,14 @@ export const TREE = {
   // (the old solid shapes, for what is drawn without a cut-out leaf — ferns' fronds and hedges built into one mesh)
   coneSolid: spruceTierGeo(),
   blobSolid: leafClumpGeo(2, 0.22),
-  trunkMat: addDetail(new THREE.MeshStandardMaterial({ color: 0x6a4e3a, roughness: 0.96, vertexColors: true }), { scale: 3, amount: 0.32, grain: 1.0, surface: "bark" }),
+  trunkMat: addDetail(new THREE.MeshStandardMaterial({ color: 0x64503f, roughness: 0.96, vertexColors: true }), { scale: 3, amount: 0.32, grain: 1.0, surface: "bark" }),
   birchMat: addDetail(new THREE.MeshStandardMaterial({ color: 0xe4e0d4, roughness: 0.86, vertexColors: true }), { scale: 2.2, amount: 0.5, grain: 0.3, surface: "bark" }),
-  spruceMat: addDetail(new THREE.MeshStandardMaterial({ map: BOUGHS, alphaTest: 0.42, alphaToCoverage: true, side: THREE.DoubleSide, color: 0x38543a, roughness: 0.86, vertexColors: true }), { scale: 2.5, amount: 0.22, grain: 0.65, surface: "none", seeThrough: 3.6, rim: false, cards: true }),
-  pineMat: addDetail(new THREE.MeshStandardMaterial({ map: BOUGHS, alphaTest: 0.42, alphaToCoverage: true, side: THREE.DoubleSide, color: 0x4f6b42, roughness: 0.88, vertexColors: true }), { scale: 2.5, amount: 0.22, grain: 0.65, surface: "none", seeThrough: 3.6, rim: false, cards: true }),
-  leafMat: addDetail(new THREE.MeshStandardMaterial({ map: BOUGHS, alphaTest: 0.42, alphaToCoverage: true, side: THREE.DoubleSide, color: 0x6f8f45, roughness: 0.84, vertexColors: true }), { scale: 2.5, amount: 0.22, grain: 0.65, surface: "none", seeThrough: 3.6, rim: false, cards: true }),
+  spruceMat: addDetail(new THREE.MeshStandardMaterial({ map: BOUGHS, alphaTest: 0.42, alphaToCoverage: true, side: THREE.DoubleSide, color: 0x3a4a2e, roughness: 0.86, vertexColors: true }), { scale: 2.5, amount: 0.22, grain: 0.65, surface: "none", seeThrough: 3.6, rim: false, cards: true }),
+  pineMat: addDetail(new THREE.MeshStandardMaterial({ map: BOUGHS, alphaTest: 0.42, alphaToCoverage: true, side: THREE.DoubleSide, color: 0x4b5e38, roughness: 0.88, vertexColors: true }), { scale: 2.5, amount: 0.22, grain: 0.65, surface: "none", seeThrough: 3.6, rim: false, cards: true }),
+  leafMat: addDetail(new THREE.MeshStandardMaterial({ map: BOUGHS, alphaTest: 0.42, alphaToCoverage: true, side: THREE.DoubleSide, color: 0x5f7038, roughness: 0.84, vertexColors: true }), { scale: 2.5, amount: 0.22, grain: 0.65, surface: "none", seeThrough: 3.6, rim: false, cards: true }),
   // (the trees of the other biomes: the broadleaf oak, the savanna's acacia, the rain forest's giants, the palm, desert scrub)
   frond: frondGeo(),
-  oakMat: addDetail(new THREE.MeshStandardMaterial({ map: BOUGHS, alphaTest: 0.42, alphaToCoverage: true, side: THREE.DoubleSide, color: 0x55743a, roughness: 0.86, vertexColors: true }), { scale: 2.5, amount: 0.24, grain: 0.65, surface: "none", seeThrough: 3.6, rim: false, cards: true }),
+  oakMat: addDetail(new THREE.MeshStandardMaterial({ map: BOUGHS, alphaTest: 0.42, alphaToCoverage: true, side: THREE.DoubleSide, color: 0x506632, roughness: 0.86, vertexColors: true }), { scale: 2.5, amount: 0.24, grain: 0.65, surface: "none", seeThrough: 3.6, rim: false, cards: true }),
   acaciaMat: addDetail(new THREE.MeshStandardMaterial({ map: BOUGHS, alphaTest: 0.42, alphaToCoverage: true, side: THREE.DoubleSide, color: 0x7a8640, roughness: 0.9, vertexColors: true }), { scale: 2.5, amount: 0.22, grain: 0.6, surface: "none", seeThrough: 3.6, rim: false, cards: true }),
   jungleMat: addDetail(new THREE.MeshStandardMaterial({ map: BOUGHS, alphaTest: 0.42, alphaToCoverage: true, side: THREE.DoubleSide, color: 0x3a6630, roughness: 0.85, vertexColors: true }), { scale: 2.5, amount: 0.22, grain: 0.6, surface: "none", seeThrough: 3.6, rim: false, cards: true }),
   scrubMat: addDetail(new THREE.MeshStandardMaterial({ map: BOUGHS, alphaTest: 0.42, alphaToCoverage: true, side: THREE.DoubleSide, color: 0x7c8256, roughness: 0.95, vertexColors: true }), { scale: 2.5, amount: 0.25, grain: 0.6, surface: "none", rim: false, cards: true }),
@@ -3106,6 +3106,7 @@ export function forestInstances(list, far = false) {
   // (each tree: its bole, and then the one whole crown of its kind — see trees.js — and the crown's limbs, a unit high,
   //  stood on the same foot, turned and leant with it and grown to its height)
   // bole: [how thick, how far up (of its height), lean]
+  const SPRUCE_BARK = new THREE.Color(0.56, 0.58, 0.62), WHITE = new THREE.Color(1, 1, 1);
   const crowns = [], BOLE = { spruce: [1.1, 0.55, 0.03], pine: [1.0, 0.62, 0.04], birch: [0.5, 0.58, 0.02], oak: [1.45, 0.34, 0.04], acacia: [0.65, 0.46, 0.05], jungle: [1.35, 0.7, 0.02], scrub: null };
   let bi = 0;
   for (const kind in BOLE) {
@@ -3123,6 +3124,8 @@ export function forestInstances(list, far = false) {
         if (B) {
           const m = kind === "birch" ? birchTr : trunks, k = kind === "birch" ? bi++ : ti++;
           dummy.scale.set(B[0], t.h * B[1], B[0]); dummy.updateMatrix(); sway(m, k, t); m.setMatrixAt(k, dummy.matrix); t.slots.push([m, k]);
+          // (a spruce's bark grey and dark, a pine's red)
+          if (m === trunks) m.setColorAt(k, kind === "spruce" ? SPRUCE_BARK : WHITE);
         }
         // (a little wider or slimmer than its fellows)
         const w = t.h * (1 + Math.sin(seed * 1.9) * 0.09); dummy.scale.set(w, t.h, w); dummy.updateMatrix();

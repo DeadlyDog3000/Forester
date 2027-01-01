@@ -7,6 +7,7 @@
 
 import { THREE, rockGeo, mergeGeos, Builder, Collision, MAT, mat, rng, prismGeo, makeFlame, TAU, clamp, addDetail, SNOW, ROOFED, ROOFSIZE, ownGrainAll, fadeLimbs, skyLit, camera } from "./core.js";
 import { WorldBase, G } from "./engine.js";
+import { BOUGHS, bushGeo } from "./trees.js";
 import { P, forestInstances, makeSpruce, TREE, FOL, modelCopy, ensureModel, SWAY, swayGeo, addSway, realPart, realMany, makeLogs, brackenPart } from "./models.js";
 import { grassTexture } from "./hamburg.js";
 import { INK, TREEC, TOWN, tree, road, label, seen, oreIcon, caveIcon, relief } from "./map.js";
@@ -158,8 +159,8 @@ export class Woods extends WorldBase {
     // dark bare earth and old leaves, laid in slow drifts, a little grassier out in the clearing
     const geo = tg.toNonIndexed(); tg.dispose();
     const pos = geo.attributes.position, colors = new Float32Array(pos.count * 3);
-    const PAL = { litter: new THREE.Color(0x4b3e31), leaf: new THREE.Color(0x845e3a), moss: new THREE.Color(0x3f5624), earth: new THREE.Color(0x30261c), grass: new THREE.Color(0x627c32), road: new THREE.Color(0x7c6446),
-      fern: new THREE.Color(0x345422), dry: new THREE.Color(0x8c8044), stone: new THREE.Color(0x6c695f) };
+    const PAL = { litter: new THREE.Color(0x4b3e31), leaf: new THREE.Color(0x6a4c31), moss: new THREE.Color(0x3f5624), earth: new THREE.Color(0x30261c), grass: new THREE.Color(0x566a2e), road: new THREE.Color(0x7c6446),
+      fern: new THREE.Color(0x345422), dry: new THREE.Color(0x6f6a3a), stone: new THREE.Color(0x6c695f) };
     const hash = (x, z) => { const h = Math.sin(x * 127.1 + z * 311.7) * 43758.5453; return h - Math.floor(h); };
     const vn = (x, z) => { const i = Math.floor(x), j = Math.floor(z), fx = x - i, fz = z - j, u = fx * fx * (3 - 2 * fx), v = fz * fz * (3 - 2 * fz);
       return (hash(i, j) * (1 - u) + hash(i + 1, j) * u) * (1 - v) + (hash(i, j + 1) * (1 - u) + hash(i + 1, j + 1) * u) * v; };
@@ -360,19 +361,19 @@ export class Woods extends WorldBase {
       for (const q of logs) { const L = 2 * q.s, cx = Math.cos(q.ry), sz = -Math.sin(q.ry); for (let k = -1; k <= 1; k++) this.col.addCircle(q.x + cx * L * k * 0.66, q.z + sz * L * k * 0.66, 0.5 * q.s, q.y + 1); }
     }
     {
-      const leafM = this.shrubLeaf = new THREE.MeshStandardMaterial({ roughness: 1, map: FOL.leaf, alphaTest: 0.42, alphaToCoverage: true, side: THREE.DoubleSide, vertexColors: true }); addDetail(leafM, { scale: 2, amount: 0.18, grain: 0.5, surface: "needles", rim: false, cards: true }); addSway(leafM);
+      const leafM = this.shrubLeaf = new THREE.MeshStandardMaterial({ roughness: 1, map: BOUGHS, alphaTest: 0.42, alphaToCoverage: true, side: THREE.DoubleSide, vertexColors: true }); addDetail(leafM, { scale: 2, amount: 0.18, grain: 0.5, surface: "none", rim: false, cards: true }); addSway(leafM);
       const bushes = shrubs.filter(q => q.kind === "bush"), ferns = shrubs.filter(q => q.kind === "fern");
       // (real ones, scanned: a bush of the woods, a fern — or the built clumps if those can't be had)
       // (Poly Haven's shrubs are the dry country's — sparse and twiggy, out of South Africa — not a European wood's dense
       //  green bushes: those stay as they're built)
       // (and the ferns bracken, drawn: the scanned fern was a hothouse one, and read as a jungle's floor)
       const RB = null, RF = brackenPart() || realPart("fern", true);
-      const bm = RB ? new THREE.InstancedMesh(swayGeo(RB.geo, bushes.length), RB.mat, bushes.length) : new THREE.InstancedMesh(swayGeo(TREE.blob, bushes.length), leafM, bushes.length);
+      const bm = RB ? new THREE.InstancedMesh(swayGeo(RB.geo, bushes.length), RB.mat, bushes.length) : new THREE.InstancedMesh(swayGeo(bushGeo(), bushes.length), leafM, bushes.length);
       const fm = RF ? null : new THREE.InstancedMesh(swayGeo(TREE.coneSolid, ferns.length * 5), leafM, ferns.length * 5);
       // (a bush stirs in the wind, and a fern frond more)
       const sw = (m, i, q, h) => m.geometry.attributes.aSway.array.set([q.y - 0.05, h, (q.x * 0.71 + q.z * 0.43) % 6.283], i * 3);
       const d = new THREE.Object3D(), c = new THREE.Color();
-      bushes.forEach((q, n) => { sw(bm, n, q, 1.6); d.position.set(q.x, RB ? q.y - 0.05 : q.y + 0.3, q.z); d.rotation.set(0, q.ry, 0); if (RB) d.scale.set(q.sx * 0.65, q.sy * 1.2, q.sz * 0.65); else d.scale.set(q.sx, q.sy, q.sz); d.updateMatrix(); bm.setMatrixAt(n, d.matrix); bm.setColorAt(n, RB ? c.setHSL(0.25 + (q.sx - 1) * 0.05, 0.25, 0.42 + (q.sy - 0.6) * 0.3) : c.set(q.col)); q.slots = [[bm, n]]; });
+      bushes.forEach((q, n) => { sw(bm, n, q, 1.6); d.position.set(q.x, RB ? q.y - 0.05 : q.y + 0.3, q.z); d.rotation.set(0, q.ry, 0); if (RB) d.scale.set(q.sx * 0.65, q.sy * 1.2, q.sz * 0.65); else d.scale.set(q.sx, q.sy, q.sz); d.updateMatrix(); bm.setMatrixAt(n, d.matrix); bm.setColorAt(n, RB ? c.setHSL(0.25 + (q.sx - 1) * 0.05, 0.25, 0.42 + (q.sy - 0.6) * 0.3) : c.set(q.col).multiplyScalar(1.7)); q.slots = [[bm, n]]; });
       let fi = 0;
       // (the scanned ferns made in squares of eighty yards, each its own, as the nettles are: drawn the length of the road
       //  from anywhere on it, they were half a million facets; those far off or behind you now aren't drawn. A clump cut
@@ -2129,8 +2130,8 @@ export class Woods extends WorldBase {
         } });
       this.bushes.push(bush); i++;
     }
-    { const m = new THREE.InstancedMesh(swayGeo(TREE.blob, leaves.length), this.shrubLeaf, leaves.length), d = new THREE.Object3D(), c = new THREE.Color();
-      leaves.forEach((q, n) => { m.geometry.attributes.aSway.array.set([q.y - 0.2, 1.2, (q.x * 0.71 + q.z * 0.43) % 6.283], n * 3); d.position.set(q.x, q.y, q.z); d.rotation.set(0, q.ry, 0); d.scale.set(q.sx, q.sy, q.sz); d.updateMatrix(); m.setMatrixAt(n, d.matrix); m.setColorAt(n, c.set(q.col)); });
+    { const m = new THREE.InstancedMesh(swayGeo(bushGeo(), leaves.length), this.shrubLeaf, leaves.length), d = new THREE.Object3D(), c = new THREE.Color();
+      leaves.forEach((q, n) => { m.geometry.attributes.aSway.array.set([q.y - 0.2, 1.2, (q.x * 0.71 + q.z * 0.43) % 6.283], n * 3); d.position.set(q.x, q.y, q.z); d.rotation.set(0, q.ry, 0); d.scale.set(q.sx, q.sy, q.sz); d.updateMatrix(); m.setMatrixAt(n, d.matrix); m.setColorAt(n, c.set(q.col).multiplyScalar(1.7)); });
       m.castShadow = false; m.receiveShadow = true; m.computeBoundingSphere(); this.root.add(m); }
     // (the fruit comes back on its own time, and goes in the winter)
     this.bushTick = () => { const off = bare(); for (const b of this.bushes) b.fruit.visible = G.time >= b.ripeAt && !off; };
@@ -2250,7 +2251,7 @@ export class Woods extends WorldBase {
       const k = yd < 4 ? 0 : yd < 5 ? yd - 4 : yd < 6 ? 1 + (yd - 5) : 2;
       if (Math.abs((this._leafK ?? -1) - k) > 0.01) {
         this._leafK = k;
-        const g = new THREE.Color(0x6a8a40), gold = new THREE.Color(0xc89a30), rust = new THREE.Color(0x8a5a2a);
+        const g = new THREE.Color(0x5c6e36), gold = new THREE.Color(0xc89a30), rust = new THREE.Color(0x8a5a2a);
         const c = k <= 1 ? g.clone().lerp(gold, k) : gold.clone().lerp(rust, Math.min(1, k - 1));
         TREE.leafMat.color.copy(c);
         // (bare in winter: the clumps of leaves gone from the birches, and back in spring)
@@ -2291,7 +2292,7 @@ export class Woods extends WorldBase {
     if ((G.treeNear ?? 55) > 0) {
       if (!this.grass && !this._grassLoading) { this._grassLoading = true; import("./grass.js").then(m => { this.grass = new m.Grass(this); }); }
       if (this.grass) this.grass.update(dt);
-    } else if (this.grass) this.grass.mesh.visible = false;
+    } else if (this.grass) this.grass.hide();
     const under = this.sheltered();
     if (this.winPane) this.winPane.visible = MAT.lit.emissiveIntensity > 0.5 && !under;
     if (this.flakes) this.flakes.visible = this.flakeFall > 0 && !under;

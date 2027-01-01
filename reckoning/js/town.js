@@ -17,7 +17,7 @@
 import { FOLEY } from "./foley.js";
 import { ambitionsTick } from "./ambitions.js";
 import { axeBonus, skillK, ITEM, digMul, buildMul } from "./body.js";
-import { THREE, Builder, MAT, mat, clamp, TAU, groundTexture, prismGeo, rng, addDetail, camera, makeFlame, footingOf } from "./core.js";
+import { THREE, Builder, MAT, mat, clamp, TAU, groundTexture, cobbled, prismGeo, rng, addDetail, camera, makeFlame, footingOf } from "./core.js";
 import { G, Actor, sfxEngine } from "./engine.js";
 import { UI } from "./ui.js";
 import { AUDIO } from "./audio.js";
@@ -1750,8 +1750,7 @@ export class Town {
     geo.computeVertexNormals();
     // the texture repeats every few metres, in world terms
     const uv = geo.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, pos.getX(i) / 3.2, pos.getZ(i) / 3.2);
-    const tex = groundTexture("cobbles", 1);
-    const m = new THREE.MeshStandardMaterial({ map: tex, roughness: lvl >= 4 ? 0.7 : 0.95, color: lvl >= 4 ? 0x8a8a8e : 0xcfc8bc, polygonOffset: true, polygonOffsetFactor: -2 });
+    const m = cobbled(new THREE.MeshStandardMaterial({ roughness: 0.95, color: lvl >= 4 ? 0x7c7a78 : 0x8f877a, polygonOffset: true, polygonOffsetFactor: -2 }), { wet: 0.4, mud: lvl >= 4 ? 0.2 : 0.5 });
     const disc = new THREE.Mesh(geo, m); disc.position.set(FIRE.x, 0, FIRE.z); disc.receiveShadow = true;
     g.add(disc);
     // street lamps round the square, once it is a city

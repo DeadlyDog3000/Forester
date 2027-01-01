@@ -44,7 +44,20 @@ const vtx = `
     gl_Position = projectionMatrix * mvPosition;
     #include <fog_vertex>
   }`;
+// the wind's ripples: the slopes of a hundred small waves running mostly one way, each its own length, summed once into a
+// square that repeats; the surface is that at three sizes, drifting — far off its own smaller copies smooth it to a sheen
+const RIPPLE = (() => {
+  const S = 256, h = new Float32Array(S * S * 2), d = new Uint8Array(S * S * 4); let sd = 1683; const r = () => (sd = (sd * 16807) % 2147483647) / 2147483647;
+  for (let w = 0; w < 110; w++) {
+    const k = 2 + Math.floor(Math.pow(r(), 1.6) * 34), a = (r() + r() + r() - 1.5) * 1.5, kx = Math.round(Math.cos(a) * k), ky = Math.round(Math.sin(a) * k), l = Math.hypot(kx, ky) || 1, A = Math.pow(l, -0.72), ph = r() * 6.2832;
+    for (let y = 0, i = 0; y < S; y++) for (let x = 0; x < S; x++, i += 2) { const c = Math.cos((kx * x + ky * y) / S * 6.2832 + ph), v = A * (c > 0 ? c * c * 1.25 - 0.3 : c * 0.75); h[i] += v * kx / l; h[i + 1] += v * ky / l; }
+  }
+  let m = 0; for (const v of h) m += v * v; m = Math.sqrt(m / h.length);
+  for (let i = 0; i < S * S; i++) { for (let q = 0; q < 2; q++) d[i * 4 + q] = Math.max(0, Math.min(255, 128 + h[i * 2 + q] / m * 38)); d[i * 4 + 3] = 255; }
+  const t = new THREE.DataTexture(d, S, S); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 8; t.needsUpdate = true; return t;
+})();
 const frag = `
+  uniform sampler2D uRip;
   uniform float uT, uWind, uRain, uIce, uSwell;
   uniform sampler2D uRefl; uniform mat4 uReflMat; uniform float uReflOn;
   uniform vec3 uDeep, uZenith, uHorizon, uSunDir, uSunCol, uTrees; uniform float uFlow;
@@ -61,10 +74,12 @@ const frag = `
     //  into a smooth sheen in the distance — and rings where the rain falls
     float dist = length(cameraPosition - vW);
     float w = (0.025 + uWind * 0.06) * uSwell * 1.6;
-    vec2 wd = normalize(vec2(0.96, 0.28)), q1 = p * 0.85 + wd * uT * 0.45, q2 = p * 2.6 + wd * uT * 0.9 + vec2(13.1, 7.7);
-    float e = 0.15, n1 = wNoise(q1), n2 = wNoise(q2);
-    vec2 g = (vec2(wNoise(q1 + vec2(e, 0.0)) - n1, wNoise(q1 + vec2(0.0, e)) - n1) / e * (1.0 - smoothstep(25.0, 140.0, dist))
-           + vec2(wNoise(q2 + vec2(e, 0.0)) - n2, wNoise(q2 + vec2(0.0, e)) - n2) / e * 0.45 * (1.0 - smoothstep(8.0, 45.0, dist))) * w;
+    float n1 = wNoise(p * 0.85 + vec2(uT * 0.43, uT * 0.12)), n2 = wNoise(p * 2.6 + vec2(uT * 0.86, uT * 0.25));
+    // (gusts: here the water's ruffled, there it lies smoother)
+    float gust = 0.55 + 0.9 * smoothstep(0.25, 0.8, wNoise(p * 0.045 + vec2(uT * 0.03, 0.0)) * 0.65 + wNoise(p * 0.16 - vec2(uT * 0.05, 0.0)) * 0.35);
+    vec2 g = ((texture2D(uRip, p * 0.061 + vec2(-uT * 0.011, uT * 0.003)).rg - 0.502) * 0.7
+            + (texture2D(uRip, mat2(0.921, 0.389, -0.389, 0.921) * p * 0.19 + vec2(-uT * 0.027, 0.3)).rg - 0.502) * 0.8
+            + (texture2D(uRip, mat2(0.878, -0.479, 0.479, 0.878) * p * 0.61 + vec2(-uT * 0.06, uT * 0.014)).rg - 0.502) * 0.85) * (w * 5.2 * gust);
     g += vec2(sin(p.x * 9.0 + p.y * 4.0 + uT * 5.0), cos(p.y * 8.0 - p.x * 5.0 + uT * 4.3)) * uRain * 0.035;
     // (running water: ripples carried downstream, v along the stream, u across it)
     float fl = 0.0;
@@ -88,8 +103,9 @@ const frag = `
     //  and the swell: the scene drawn upside down about the surface, see reflectWater)
     if (uReflOn > 0.5) {
       vec4 rc = uReflMat * vec4(vW, 1.0);
-      vec2 ruv = rc.xy / rc.w + vec2(n.x, n.z) * (0.05 / (1.0 + dist * 0.015));
-      vec3 rcol = texture2D(uRefl, clamp(ruv, vec2(0.002), vec2(0.998))).rgb;
+      // (pulled out long toward you, as a ruffled surface does to whatever stands over it)
+      vec2 ro = vec2(n.x * 0.5, abs(n.z) * 0.5 + n.z) * (0.11 / (1.0 + dist * 0.02)), ruv = rc.xy / rc.w + ro;
+      vec3 rcol = texture2D(uRefl, clamp(ruv, vec2(0.002), vec2(0.998))).rgb * 0.4 + texture2D(uRefl, clamp(ruv + vec2(ro.y * 0.25, 0.012), vec2(0.002), vec2(0.998))).rgb * 0.34 + texture2D(uRefl, clamp(ruv + vec2(-ro.y * 0.2, 0.03), vec2(0.002), vec2(0.998))).rgb * 0.26;
       float edge = smoothstep(0.0, 0.06, min(min(ruv.x, 1.0 - ruv.x), min(ruv.y, 1.0 - ruv.y)));
       sky = mix(sky, rcol, edge * uReflOn);
     }
@@ -197,7 +213,7 @@ export class WaterMat {
       uSunDir: { value: new THREE.Vector3(0.4, 0.6, 0.3) }, uSunCol: { value: new THREE.Color(1, 1, 1) }, uTrees: { value: new THREE.Color() },
       uRefl: { value: null }, uReflMat: { value: new THREE.Matrix4() }, uReflOn: { value: 0 },
       uDepthOn: { value: 0 }, uBed: { value: new THREE.Color(0.11, 0.09, 0.06) },
-      uBlood: BLOOD.uni.uBlood, uBloodBox: BLOOD.uni.uBloodBox, uBloodOn: BLOOD.uni.uBloodOn,
+      uRip: { value: RIPPLE }, uBlood: BLOOD.uni.uBlood, uBloodBox: BLOOD.uni.uBloodBox, uBloodOn: BLOOD.uni.uBloodOn,
     };
     this.mat = new THREE.ShaderMaterial({ vertexShader: vtx, fragmentShader: frag, uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, {}]), fog: true });
     Object.assign(this.mat.uniforms, this.uni);

@@ -8,12 +8,13 @@
 // the wind with the trees, and lies under the snow in winter. Only the ground
 // near you has it; as you walk, it is laid again round where you are.
 
-import { THREE, SNOW, clamp } from "./core.js";
+import { THREE, SNOW, clamp, camera } from "./core.js";
 import { addSway, swayGeo } from "./models.js";
 import { G } from "./engine.js";
 import { CLEARING, CABIN, FIRE, STACK, BLOCK, pondK } from "./woods.js";
 import { BUILDINGS } from "./town.js";
 import { translucent, parting, PUSH } from "./aaa.js";
+import { Cover } from "./cover.js";
 
 let R = 26, STEP = 0.38, MAX = 16000;
 // (on Ultra a thicker sward, further out: a tuft every 30 cm rather than 38, and out to 32 m — set as a world is built)
@@ -52,6 +53,8 @@ function tuftGeo() {
   const n = g.attributes.normal; for (let i = 0; i < n.count; i++) n.setXYZ(i, 0, 1, 0);
   return g;
 }
+// (the grass of brown ground, litter and dry drifts: a dull olive, not the litter's own brown)
+const OLIVE = new THREE.Color(0x6a7038);
 const hash = (i, j, k) => { const h = Math.sin(i * 127.1 + j * 311.7 + k * 74.7) * 43758.5453; return h - Math.floor(h); };
 
 export class Grass {
@@ -85,9 +88,16 @@ export class Grass {
     this.flowers.frustumCulled = false; this.flowers.count = 0; this.flowers.castShadow = false; this.flowers.receiveShadow = true;
     w.root.add(this.flowers);
     this.cx = Infinity; this.cz = Infinity; this.t = 0; this.snowAt = -1;
+    // (what grows among and beyond the blades: tussocks, bilberry, ferns, twigs — cover.js)
+    if (!w.grassAt) { w.clearing = CLEARING; w.pondK = pondK; w.coverSpots = () => [[FIRE.x, FIRE.z, 3.4], [STACK.x, STACK.z, 2.2], [BLOCK.x, BLOCK.z, 1.6]]; w.coverRects = () => w.cabinUp || w.cabin ? [[CABIN.x, CABIN.z, Math.cos(CABIN.ry), Math.sin(CABIN.ry), 3.3, 3.9]] : []; }
+    this.cover = new Cover(w);
   }
+  hide() { this.mesh.visible = this.flowers.visible = false; this.cover.show(false); }
   update(dt) {
-    const p = G.player && G.player.pos; if (!p) return;
+    const me = G.player && G.player.pos; if (!me) return;
+    // (round you, or round where the picture's taken from when that's somewhere else)
+    const cam = camera.position, p = cam && Math.hypot(cam.x - me.x, cam.z - me.z) > 14 ? cam : me;
+    this.cover.update(dt, cam || me);
     const snow = SNOW.value;
     // (under the snow there is none to see; and none down in the cave)
     this.mesh.visible = snow < 0.55 && !(this.w.cave && this.w.cave.inside);
@@ -95,7 +105,7 @@ export class Grass {
     this.flowers.visible = false;
     if (!this.mesh.visible) return;
     // (who the grass gives way to: you, then whoever is nearest you, out to 20 m)
-    { const P = PUSH.value; P[0].set(p.x, p.z, 0.6, G.player.mounted || G.player.inBoat ? 0 : 1);
+    { const P = PUSH.value; P[0].set(me.x, me.z, 0.6, G.player.mounted || G.player.inBoat ? 0 : 1);
       const near = []; for (const a of this.w.actors || []) { const q = a && a.pos; if (!q || a === G.player) continue; const d = (q.x - p.x) ** 2 + (q.z - p.z) ** 2; if (d < 400) near.push([d, q]); }
       near.sort((x, y) => x[0] - y[0]);
       for (let i = 1; i < 4; i++) { const n = near[i - 1]; if (n) P[i].set(n[1].x, n[1].z, 0.55, 1); else P[i].w = 0; } }
@@ -105,7 +115,7 @@ export class Grass {
     //  (while some of what's round you is still to be worked out — see rebuild — a few milliseconds more of it each frame,
     //  and laid again every so often as it comes, and once it's all done)
     else if (this.pending) {
-      const ci = Math.round(this.cx / STEP), cj = Math.round(this.cz / STEP), until = performance.now() + 5, cache = this.cache;
+      const ci = Math.round(this.cx / STEP), cj = Math.round(this.cz / STEP), until = performance.now() + (window.__manual ? 1e4 : 5), cache = this.cache;
       let left = false;
       for (const [di, dj] of Grass.OFFS) { const i = ci + di, j = cj + dj; if (cache.get(i * 100003 + j) !== undefined) continue; if (performance.now() > until) { left = true; break; } this.cell(i, j); }
       this.warmN = (this.warmN | 0) + 1;
@@ -127,7 +137,7 @@ export class Grass {
       if (dens > 0 && hash(i, j, 3) <= dens * 1.4) {
         const c = new THREE.Color(); w.groundColour(x, z, c);
         c.multiplyScalar(1.05 + hash(i, j, 7) * 0.2);
-        if (c.r > c.g * 0.95) c.lerp(new THREE.Color(0xb0a160), 0.4);
+        if (c.r > c.g * 0.95) c.lerp(OLIVE, 0.62);
         q = { x, z, y: w.heightAt(x, z), sc: 0.22 + hash(i, j, 4) * 0.2, sy: 0.8 + hash(i, j, 6) * 0.6, ry: hash(i, j, 5) * 6.283, ph: (x * 0.9 + z * 0.7) % 6.283, c, open: dens > 0.55 };
       }
       cache.set(k, q);
@@ -150,11 +160,11 @@ export class Grass {
       // (the road's distance, from a coarser grid of its own: it is the slow part)
       const rk = Math.floor(x) * 100003 + Math.floor(z), rc = this.roadC || (this.roadC = new Map());
       let dr = rc.get(rk); if (dr === undefined) { dr = w.anyRoadDist ? w.anyRoadDist(Math.floor(x) + 0.5, Math.floor(z) + 0.5).d : 99; rc.set(rk, dr); }
-      if (dr > 3.4 && hash(i, j, 3) <= dens * (dr < 6 ? 1.4 : 1)) {
+      if (dr > 1.9 && hash(i, j, 3) <= dens * (dr < 3.4 ? 0.5 : dr < 6 ? 1.4 : 1)) {
         const c = new THREE.Color();
         w.groundColour ? w.groundColour(x, z, c) : c.set(0x6c7f38);
         c.multiplyScalar(1.05 + hash(i, j, 7) * 0.2);
-        if (c.r > c.g * 0.95) c.lerp(new THREE.Color(0xb0a160), 0.4);
+        if (c.r > c.g * 0.95) c.lerp(OLIVE, 0.62);
         q = { x, z, y: w.heightAt(x, z), sc: 0.22 + hash(i, j, 4) * 0.2, sy: 0.8 + hash(i, j, 6) * 0.6, ry: hash(i, j, 5) * 6.283, ph: (x * 0.9 + z * 0.7) % 6.283, c, open: dc < CLEARING.r + 4 || field > 0.5 || (pk > 1.1 && pk < 1.9) || !!(bq && bq.d > bq.w + 0.4 && bq.d < bq.w + 2.2) };
       }
     }
@@ -182,7 +192,7 @@ export class Grass {
     //  somewhere fresh — a chapter's start — it was all of eighteen thousand spots at once, a third of a second's halt.
     //  The rest grows in over the next frames, out from your feet)
     const OFFS = (Grass.OFFS && Grass.OFFS.step === STEP) ? Grass.OFFS : (Grass.OFFS = Object.assign((() => { const n2 = Math.ceil(R / STEP) + 1, L = []; for (let a = -n2; a <= n2; a++) for (let b = -n2; b <= n2; b++) if (Math.hypot(a, b) * STEP <= R + STEP * 1.5) L.push([a, b, Math.hypot(a, b)]); return L.sort((p, q) => p[2] - q[2]); })(), { step: STEP }));
-    const ci = Math.round(cx / STEP), cj = Math.round(cz / STEP), cache = this.cache || (this.cache = new Map()), until = performance.now() + 5;
+    const ci = Math.round(cx / STEP), cj = Math.round(cz / STEP), cache = this.cache || (this.cache = new Map()), until = performance.now() + (window.__manual ? 1e4 : 5);
     this.pending = false;
     // (the year in the sward: fresh and bright in spring, going over in late summer, straw-coloured through autumn)
     const yd = town ? ((town.day % 8) + 8) % 8 : 2, autumn = [0, 0, 0.06, 0.2, 0.42, 0.6, 0.65, 0.65][yd], fresh = yd < 2 ? 0.14 : 0;

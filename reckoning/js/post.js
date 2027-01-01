@@ -247,14 +247,14 @@ const finalM = new THREE.ShaderMaterial({
       // the light warmed, a touch
       c *= mix(vec3(1.0), vec3(1.03, 1.0, 0.96), smoothstep(0.45, 1.0, l));
       // a little more colour where there is colour
-      c = mix(vec3(l), c, 1.08);
+      c = mix(vec3(l), c, 0.98);
       // the film's grade: a gentle S through the middle tones (deeper shade, fuller light, the middle kept where it was),
       // the shade leaning a hair cool and the light a hair warm — the look of a graded picture, not a raw one
       if (grade > 0.0) {
         vec3 sc = c * c * (3.0 - 2.0 * c);
-        c = mix(c, mix(c, sc, 0.24), grade);
+        c = mix(c, sc, 0.36 * grade);
         float lg = dot(c, vec3(0.2126, 0.7152, 0.0722));
-        c *= mix(vec3(1.0), mix(vec3(0.965, 0.995, 1.04), vec3(1.035, 1.0, 0.955), smoothstep(0.15, 0.75, lg)), grade);
+        c *= mix(vec3(1.0), mix(vec3(0.985, 1.0, 1.018), vec3(1.03, 1.0, 0.96), smoothstep(0.15, 0.75, lg)), grade);
       }
       c = toSRGB(clamp(c, 0.0, 1.0));
       // the deepest shade lifted a little and cooled, as it looks on screen: shade, not a hole in the picture

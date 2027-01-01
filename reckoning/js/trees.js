@@ -20,36 +20,42 @@ const rng = seed => { let s = seed >>> 0; const r = () => { s |= 0; s = s + 0x6D
 const SQ = { spruce: [0, 0], pine: [1, 0], birch: [0, 1], oak: [1, 1] };
 // (the part of its square each bough fills: u from, to; v from, to; and where along v its stem comes in)
 const CUT = { spruce: [0, 1, 0.23, 0.76, 0.46], pine: [0, 0.9, 0.31, 0.77, 0.52], birch: [0, 0.92, 0.18, 0.82, 0.24], oak: [0, 0.9, 0.2, 0.9, 0.43] };
-export const BOUGHS = (() => {
+const leafPicture = (pic, mask, even) => {
   const t = new THREE.DataTexture(new Uint8Array([120, 120, 120, 0]), 1, 1); t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true;
   if (typeof document === "undefined") return t;
   const get = f => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = "art/tex/" + f + ".jpg"; });
   const read = i => { const c = document.createElement("canvas"); c.width = i.width; c.height = i.height; const g = c.getContext("2d", { willReadFrequently: true }); g.drawImage(i, 0, 0); return g.getImageData(0, 0, c.width, c.height).data; };
-  t.userData.ready = Promise.all([get("boughs"), get("boughs_a")]).then(([a, b]) => {
-    const S = a.width, H = S / 2, d = new Uint8Array(read(a)), m = read(b), n = S * S;
+  t.userData.ready = Promise.all([get(pic), get(mask)]).then(([a, b]) => {
+    const S = a.width, T = a.height, H = S / 2, d = new Uint8Array(read(a)), m = read(b), n = S * T;
     for (let i = 0; i < n; i++) d[i * 4 + 3] = m[i * 4];
-    for (let q = 0; q < 4; q++) {
+    if (even) for (let q = 0; q < 4; q++) {
       const x0 = (q & 1) * H, y0 = (q >> 1) * H, s = [0, 0, 0]; let w = 0;
       for (let y = y0; y < y0 + H; y += 3) for (let x = x0; x < x0 + H; x += 3) { const i = (y * S + x) * 4; if (d[i + 3] > 128) { s[0] += d[i]; s[1] += d[i + 1]; s[2] += d[i + 2]; w++; } }
       const k = s.map(v => 158 / Math.max(1, v / w));
-      for (let y = y0; y < y0 + H; y++) for (let x = x0, i = (y * S + x) * 4; x < x0 + H; x++, i += 4) for (let c = 0; c < 3; c++) d[i + c] = Math.min(255, d[i + c] * k[c]);
+      for (let y = y0; y < y0 + H; y++) for (let x = x0, i = (y * S + x) * 4; x < x0 + H; x++, i += 4) {
+        // (the bare wood in it left dark: brightened as the needles are, every stem was a pale line through the crown)
+        const wood = d[i] > d[i + 1] * 1.06 ? 0.42 : 1; for (let c = 0; c < 3; c++) d[i + c] = Math.min(255, d[i + c] * k[c] * wood);
+      }
     }
     const cover = (p, k) => { let c = 0; for (let i = 3; i < p.length; i += 4) if (p[i] * k > 107) c++; return c / (p.length / 4); };
-    const full = cover(d, 1), mips = [{ data: d, width: S, height: S }];
-    for (let p = d, s = S; s > 1; s >>= 1) {
-      const h = s >> 1, o = new Uint8Array(h * h * 4);
-      for (let y = 0; y < h; y++) for (let x = 0; x < h; x++) {
-        const i = (y * 2 * s + x * 2) * 4, j = i + s * 4, e = (y * h + x) * 4;
+    const full = cover(d, 1), mips = [{ data: d, width: S, height: T }];
+    for (let p = d, s = S, t2 = T; s > 1; s >>= 1, t2 >>= 1) {
+      const h = s >> 1, g = Math.max(1, t2 >> 1), o = new Uint8Array(h * g * 4);
+      for (let y = 0; y < g; y++) for (let x = 0; x < h; x++) {
+        const i = (y * 2 * s + x * 2) * 4, j = i + (t2 > 1 ? s * 4 : 0), e = (y * h + x) * 4;
         for (let c = 0; c < 4; c++) o[e + c] = (p[i + c] + p[i + 4 + c] + p[j + c] + p[j + 4 + c] + 2) >> 2;
       }
       p = o;
-      const out = o.slice(); if (h > 4) { let lo = 0.5, hi = 5; for (let k = 0; k < 9; k++) { const mid = (lo + hi) / 2; if (cover(o, mid) < full) lo = mid; else hi = mid; } for (let i = 3; i < out.length; i += 4) out[i] = Math.min(255, out[i] * hi); }
-      mips.push({ data: out, width: h, height: h });
+      const out = o.slice(); if (g > 2) { let lo = 0.5, hi = 5; for (let k = 0; k < 9; k++) { const mid = (lo + hi) / 2; if (cover(o, mid) < full) lo = mid; else hi = mid; } for (let i = 3; i < out.length; i += 4) out[i] = Math.min(255, out[i] * hi); }
+      mips.push({ data: out, width: h, height: g });
     }
     t.dispose(); t.image = mips[0]; t.mipmaps = mips; t.generateMipmaps = false; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.anisotropy = 8; t.needsUpdate = true;
   }).catch(e => console.warn("Reckoning: the trees' boughs couldn't be read", e));
   return t;
-})();
+};
+export const BOUGHS = leafPicture("boughs", "boughs_a", true);
+// (what grows low on the ground: tools/make_plants.py; its own colours kept)
+export const PLANTS = leafPicture("plants", "plants_a", false);
 
 // ---- a tree being built ----
 class Grow {
@@ -95,21 +101,21 @@ const out = (az, el) => new V(Math.cos(az) * Math.cos(el), Math.sin(el), Math.si
 // the Norway spruce. full: how wide it is; far: the plainer one, for the distance
 function spruce(seed, full, far) {
   const r = rng(seed), L = new Grow(), W = new Grow(); L.mid.set(0, 0.3, 0); L.up = 0.45;
-  const N = far ? 8 : 17, lo = 0.08;
+  const N = far ? 9 : 20, lo = 0.07;
   for (let i = 0; i < N; i++) {
-    const t = i / (N - 1), y = lo + (0.95 - lo) * Math.pow(t, 0.92), reach = full * (0.235 * Math.pow(1 - y, 0.82) + 0.018) * (t < 0.12 ? 0.86 + t : 1);
-    const m = far ? 5 : t < 0.75 ? 6 : 5, a0 = i * 2.4 + r() * 0.5, el = -0.42 + 0.95 * Math.pow(y, 1.3);
+    const t = i / (N - 1), y = lo + (0.95 - lo) * Math.pow(t, 0.92), reach = full * (0.225 * Math.pow(1 - y, 0.9) + 0.014) * (t < 0.12 ? 0.86 + t : 1) * (i % 2 ? 1 : 0.86);
+    const m = far ? 5 : t < 0.75 ? 6 : 5, a0 = i * 2.4 + r() * 0.5, el = -0.3 + 0.95 * Math.pow(y, 1.5);
     for (let k = 0; k < m; k++) {
-      const az = a0 + k / m * TAU + r.in(-0.2, 0.2), R = reach * r.in(0.78, 1.14), yy = y + r.in(-0.018, 0.018), d = out(az, el + r.in(-0.1, 0.1)), at = new V(0, yy, 0);
-      const droop = 0.24 * (1 - y) + 0.03, k1 = (0.82 + 0.3 * y) * r.in(0.88, 1.1);
+      const az = a0 + k / m * TAU + r.in(-0.2, 0.2), R = reach * r.in(0.72, 1.18), yy = y + r.in(-0.028, 0.028), d = out(az, el + r.in(-0.1, 0.1)), at = new V(0, yy, 0);
+      const droop = 0.46 * (1 - y) + 0.03, k1 = (0.82 + 0.3 * y) * r.in(0.88, 1.1);
       if (far) { L.bough("spruce", at, d, R * 1.06, R * 1.12, { droop, roll: (k % 2 ? 0.55 : -0.55) + r.in(-0.15, 0.15), k0: 0.42, k1, n: 1 }); continue; }
       L.bough("spruce", at, d, R, R * 0.92, { droop, roll: r.in(-0.3, 0.3), k0: 0.34, k1, n: 2, flip: r() < 0.5 });
       // (and the curtain of twigs hanging under it)
-      if (t < 0.9) L.bough("spruce", at, d, R * 0.96, R * 0.62, { droop: droop + 0.05, roll: Math.PI / 2 + r.in(-0.5, 0.5), k0: 0.28, k1: k1 * 0.86, n: 2, flip: r() < 0.5 });
+      if (t < 0.9) L.bough("spruce", at, d, R * 0.96, R * 0.74, { droop: droop + 0.1, roll: Math.PI / 2 + r.in(-0.5, 0.5), k0: 0.28, k1: k1 * 0.86, n: 2, flip: r() < 0.5 });
     }
   }
   for (let k = 0; k < (far ? 2 : 3); k++) { const az = k * (far ? 1.57 : 1.05) + 0.4; L.bough("spruce", new V(0, 0.885, 0), new V(0, 1, 0), 0.125, 0.055, { roll: az, k0: 0.8, k1: 1.15, n: 1 }); }
-  W.pole([new V(0, 0.42, 0), new V(0, 0.72, 0), new V(0, 0.97, 0)], 0.0105, 0.0018, 6, 0.8);
+  W.pole([new V(0, 0.42, 0), new V(0, 0.72, 0), new V(0, 0.97, 0)], 0.0085, 0.0016, 6, 0.34);
   return [L.geo(), W.geo()];
 }
 // the Scots pine: a long bare trunk, its crown high, broken and flat-topped, held out on crooked limbs
@@ -177,7 +183,8 @@ function broad(seed, { cy, rx, ry, fork, arms = 7, n = 88, s = 0.165, flat = 0 }
 // a bush: no trunk, leaf to the ground; a unit across
 function bush(seed) {
   const r = rng(seed), L = new Grow(); L.mid.set(0, -0.5, 0); L.up = 0.4;
-  for (let i = 0; i < 40; i++) { const a = i * 2.4, el = r.in(0.05, 1.45), d = out(a + r.in(-0.3, 0.3), el), at = new V(Math.cos(a) * r.in(0, 0.45), r.in(-0.75, 0.15), Math.sin(a) * r.in(0, 0.45)), S = r.in(0.62, 0.92); L.bough(i % 3 ? "oak" : "birch", at, d, S, S * 0.78, { roll: r.in(-1.4, 1.4), droop: 0.16, k0: 0.4, k1: r.in(0.85, 1.12), n: 1 }); }
+  // (a body of leaf right through, close and rounded, each spray small beside the whole)
+  for (let i = 0; i < 84; i++) { const a = i * 2.4, el = r.in(-0.1, 1.5), q = r.in(0.28, 0.66), d = out(a + r.in(-0.4, 0.4), el), at = new V(Math.cos(a) * Math.cos(el) * q, -0.62 + Math.max(0, Math.sin(el)) * q * 1.35, Math.sin(a) * Math.cos(el) * q), S = r.in(0.36, 0.54); L.bough("birch", at, d, S, S * 0.84, { roll: r.in(-1.4, 1.4), droop: 0.14, k0: 0.3, k1: r.in(0.74, 1.12) * (0.72 + 0.36 * Math.max(0, Math.sin(el))), n: 1, flip: r() < 0.5 }); }
   return L.geo();
 }
 const made = new Map();

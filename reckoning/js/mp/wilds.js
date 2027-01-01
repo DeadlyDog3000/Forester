@@ -832,8 +832,8 @@ export class Wilds extends WorldBase {
     }
     if ((G.treeNear ?? 55) > 0) {
       if (!this.grass && !this._grassLoading) { this._grassLoading = true; import("../grass.js").then(m => { this.grass = new m.Grass(this); }).catch(() => {}); }
-      if (this.grass) { if (this.blds.size !== this._bldN) { this._bldN = this.blds.size; this.grass.t = 99; } this.grass.update(dt); }
-    } else if (this.grass) { this.grass.mesh.visible = false; this.grass.flowers.visible = false; }
+      if (this.grass) { if (this.blds.size !== this._bldN) { this._bldN = this.blds.size; this.grass.t = this.grass.cover.t = 99; } this.grass.update(dt); }
+    } else if (this.grass) this.grass.hide();
     if (!this.birds && !this._birdsLoading) { this._birdsLoading = true; import("../birds.js").then(m => { this.birds = new m.Birds(this); }).catch(() => {}); }
     if (this.birds) this.birds.update(dt);
   }

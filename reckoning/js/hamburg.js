@@ -8,7 +8,7 @@
 // the houses along them are generated, from a fixed seed, so it is the same
 // city every time.
 
-import { THREE, Builder, Collision, MAT, mat, rng, gableGeo, makeFlame, TAU, groundTexture, SNOW, camera, addDetail, addHook } from "./core.js";
+import { THREE, Builder, Collision, MAT, mat, rng, gableGeo, makeFlame, TAU, groundTexture, cobbled, SNOW, camera, addDetail, addHook } from "./core.js";
 import { WorldBase, G } from "./engine.js";
 import { P, makeShip, makeScroll, modelCopy } from "./models.js";
 import { AUDIO } from "./audio.js";
@@ -181,6 +181,58 @@ function row(b, r, x0, z0, x1, z1, facades, win, lit, cols) {
         }
       }
     }
+    // ---- the house's bones: a timber house stands in its frame — posts either side of every window, rails at sill and
+    // lintel, braces at the corners, the gable tied with collars — and a roof has its bargeboards, its ridge of half-round
+    // tiles and, on some, a dormer (worked out from the house's own place, so the street's own run of chances is as it was)
+    {
+      const hq = k => { const v = Math.sin(cx * 12.9898 + cz * 78.233 + k * 37.719) * 43758.5453; return v - Math.floor(v); };
+      // a beam on the face f (±1: across the depth), from (x0, y0) to (x1, y1) along it
+      const beam = (f, x0, y0, x1, y1, t = 0.14, out = 0.045, col = TIMBER, off = 0) => {
+        const l = Math.hypot(x1 - x0, y1 - y0), a = Math.atan2(y1 - y0, x1 - x0), mx = (x0 + x1) / 2, fo = f * (D / 2 + out + off);
+        b.add(BOXG, col, alongX ? cx + mx : cx + fo, (y0 + y1) / 2, alongX ? cz + fo : cz + mx, 0, ry, alongX ? a : -a, l, t, 0.09);
+      };
+      const floors = Math.max(2, Math.floor((h - 0.6) / 3)), nw = Math.max(1, Math.floor((bw - 0.6) / 1.7)), cw = bw / nw;
+      for (const f of [-1, 1]) {
+        if (!brick) {
+          for (let fl = 0; fl <= floors; fl++) {
+            const y = 1.7 + fl * 3, lo = fl * 3 + 0.2, hi = Math.min(h, fl * 3 + 3.2); if (lo + 0.5 > h) break;
+            const seen = facades.includes(f), k0 = hq(fl * 3 + (f > 0 ? 1 : 2));
+            for (let i = 0; i < nw; i++) { const lx = (i - (nw - 1) / 2) * cw; if (fl === 0 && i === Math.floor(nw / 2)) { beam(f, lx - 0.66, lo, lx - 0.66, hi); beam(f, lx + 0.66, lo, lx + 0.66, hi); continue; }
+              beam(f, lx - 0.57, lo, lx - 0.57, hi, 0.13); beam(f, lx + 0.57, lo, lx + 0.57, hi, 0.13); if (!seen) beam(f, lx, lo, lx, hi, 0.12); }
+            if (fl > 0) for (const q of [lo, y - 0.76, y + 0.78]) if (q + 0.1 < h) beam(f, -bw / 2, q, bw / 2, q, 0.12, 0.04);
+            // (the corner braces, from the corner post's foot up to the beam, or from its head down)
+            const e = bw / 2 - 0.16, g2 = Math.max(0.25, e - ((nw - 1) / 2 * cw + 0.57)); if (g2 > 0.3 && hi - lo > 2.4) for (const sd of [-1, 1]) { if (k0 < 0.5) beam(f, sd * e, lo + 0.1, sd * (e - g2), y - 0.05, 0.13, 0.043); else beam(f, sd * e, hi - 0.1, sd * (e - g2), y + 0.1, 0.13, 0.043); }
+          }
+          // the gable: collars across it, a post either side of its window, struts out to the slopes
+          const at = y => (bw / 2) * (1 - (y - h) / roofH), gy = h + roofH * 0.3;
+          for (const y of [h + 0.12, gy - 0.58, gy + 0.62, h + roofH * 0.72]) { const e = at(y) - 0.12; if (e > 0.2) beam(f, -e, y, e, y, 0.15, 0.045); }
+          for (const sd of [-1, 1]) { beam(f, sd * 0.42, h, sd * 0.42, gy + 0.62, 0.12); const m = at(gy - 0.58) * 0.72; if (m > 0.8) beam(f, sd * m, h, sd * m, h + roofH * (1 - m / (bw / 2)) - 0.1, 0.12); if (m > 1.1) beam(f, sd * m, h + 0.1, sd * 0.5, gy - 0.58, 0.12, 0.04); }
+          beam(f, 0, gy + 0.62, 0, h + roofH * 0.95, 0.12);
+        }
+        // the bargeboards up the gable's edges, and the roof's tiles ending over them
+        for (const sd of [-1, 1]) beam(f, sd * (bw / 2 + 0.1), h - 0.05, 0, h + roofH + 0.02, 0.2, 0.02, brick ? 0x4a3a2e : TIMBER, 0.14);
+      }
+      // (an end wall onto a side street, framed the same)
+      if (!brick) for (const endSd of (s < 0.05 && s + w >= L - 0.1 ? [-1, 1] : s < 0.05 ? [-1] : s + w >= L - 0.1 ? [1] : [])) {
+        const n = Math.max(2, Math.round(D / 1.35)), eo = endSd * (bw / 2 + 0.045);
+        const side = (u, y0, v, y1, t = 0.14) => { const l = Math.hypot(v - u, y1 - y0), a = Math.atan2(y1 - y0, v - u), m = (u + v) / 2; b.add(BOXG, TIMBER, alongX ? cx + eo : cx + m, (y0 + y1) / 2, alongX ? cz + m : cz + eo, 0, alongX ? Math.PI / 2 : 0, alongX ? -a : a, l, t, 0.09); };
+        for (let i = 1; i < n; i++) { const u = -D / 2 + D * i / n; if (Math.abs(u) < 0.5 && h > 6.8) { side(u, 0.56, u, 4.4); side(u, 5.75, u, h); } else side(u, 0.56, u, h); }
+        for (const y of [1.75, 4.45, 7.6, 9.1, 10.6]) if (y + 0.4 < h) side(-D / 2, y, D / 2, y, 0.12);
+        for (const q of [-1, 1]) for (const y of [3.3, 6.3]) if (y + 2.6 < h) side(q * (D / 2 - 0.1), y, q * (D / 2 - D / n + 0.05), y + 2.4, 0.13);
+      }
+      // the ridge: half-round tiles end to end
+      { const m = Math.round((D + 0.5) / 0.42); for (let i = 0; i < m; i++) { const u = (i + 0.5) / m * (D + 0.5) - (D + 0.5) / 2; rb.add(RIDGE, roof, alongX ? cx : cx + u, h + roofH + 0.1 + (i % 2) * 0.012, alongX ? cz + u : cz, 0, ry, 0, 0.17, 0.17, 0.44, 0.06); } }
+      // a dormer, with its own little roof and a window looking out over the street
+      if (hq(5) < 0.34 && roofH > 4 && bw > 5) {
+        for (const sd of [-1, 1]) { const ly = h + roofH * 0.34, off = (bw / 2) * (1 - 0.34) * sd, dz = (hq(6) - 0.5) * D * 0.4, X = (a, z) => alongX ? cx + a : cx + z, Z = (a, z) => alongX ? cz + z : cz + a;
+          wb.add(BOXG, wall, X(off - sd * 0.45, dz), ly + 0.45, Z(off - sd * 0.45, dz), 0, ry, 0, 1.3, 1.0, 1.1, 0.04);
+          (hq(7) < 0.4 ? lit : win).add(BOXG, hq(7) < 0.4 ? 0xffd9a0 : 0x1e232c, X(off + sd * 0.22, dz), ly + 0.5, Z(off + sd * 0.22, dz), 0, ry, 0, 0.05, 0.66, 0.56);
+          b.add(BOXG, TIMBER, X(off + sd * 0.23, dz), ly + 0.5, Z(off + sd * 0.23, dz), 0, ry, 0, 0.06, 0.66, 0.05); b.add(BOXG, TIMBER, X(off + sd * 0.23, dz), ly + 0.12, Z(off + sd * 0.23, dz), 0, ry, 0, 0.1, 0.08, 0.8); b.add(BOXG, TIMBER, X(off + sd * 0.23, dz), ly + 0.88, Z(off + sd * 0.23, dz), 0, ry, 0, 0.1, 0.08, 1.14);
+          for (const q of [-1, 1]) { b.add(BOXG, TIMBER, X(off + sd * 0.22, dz + q * 0.5), ly + 0.45, Z(off + sd * 0.22, dz + q * 0.5), 0, ry, 0, 0.08, 1.0, 0.1);
+            if (alongX) rb.add(BOXG, roof, X(off - sd * 0.5, dz + q * 0.33), ly + 1.18, Z(off - sd * 0.5, dz + q * 0.33), q * 0.72, 0, 0, 1.9, 0.09, 0.92, 0.06); else rb.add(BOXG, roof, X(off - sd * 0.5, dz + q * 0.33), ly + 1.18, Z(off - sd * 0.5, dz + q * 0.33), 0, 0, -q * 0.72, 0.92, 0.09, 1.9, 0.06); }
+          wb.add(gableGeo(1.1, 0.5, 0.1), wall, X(off + sd * 0.15, dz), ly + 0.94, Z(off + sd * 0.15, dz), 0, ry + Math.PI / 2, 0, 1, 1, 1, 0.04); }
+      }
+    }
     // a chimney stack on most of them, up through one slope near the ridge (its smoke is the town's evening)
     // (from the house's own place, not the street's random run, so the rest of the street is as it always was)
     { const hh = (q => q - Math.floor(q))(Math.sin(cx * 12.9898 + cz * 78.233) * 43758.5453);
@@ -277,6 +329,7 @@ function row(b, r, x0, z0, x1, z1, facades, win, lit, cols) {
   }
 }
 const BOXG = new THREE.BoxGeometry(1, 1, 1);
+const RIDGE = new THREE.CylinderGeometry(1, 1, 1, 8, 1, true, -Math.PI / 2, Math.PI).rotateX(-Math.PI / 2);
 
 // ---------------------------------------------------------------------------
 export class Hamburg extends WorldBase {
@@ -294,35 +347,12 @@ export class Hamburg extends WorldBase {
     // ---- ground ----
     // cobbles, real ones: a photographed street, about three and a half metres to a tile
     // the cobbles run from the quay's edge back to the wall; past the quay is the Elbe
-    const cob = groundTexture("cobbles", 1); cob.repeat.set(74, 58);
-    const ground = new THREE.Mesh(new THREE.PlaneGeometry(260, 201), new THREE.MeshStandardMaterial({ map: cob, roughness: 0.92, color: 0xc8c2b8 }));
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(260, 201), new THREE.MeshStandardMaterial({ roughness: 0.92, color: 0x8f877a }));
     ground.rotation.x = -Math.PI / 2; ground.position.set(0, 0, -45.6 + 100.5);
     ground.receiveShadow = true;
     // (a street of the 1680s is no clean one: mud trodden into the joints and lying in broad dark patches, puddles
     //  standing in the low places with the sky in them, straw and dung along the gutters)
-    addHook(ground.material, sh => {
-      sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vStW;").replace("#include <worldpos_vertex>", "#include <worldpos_vertex>\nvStW = (modelMatrix * vec4(transformed, 1.0)).xyz;");
-      sh.fragmentShader = sh.fragmentShader.replace("#include <common>", `#include <common>
-        varying vec3 vStW;
-        float stH(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
-        float stN(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(stH(i), stH(i + vec2(1, 0)), f.x), mix(stH(i + vec2(0, 1)), stH(i + vec2(1, 1)), f.x), f.y); }
-        float stF(vec2 p) { return stN(p) * 0.5 + stN(p * 2.1 + 3.0) * 0.3 + stN(p * 4.3 + 7.0) * 0.2; }`)
-        .replace("#include <color_fragment>", `#include <color_fragment>
-          float cobL = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));
-          float stMud = smoothstep(0.42, 0.7, stF(vStW.xz * 0.18)), stPud = smoothstep(0.64, 0.73, stF(vStW.xz * 0.11 + 13.0));
-          float quayWet = smoothstep(-39.0, -45.5, vStW.z);
-          diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.5, 0.44, 0.36) + vec3(0.03, 0.025, 0.015), stMud * 0.75);
-          diffuseColor.rgb *= 1.0 - stPud * 0.36 - quayWet * 0.18;
-          float stStraw = smoothstep(0.83, 0.9, stN(vStW.xz * 3.1)) * smoothstep(0.5, 0.75, stF(vStW.xz * 0.25 + 5.0));
-          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.42, 0.36, 0.2), stStraw * 0.6);`)
-        .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>
-          { vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), r1 = cross(sy, normal), r2 = cross(normal, sx);
-            float det = dot(sx, r1), bumpK = 0.022 * (1.0 - stPud * 0.85) * (1.0 - smoothstep(16.0, 40.0, length(vViewPosition)));
-            vec2 dh = vec2(dFdx(cobL), dFdy(cobL)) * bumpK;
-            if (abs(det) > 1e-6) normal = normalize(abs(det) * normal - sign(det) * (dh.x * r1 + dh.y * r2)); }`)
-        .replace("#include <roughnessmap_fragment>", `#include <roughnessmap_fragment>
-          roughnessFactor = mix(roughnessFactor, 0.11, clamp(stPud * 0.92 + quayWet * 0.35, 0.0, 0.92));`);
-    }, "street");
+    cobbled(ground.material, { wet: 0.75, mud: 0.7, quay: true });
     root.add(ground);
     // the marsh, outside the wall
     const marsh = new THREE.Mesh(new THREE.PlaneGeometry(400, 200), new THREE.MeshStandardMaterial({ map: groundTexture("meadow", 1), roughness: 1, color: 0xb8bca8 }));
@@ -333,7 +363,7 @@ export class Hamburg extends WorldBase {
     // ---- the harbour ----
     // the Elbe, wide as a sea here, out past the ships to the horizon
     // (the Elbe: grey-green and silty, holding the sky, the quays and the ships dark along it, a slow swell running)
-    this.wm = new WaterMat({ deep: [0.025, 0.048, 0.052], round: [0.05, 0.045, 0.04], swell: 1.8 });
+    this.wm = new WaterMat({ deep: [0.013, 0.019, 0.016], round: [0.05, 0.045, 0.04], swell: 1.8 });
     const wgeo = new THREE.PlaneGeometry(1400, 900, 110, 60);
     // harbour bathymetry: lapping foam & silty shallows right along the z = -46 stone quay (ly = -450 -> z = -46)
     this.wm.useDepth(wgeo, (lx, ly) => Math.max(0.06, (450 + ly) * 0.24));

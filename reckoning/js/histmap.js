@@ -18,7 +18,7 @@
 //   snow    the ground white
 //   things  what stands on it: [kind, u, v, ...]
 
-import { THREE, mat, groundTexture, addDetail } from "./core.js";
+import { THREE, mat, groundTexture, cobbled, addDetail } from "./core.js";
 import { makeHorse, modelCopy, TREE, FOL } from "./models.js";
 import { WATER } from "./mp/terrain.js";
 import { mergeGeometries } from "../lib/utils/BufferGeometryUtils.js";
@@ -774,7 +774,7 @@ export function buildThings(w, C, b, flip) {
         const cg = new THREE.BufferGeometry(); cg.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); cg.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2)); cg.setIndex(idx); cg.computeVertexNormals();
         // (whichever way the grid was laid, its faces up)
         if (cg.attributes.normal.getY(0) < 0) { cg.setIndex(idx.map((_, k) => idx[k - (k % 3) + [0, 2, 1][k % 3]])); cg.computeVertexNormals(); }
-        const cm = new THREE.MeshStandardMaterial({ map: groundTexture("cobbles", 1), roughness: 0.92, color: 0xb8b2a8, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+        const cm = cobbled(new THREE.MeshStandardMaterial({ roughness: 0.92, color: 0x8f877a, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), { wet: 0.3, mud: 0.6 });
         const cob = new THREE.Mesh(cg, cm); cob.receiveShadow = true; g.add(cob);
       }
       if (!walls) return;
