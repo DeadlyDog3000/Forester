@@ -977,54 +977,12 @@ function mendBeast(k, gltf) {
   }
   if (k === "wolf") same(clip("Look"), clip("Idle"));
 }
-// (the spruce's needles as needles: the model's clumps of facets — the trees round the clearing, the ones you fell —
-//  stood near to like cut green glass, and a picture laid over them didn't save them. Each clump is found (its own piece
-//  of the mesh), and in its place three cards of the photographed spray, crossed along the line of its branch from the
-//  trunk out, its size and its shade: the tree keeps the shape it was built with, every whorl and droop, and is needles)
+// (the spruce's needles: the model's clumps of facets — the trees round the clearing, the ones you fell — stood near to
+//  like cut green glass. In their place, over the same trunk, the whole crown the forest's own spruces wear: see trees.js)
 function spruceCards(mesh) {
-  const g = mesh.geometry, P = g.attributes.position, C = g.attributes.color, I = g.index, n = P.count;
-  // (its pieces: the corners that stand in the same place are one, and a triangle joins its three)
-  const key = new Map(), id = new Int32Array(n), par = [];
-  for (let i = 0; i < n; i++) { const k = Math.round(P.getX(i) * 1e3) + "," + Math.round(P.getY(i) * 1e3) + "," + Math.round(P.getZ(i) * 1e3); let v = key.get(k); if (v === undefined) { v = par.length; par.push(v); key.set(k, v); } id[i] = v; }
-  const find = x => { while (par[x] !== x) x = par[x] = par[par[x]]; return x; };
-  for (let t = 0; t < I.count; t += 3) { const a = find(id[I.getX(t)]), b = find(id[I.getX(t + 1)]), c = find(id[I.getX(t + 2)]); par[b] = a; par[find(c)] = a; }
-  const comps = new Map();
-  for (let i = 0; i < n; i++) { const r = find(id[i]); let q = comps.get(r); if (!q) comps.set(r, q = []); q.push(i); }
-  const pos = [], uv = [], col = [], nrm = [], idx = [], V = THREE.Vector3, up = new V(0, 1, 0), rnd = rng(77);
-  // (the model's middle green, as a grey of 1: each clump as much darker or lighter as it was painted)
-  let ref = 0; if (C) { for (let i = 0; i < n; i++) ref += 0.299 * C.getX(i) + 0.587 * C.getY(i) + 0.114 * C.getZ(i); ref /= n; } else ref = 1;
-  for (const q of comps.values()) {
-    if (q.length < 6) continue;
-    const c = new V(), cc = [0, 0, 0];
-    for (const i of q) { c.x += P.getX(i); c.y += P.getY(i); c.z += P.getZ(i); if (C) { cc[0] += C.getX(i); cc[1] += C.getY(i); cc[2] += C.getZ(i); } }
-    c.multiplyScalar(1 / q.length);
-    // (out from the trunk; a clump on the trunk itself — the leader — points up)
-    const d = new V(c.x, 0, c.z); const onTrunk = d.length() < 0.12; if (onTrunk) d.set(0, 1, 0); else d.normalize();
-    const t = onTrunk ? new V(1, 0, 0) : new V().crossVectors(up, d).normalize(), u = new V().crossVectors(d, t).normalize();
-    let d0 = 1e9, d1 = -1e9, t0 = 1e9, t1 = -1e9, u0 = 1e9, u1 = -1e9; const w = new V();
-    for (const i of q) { w.set(P.getX(i), P.getY(i), P.getZ(i)).sub(c); const a = w.dot(d), b = w.dot(t), e = w.dot(u); d0 = Math.min(d0, a); d1 = Math.max(d1, a); t0 = Math.min(t0, b); t1 = Math.max(t1, b); u0 = Math.min(u0, e); u1 = Math.max(u1, e); }
-    const L = (d1 - d0) * 1.3 + 0.15, W = Math.max(t1 - t0, u1 - u0) * 1.25 + 0.1 + (onTrunk ? (d1 - d0) * 0.3 : 0), mid = c.clone().addScaledVector(d, (d0 + d1) / 2 - (onTrunk ? (d1 - d0) * 0.45 : 0));
-    // (the leader sunk into the top whorl and a little shorter: standing clear of it, its spray's forked tip read as a
-    //  dead stick broken off at the top of every spruce)
-    const lum = C ? (0.299 * cc[0] + 0.587 * cc[1] + 0.114 * cc[2]) / q.length : ref, k = Math.min(1.3, Math.max(0.5, lum / ref)) * 1.0;
-    // (a little droop to each card, the tip lower than where it leaves the branch)
-    const droop = onTrunk ? 0 : 0.12 + rnd() * 0.18;
-    for (const ang of [0, 1.05, -1.05]) {
-      const ax = new V().copy(t).multiplyScalar(Math.cos(ang + (rnd() - 0.5) * 0.3)).addScaledVector(u, Math.sin(ang + (rnd() - 0.5) * 0.3)).multiplyScalar(W / 2);
-      const base = pos.length / 3;
-      const a0 = mid.clone().addScaledVector(d, -L / 2).addScaledVector(u, L * droop * 0.5), a1 = mid.clone().addScaledVector(d, L / 2).addScaledVector(u, -L * droop * 0.5);
-      for (const [p, uu, vv, kk] of [[a0.clone().sub(ax), 0, 0, 0.78], [a1.clone().sub(ax), 1, 0, 1.06], [a1.clone().add(ax), 1, 1, 1.06], [a0.clone().add(ax), 0, 1, 0.78]]) {
-        pos.push(p.x, p.y, p.z); uv.push(uu, vv); col.push(k * kk, k * kk, k * kk);
-        const nn = new V(p.x, 0, p.z).normalize().multiplyScalar(0.6).add(new V(0, 0.55, 0)).normalize(); nrm.push(nn.x, nn.y, nn.z);
-      }
-      idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
-    }
-  }
-  const out = new THREE.BufferGeometry();
-  out.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); out.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
-  out.setAttribute("color", new THREE.Float32BufferAttribute(col, 3)); out.setAttribute("normal", new THREE.Float32BufferAttribute(nrm, 3)); out.setIndex(idx);
-  out.computeBoundingSphere(); out.computeBoundingBox();
-  mesh.geometry = out;
+  const old = mesh.geometry; old.computeBoundingBox(); const H = old.boundingBox.max.y / 1.01;
+  const g = SHAPES("spruce")[0][0].clone(); g.scale(H, H, H); g.computeBoundingSphere(); g.computeBoundingBox();
+  mesh.geometry = g;
   mesh.material = TREE.spruceMat;
 }
 // the watch's steel hat as a morion: a tall round crown with a comb along its top, and a narrow brim swept up to a point
@@ -2770,6 +2728,7 @@ function foliageTex(kind) {
 }
 // (photographed: art/tex/needle.png and leaf.png, from ambientCG's CC0 leaf atlases — see tools/make_foliage.py; the
 //  drawn ones above are kept for anything that can't load them)
+import { BOUGHS, SHAPES, bushGeo } from "./trees.js";
 const FOL_LOADER = typeof document !== "undefined" ? new THREE.TextureLoader() : null;
 const folPhoto = kind => {
   if (!FOL_LOADER) return foliageTex(kind);
@@ -3013,15 +2972,15 @@ export const TREE = {
   blobSolid: leafClumpGeo(2, 0.22),
   trunkMat: addDetail(new THREE.MeshStandardMaterial({ color: 0x6a4e3a, roughness: 0.96, vertexColors: true }), { scale: 3, amount: 0.32, grain: 1.0, surface: "bark" }),
   birchMat: addDetail(new THREE.MeshStandardMaterial({ color: 0xe4e0d4, roughness: 0.86, vertexColors: true }), { scale: 2.2, amount: 0.5, grain: 0.3, surface: "bark" }),
-  spruceMat: addDetail(new THREE.MeshStandardMaterial({ map: FOL.needle, alphaTest: 0.42, alphaToCoverage: true, side: THREE.DoubleSide, color: 0x2d5436, roughness: 0.86, vertexColors: true }), { scale: 2.5, amount: 0.22, grain: 0.65, surface: "needles", seeThrough: 3.6, rim: false, cards: true }),
-  pineMat: addDetail(new THREE.MeshStandardMaterial({ map: FOL.needle, alphaTest: 0.42, alphaToCoverage: true, side: THREE.DoubleSide, color: 0x3b6230, roughness: 0.88, vertexColors: true }), { scale: 2.5, amount: 0.22, grain: 0.65, surface: "needles", seeThrough: 3.6, rim: false, cards: true }),
-  leafMat: addDetail(new THREE.MeshStandardMaterial({ map: FOL.leaf, alphaTest: 0.42, alphaToCoverage: true, side: THREE.DoubleSide, color: 0x66883c, roughness: 0.84, vertexColors: true }), { scale: 2.5, amount: 0.22, grain: 0.65, surface: "needles", seeThrough: 3.6, rim: false, cards: true }),
+  spruceMat: addDetail(new THREE.MeshStandardMaterial({ map: BOUGHS, alphaTest: 0.42, alphaToCoverage: true, side: THREE.DoubleSide, color: 0x38543a, roughness: 0.86, vertexColors: true }), { scale: 2.5, amount: 0.22, grain: 0.65, surface: "none", seeThrough: 3.6, rim: false, cards: true }),
+  pineMat: addDetail(new THREE.MeshStandardMaterial({ map: BOUGHS, alphaTest: 0.42, alphaToCoverage: true, side: THREE.DoubleSide, color: 0x4f6b42, roughness: 0.88, vertexColors: true }), { scale: 2.5, amount: 0.22, grain: 0.65, surface: "none", seeThrough: 3.6, rim: false, cards: true }),
+  leafMat: addDetail(new THREE.MeshStandardMaterial({ map: BOUGHS, alphaTest: 0.42, alphaToCoverage: true, side: THREE.DoubleSide, color: 0x6f8f45, roughness: 0.84, vertexColors: true }), { scale: 2.5, amount: 0.22, grain: 0.65, surface: "none", seeThrough: 3.6, rim: false, cards: true }),
   // (the trees of the other biomes: the broadleaf oak, the savanna's acacia, the rain forest's giants, the palm, desert scrub)
   frond: frondGeo(),
-  oakMat: addDetail(new THREE.MeshStandardMaterial({ map: FOL.leaf, alphaTest: 0.42, alphaToCoverage: true, side: THREE.DoubleSide, color: 0x3a5d26, roughness: 0.86, vertexColors: true }), { scale: 2.5, amount: 0.24, grain: 0.65, surface: "needles", seeThrough: 3.6, rim: false, cards: true }),
-  acaciaMat: addDetail(new THREE.MeshStandardMaterial({ map: FOL.leaf, alphaTest: 0.42, alphaToCoverage: true, side: THREE.DoubleSide, color: 0x6b7a34, roughness: 0.9, vertexColors: true }), { scale: 2.5, amount: 0.22, grain: 0.6, surface: "needles", seeThrough: 3.6, rim: false, cards: true }),
-  jungleMat: addDetail(new THREE.MeshStandardMaterial({ map: FOL.leaf, alphaTest: 0.42, alphaToCoverage: true, side: THREE.DoubleSide, color: 0x2a5622, roughness: 0.85, vertexColors: true }), { scale: 2.5, amount: 0.22, grain: 0.6, surface: "needles", seeThrough: 3.6, rim: false, cards: true }),
-  scrubMat: addDetail(new THREE.MeshStandardMaterial({ map: FOL.leaf, alphaTest: 0.42, alphaToCoverage: true, side: THREE.DoubleSide, color: 0x6e7448, roughness: 0.95, vertexColors: true }), { scale: 2.5, amount: 0.25, grain: 0.6, surface: "needles", rim: false, cards: true }),
+  oakMat: addDetail(new THREE.MeshStandardMaterial({ map: BOUGHS, alphaTest: 0.42, alphaToCoverage: true, side: THREE.DoubleSide, color: 0x55743a, roughness: 0.86, vertexColors: true }), { scale: 2.5, amount: 0.24, grain: 0.65, surface: "none", seeThrough: 3.6, rim: false, cards: true }),
+  acaciaMat: addDetail(new THREE.MeshStandardMaterial({ map: BOUGHS, alphaTest: 0.42, alphaToCoverage: true, side: THREE.DoubleSide, color: 0x7a8640, roughness: 0.9, vertexColors: true }), { scale: 2.5, amount: 0.22, grain: 0.6, surface: "none", seeThrough: 3.6, rim: false, cards: true }),
+  jungleMat: addDetail(new THREE.MeshStandardMaterial({ map: BOUGHS, alphaTest: 0.42, alphaToCoverage: true, side: THREE.DoubleSide, color: 0x3a6630, roughness: 0.85, vertexColors: true }), { scale: 2.5, amount: 0.22, grain: 0.6, surface: "none", seeThrough: 3.6, rim: false, cards: true }),
+  scrubMat: addDetail(new THREE.MeshStandardMaterial({ map: BOUGHS, alphaTest: 0.42, alphaToCoverage: true, side: THREE.DoubleSide, color: 0x7c8256, roughness: 0.95, vertexColors: true }), { scale: 2.5, amount: 0.25, grain: 0.6, surface: "none", rim: false, cards: true }),
   palmMat: addDetail(new THREE.MeshStandardMaterial({ color: 0x4f8030, roughness: 0.8, side: THREE.DoubleSide }), { scale: 2.5, amount: 0.18, grain: 0.5, surface: "needles", seeThrough: 3.6 }),
   palmTrunkMat: addDetail(new THREE.MeshStandardMaterial({ color: 0x8a7a62, roughness: 1, vertexColors: true }), { scale: 3, amount: 0.25, grain: 0.9, surface: "bark" }),
 };
@@ -3113,31 +3072,19 @@ function frondGeo() {
   return g;
 }
 
-// a spruce's tiers, low and wide to high and narrow: [height fraction, width fraction, tier height]
-const SPRUCE_TIERS = [[0.14, 1.0, 0.3], [0.26, 0.86, 0.28], [0.38, 0.72, 0.26], [0.5, 0.58, 0.24], [0.62, 0.44, 0.22], [0.73, 0.3, 0.2], [0.83, 0.17, 0.17]];
-
 // A single tree as its own group, pivoted at the base so it can fall.
 export function makeSpruce(h = 9, seed = 1) {
   const r = rng(seed);
   const g = new THREE.Group();
   const trunk = new THREE.Mesh(TREE.trunk, TREE.trunkMat); trunk.scale.set(1.1, h * 0.55, 1.1); g.add(trunk);
-  for (const [y, wf, th] of SPRUCE_TIERS) {
-    const c = new THREE.Mesh(TREE.cone, TREE.spruceMat);
-    const w = wf * h * 0.26 * r.range(0.9, 1.1);
-    c.scale.set(w, h * th, w);
-    c.position.y = h * y;
-    c.rotation.set(r.range(-0.05, 0.05), r() * TAU, r.range(-0.05, 0.05));
-    g.add(c);
-  }
+  const [leaf, wood] = SHAPES("spruce")[seed % 2];
+  for (const [geo, m] of [[leaf, TREE.spruceMat], [wood, TREE.trunkMat]]) { const o = new THREE.Mesh(geo, m); o.scale.setScalar(h); o.rotation.y = r() * TAU; g.add(o); }
   g.traverse(m => { if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; } });
   return g;
 }
 
 // Instanced forest: returns meshes to add; `list` is [{x,y,z,h,kind,rot}]
 export function forestInstances(list, far = false) {
-  const CONE = far ? TREE.coneFar : TREE.cone, BLOB = far ? TREE.blobFar : TREE.blob;
-  // (far off, a spruce is four tiers rather than seven, each a little deeper)
-  const TIERS = far ? [0, 2, 4, 6].map(i => { const [y, w, th] = SPRUCE_TIERS[i]; return [y, w, th * 1.55]; }) : SPRUCE_TIERS;
   const dummy = new THREE.Object3D();
   const kinds = { spruce: [], pine: [], birch: [], oak: [], acacia: [], jungle: [], palm: [], scrub: [] };
   for (const t of list) (kinds[t.kind] || kinds.spruce).push(t);
@@ -3156,101 +3103,35 @@ export function forestInstances(list, far = false) {
   // (each piece of a tree gets the tree's own sway: its foot, its height, its beat)
   const sway = (m, i, t) => { const a = m.geometry.attributes.aSway.array; a[i * 3] = t.y - 0.2; a[i * 3 + 1] = t.h; a[i * 3 + 2] = (t.x * 0.37 + t.z * 0.61) % 6.283; };
   let ti = 0;
-  const NT = TIERS.length;
-  const spruceC = new THREE.InstancedMesh(swayGeo(CONE, kinds.spruce.length * NT), TREE.spruceMat, kinds.spruce.length * NT);
-  let si = 0;
-  for (const t of kinds.spruce) {
-    const lean = Math.sin(t.rot * 3.7) * 0.03;
-    dummy.position.set(t.x, t.y - 0.2, t.z); dummy.rotation.set(lean, t.rot, 0); dummy.scale.set(1.1, t.h * 0.55, 1.1); dummy.updateMatrix();
-    sway(trunks, ti, t); trunks.setMatrixAt(ti++, dummy.matrix); (t.slots ??= []).push([trunks, ti - 1]);
-    const seed = t.x * 0.37 + t.z * 1.13;
-    for (let i = 0; i < NT; i++) {
-      const [y, wf, th] = TIERS[i];
-      const w = wf * t.h * 0.26 * (1 + Math.sin(seed + i * 2.1) * 0.07);
-      dummy.position.set(t.x + Math.sin(t.rot) * lean * t.h * y, t.y + t.h * y, t.z + Math.cos(t.rot) * lean * t.h * y);
-      dummy.scale.set(w, t.h * th, w); dummy.rotation.set(0, t.rot + i * 1.7, 0); dummy.updateMatrix();
-      sway(spruceC, si, t); spruceC.setMatrixAt(si, dummy.matrix); t.slots.push([spruceC, si]);
-      tint(spruceC, si++, 0, seed);
-    }
-  }
-  // Scots pine: a tall bare trunk and a flat, broken crown
-  // (the crown the top third of it: a flat-topped head, and boughs standing out from the trunk under it, each its own
-  //  cloud of needles, flattish but with body to it (pressed thinner, they read from below as so many saucers) — not
-  //  one blob on a stick)
-  const PN = 7, pineB = new THREE.InstancedMesh(swayGeo(BLOB, kinds.pine.length * PN), TREE.pineMat, Math.max(1, kinds.pine.length * PN));
-  // (and each of those clouds borne on its own limb out of the trunk, in the trunk's bark: they hung in the air beside it)
-  const pineL = new THREE.InstancedMesh(swayGeo(TREE.limb, kinds.pine.length * (PN - 1)), TREE.trunkMat, Math.max(1, kinds.pine.length * (PN - 1)));
-  const _ld = new THREE.Vector3(), _up = new THREE.Vector3(0, 1, 0);
-  let pi = 0, pl = 0;
-  for (const t of kinds.pine) {
-    dummy.position.set(t.x, t.y - 0.2, t.z); dummy.rotation.set(Math.sin(t.rot * 4.1) * 0.04, t.rot, 0); dummy.scale.set(1.0, t.h * 0.9, 1.0); dummy.updateMatrix();
-    sway(trunks, ti, t); trunks.setMatrixAt(ti++, dummy.matrix); (t.slots ??= []).push([trunks, ti - 1]);
-    const seed = t.x * 0.53 + t.z * 0.91;
-    for (let i = 0; i < PN; i++) {
-      const a = t.rot + i * 2.2 + Math.sin(seed + i) * 0.4, rad = i === 0 ? 0 : t.h * (0.09 + (i % 3) * 0.035);
-      const w = t.h * (i === 0 ? 0.2 : 0.12 + (i % 2) * 0.03);
-      const hy = i === 0 ? 0.9 : 0.66 + ((i * 0.37 + Math.sin(seed * 3 + i) * 0.1) % 0.24);
-      dummy.position.set(t.x + Math.cos(a) * rad, t.y + t.h * hy, t.z + Math.sin(a) * rad);
-      dummy.scale.set(w, w * (i === 0 ? 0.66 : 0.58 + (i % 3) * 0.05), w * 0.85); dummy.rotation.set(Math.sin(seed + i * 1.3) * 0.12, a, 0); dummy.updateMatrix();
-      sway(pineB, pi, t); pineB.setMatrixAt(pi, dummy.matrix); t.slots.push([pineB, pi]);
-      tint(pineB, pi++, 0, seed);
-      if (i > 0) {
-        // (from the trunk a little below the cloud, rising out to its middle; thinner the higher up the tree)
-        const y0 = t.y + t.h * hy - w * 0.35, ex = Math.cos(a) * rad * 0.92, ez = Math.sin(a) * rad * 0.92, ey = w * 0.3;
-        _ld.set(ex, ey, ez); const L = _ld.length(); _ld.normalize();
-        dummy.position.set(t.x, y0, t.z); dummy.quaternion.setFromUnitVectors(_up, _ld);
-        const th = 0.09 + t.h * 0.006 * (1.1 - hy); dummy.scale.set(th, L, th); dummy.updateMatrix();
-        sway(pineL, pl, t); pineL.setMatrixAt(pl, dummy.matrix); t.slots.push([pineL, pl++]);
-      }
-    }
-  }
-  // birch: a pale trunk and a loose, many-clumped crown
-  // (nine smaller clumps up a tall oval, widest a little below the middle: six big balls round a trunk stood like a
-  //  lollipop, or two of them like a pair of ears)
-  const BN = 9, leaves = new THREE.InstancedMesh(swayGeo(BLOB, kinds.birch.length * BN), TREE.leafMat, Math.max(1, kinds.birch.length * BN));
-  let li = 0, bi = 0;
-  for (const t of kinds.birch) {
-    dummy.position.set(t.x, t.y - 0.2, t.z); dummy.rotation.set(0, t.rot, 0); dummy.scale.set(0.5, t.h * 0.78, 0.5); dummy.updateMatrix();
-    sway(birchTr, bi, t); birchTr.setMatrixAt(bi++, dummy.matrix); (t.slots ??= []).push([birchTr, bi - 1]);
-    const seed = t.x * 0.71 + t.z * 0.29;
-    for (let i = 0; i < BN; i++) {
-      const f = i / (BN - 1), bulge = Math.sin(Math.PI * (0.2 + 0.72 * f)), jit = (Math.sin(seed * 3.1 + i * 7.7) * 0.5 + 0.5);
-      const a = t.rot + i * 2.4 + Math.sin(seed + i) * 0.5, rad = i === BN - 1 ? 0 : t.h * (0.025 + 0.065 * bulge) * (0.7 + 0.6 * jit);
-      dummy.position.set(t.x + Math.cos(a) * rad, t.y + t.h * (0.5 + f * 0.46), t.z + Math.sin(a) * rad);
-      const w = t.h * (0.065 + 0.05 * bulge) * (0.85 + 0.3 * jit); dummy.scale.set(w, w * 1.05, w); dummy.rotation.set(0, a, 0); dummy.updateMatrix();
-      sway(leaves, li, t); leaves.setMatrixAt(li, dummy.matrix); t.slots.push([leaves, li]);
-      tint(leaves, li++, 0, seed, 0.09, 0.03);
-    }
-  }
-  // a crown of leaf clumps, of one kind, for each tree of it: each clump [height fraction, out from the trunk (fraction
-  // of the height), width (fraction), flattening]
-  const crown = (list, mat, clumps, trunk) => {
-    const m = new THREE.InstancedMesh(swayGeo(BLOB, list.length * clumps(0).length), mat, Math.max(1, list.length * clumps(0).length)); let n = 0;
-    for (const t of list) {
-      if (trunk) { const [sx, sy] = trunk; dummy.position.set(t.x, t.y - 0.2, t.z); dummy.rotation.set(Math.sin(t.rot * 5) * 0.04, t.rot, 0); dummy.scale.set(sx, t.h * sy, sx); dummy.updateMatrix(); sway(trunks, ti, t); trunks.setMatrixAt(ti++, dummy.matrix); (t.slots ??= []).push([trunks, ti - 1]); }
-      const seed = t.x * 0.47 + t.z * 0.83;
-      clumps(t).forEach(([hy, out, wf, flat], i) => {
-        const a = t.rot + i * 2.39, w = t.h * wf * (1 + Math.sin(seed + i * 1.3) * 0.1);
-        dummy.position.set(t.x + Math.cos(a) * out * t.h, t.y + t.h * hy, t.z + Math.sin(a) * out * t.h);
-        dummy.scale.set(w, w * flat, w); dummy.rotation.set(0, a, 0); dummy.updateMatrix();
-        sway(m, n, t); m.setMatrixAt(n, dummy.matrix); (t.slots ??= []).push([m, n]); tint(m, n++, 0, seed, 0.08, 0.03);
+  // (each tree: its bole, and then the one whole crown of its kind — see trees.js — and the crown's limbs, a unit high,
+  //  stood on the same foot, turned and leant with it and grown to its height)
+  // bole: [how thick, how far up (of its height), lean]
+  const crowns = [], BOLE = { spruce: [1.1, 0.55, 0.03], pine: [1.0, 0.62, 0.04], birch: [0.5, 0.58, 0.02], oak: [1.45, 0.34, 0.04], acacia: [0.65, 0.46, 0.05], jungle: [1.35, 0.7, 0.02], scrub: null };
+  let bi = 0;
+  for (const kind in BOLE) {
+    const L = kinds[kind]; if (!L.length) continue;
+    const shapes = SHAPES(kind, far), leafM = TREE[{ spruce: "spruceMat", pine: "pineMat", birch: "leafMat" }[kind] || kind + "Mat"], woodM = kind === "birch" ? TREE.birchMat : TREE.trunkMat;
+    const seedOf = t => t.x * 0.37 + t.z * 1.13, pickOf = t => { const a = Math.sin(seedOf(t) * 3.17) * 9127.31; return Math.floor((a - Math.floor(a)) * shapes.length) % shapes.length; };
+    const by = shapes.map(() => []); for (const t of L) by[pickOf(t)].push(t);
+    by.forEach((list, v) => {
+      if (!list.length) return;
+      const leaf = new THREE.InstancedMesh(swayGeo(shapes[v][0], list.length), leafM, list.length), wood = new THREE.InstancedMesh(swayGeo(shapes[v][1], list.length), woodM, list.length);
+      wood.userData.wood = true;
+      list.forEach((t, i) => {
+        const seed = seedOf(t), B = BOLE[kind]; t.slots ??= [];
+        dummy.position.set(t.x, t.y - 0.2, t.z); dummy.rotation.set(B ? Math.sin(t.rot * 3.7) * B[2] : 0, t.rot, 0);
+        if (B) {
+          const m = kind === "birch" ? birchTr : trunks, k = kind === "birch" ? bi++ : ti++;
+          dummy.scale.set(B[0], t.h * B[1], B[0]); dummy.updateMatrix(); sway(m, k, t); m.setMatrixAt(k, dummy.matrix); t.slots.push([m, k]);
+        }
+        // (a little wider or slimmer than its fellows)
+        const w = t.h * (1 + Math.sin(seed * 1.9) * 0.09); dummy.scale.set(w, t.h, w); dummy.updateMatrix();
+        sway(leaf, i, t); leaf.setMatrixAt(i, dummy.matrix); tint(leaf, i, 0, seed, kind === "birch" ? 0.09 : 0.07, 0.03); t.slots.push([leaf, i]);
+        sway(wood, i, t); wood.setMatrixAt(i, dummy.matrix); t.slots.push([wood, i]);
       });
-    }
-    m.count = n; return m;
-  };
-  // the oak: a stout trunk and a broad, rounded crown
-  // (as broad as it's high, the crown coming down low on a short thick bole)
-  const OAK = () => [[0.74, 0, 0.3, 0.75], [0.58, 0.23, 0.24, 0.7], [0.63, 0.25, 0.22, 0.7], [0.55, 0.24, 0.23, 0.68], [0.68, 0.21, 0.22, 0.75], [0.86, 0.1, 0.22, 0.7], [0.5, 0.27, 0.18, 0.62], [0.76, 0.2, 0.2, 0.72]];
-  const oakC = crown(kinds.oak, TREE.oakMat, OAK, [1.45, 0.46]);
-  // the acacia: a thin trunk, and its crown flat as a table, wide over the grass
-  const ACA = () => [[0.66, 0, 0.42, 0.2], [0.62, 0.26, 0.3, 0.2], [0.64, 0.28, 0.28, 0.18], [0.6, 0.24, 0.26, 0.22], [0.68, 0.14, 0.26, 0.18]];
-  const acaC = crown(kinds.acacia, TREE.acaciaMat, ACA, [0.65, 0.62]);
-  // the rain forest's giant: a tall straight bole, the crown spread high up, a lower storey of leaves under it
-  const JUN = () => [[0.95, 0, 0.2, 0.55], [0.9, 0.13, 0.17, 0.5], [0.92, 0.14, 0.16, 0.5], [0.88, 0.12, 0.16, 0.55], [0.55, 0.12, 0.11, 0.7], [0.45, 0.1, 0.1, 0.7]];
-  const junC = crown(kinds.jungle, TREE.jungleMat, JUN, [1.35, 0.88]);
-  // desert scrub: no trunk to speak of, a low tangle of grey-green
-  const SCR = () => [[0.35, 0, 0.6, 0.7], [0.3, 0.3, 0.45, 0.65], [0.25, 0.32, 0.4, 0.6]];
-  const scrC = crown(kinds.scrub, TREE.scrubMat, SCR, null);
+      crowns.push(leaf, wood);
+    });
+  }
   // the palm: a slender, leaning, ringed trunk, and a head of fronds arching out from the top
   const palmTr = new THREE.InstancedMesh(swayGeo(TREE.trunk, kinds.palm.length), TREE.palmTrunkMat, Math.max(1, kinds.palm.length));
   const fronds = new THREE.InstancedMesh(swayGeo(TREE.frond, kinds.palm.length * 9), TREE.palmMat, Math.max(1, kinds.palm.length * 9));
@@ -3268,10 +3149,10 @@ export function forestInstances(list, far = false) {
       sway(fronds, fi, t); fronds.setMatrixAt(fi, dummy.matrix); t.slots.push([fronds, fi]); tint(fronds, fi++, 0, seed, 0.08, 0.03);
     }
   }
-  palmTr.count = pti; fronds.count = fi; pineB.count = pi; pineL.count = pl; leaves.count = li;
+  palmTr.count = pti; fronds.count = fi; trunks.count = ti; birchTr.count = bi;
   // (a kind with no trees of it in the patch left out: drawn empty, it was a draw of nothing, and a battle's patches of
   //  wood had a dozen kinds each)
-  for (const m of [trunks, birchTr, spruceC, pineB, pineL, leaves, oakC, acaC, junC, scrC, palmTr, fronds]) { if (m.count === 0) { m.dispose(); continue; } m.userData.far = far; m.castShadow = !far && m !== trunks && m !== birchTr && m !== palmTr && m !== pineL; m.receiveShadow = true; m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; m.computeBoundingSphere(); out.push(m); }
+  for (const m of [trunks, birchTr, ...crowns, palmTr, fronds]) { if (m.count === 0) { m.dispose(); continue; } m.userData.far = far; m.castShadow = !far && m !== trunks && m !== birchTr && m !== palmTr && !m.userData.wood; m.receiveShadow = true; m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; m.computeBoundingSphere(); out.push(m); }
   return out;
 }
 

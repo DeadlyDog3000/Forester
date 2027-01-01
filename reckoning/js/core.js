@@ -112,6 +112,29 @@ colourTex.needsUpdate = true;
   };
   img.src = "art/tex/colour.jpg";
 }
+// the ground itself (art/tex/ground.jpg and its heights, tools/make_ground.py): six squares — needle litter, moss, sward,
+// trodden track, mud, stones — in one layered texture, each evened about its own middle colour so the land's own colour
+// stays the land's, with its height kept beside it; and, worked out from the heights, which way each grain of it faces
+const GROUND_N = 6;
+const groundTex = new THREE.DataArrayTexture(new Uint8Array(4 * 4 * GROUND_N).fill(128), 2, 2, GROUND_N), groundNrm = new THREE.DataArrayTexture(new Uint8Array(4 * 2 * GROUND_N).fill(128), 2, 2, GROUND_N);
+groundNrm.format = THREE.RGFormat;
+for (const t of [groundTex, groundNrm]) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.NoColorSpace; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 8; t.unpackAlignment = 1; t.needsUpdate = true; }
+{
+  const get = f => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = "art/tex/" + f + ".jpg"; });
+  Promise.all([get("ground"), get("ground_h")]).then(([a, b]) => {
+    const S = a.height, px = S * S, d = new Uint8Array(px * 4 * GROUND_N), n = new Uint8Array(px * 2 * GROUND_N), c = document.createElement("canvas"); c.width = c.height = S; const g = c.getContext("2d", { willReadFrequently: true });
+    const sq = (im, k) => { g.drawImage(im, k * S, 0, S, S, 0, 0, S, S); return g.getImageData(0, 0, S, S).data; };
+    for (let k = 0; k < GROUND_N; k++) {
+      const A = sq(a, k), m = [0, 0, 0]; for (let i = 0; i < px; i += 7) for (let q = 0; q < 3; q++) m[q] += A[i * 4 + q]; const w = Math.ceil(px / 7), f = m.map(v => 128 / (v / w)), o = k * px * 4;
+      for (let i = 0; i < px * 4; i += 4) { d[o + i] = Math.min(255, A[i] * f[0]); d[o + i + 1] = Math.min(255, A[i + 1] * f[1]); d[o + i + 2] = Math.min(255, A[i + 2] * f[2]); }
+      const H = sq(b, k), e = k * px * 2;
+      for (let i = 0; i < px; i++) d[o + i * 4 + 3] = H[i * 4];
+      for (let y = 0; y < S; y++) { const u = ((y + S - 1) % S) * S, v = ((y + 1) % S) * S, y0 = y * S; for (let x = 0; x < S; x++) { const l = (x + S - 1) % S, t = (x + 1) % S, j = e + (y0 + x) * 2; n[j] = Math.max(0, Math.min(255, 128 + (H[(y0 + l) * 4] - H[(y0 + t) * 4]) * 0.8)); n[j + 1] = Math.max(0, Math.min(255, 128 + (H[(u + x) * 4] - H[(v + x) * 4]) * 0.8)); } }
+    }
+    groundTex.dispose(); groundTex.image = { data: d, width: S, height: S, depth: GROUND_N }; groundTex.needsUpdate = true;
+    groundNrm.dispose(); groundNrm.image = { data: n, width: S, height: S, depth: GROUND_N }; groundNrm.needsUpdate = true;
+  }).catch(e => console.warn("Reckoning: the ground's pictures couldn't be read", e));
+}
 export const SURFACE = { auto: -1, none: -2, wood: 0, plaster: 1, stone: 2, brick: 3, bark: 4, cloth: 5, needles: 6, tiles: 7, rock: 8, ground: 9, log: 10 };
 export function groundTexture(name, repeat) {
   const t = texLoader.load(`art/tex/${name}.jpg`);
@@ -203,6 +226,48 @@ const SURF_GLSL = `
     if (sat < 0.14 && lum > 0.2 && lum < 0.75) return 8;                        // (out here, grey is rock, not a wall)
     if (c.r >= c.g && c.g >= c.b * 0.95 && sat > 0.2 && sat < 0.75 && lum < 0.6 && lum > 0.08) return 0;
     return -2;
+  }
+`;
+// THE GROUND: what it is at a point — litter, moss, sward, track, mud or stones — judged from the land's own colour there,
+// each giving way to the next raggedly, the higher bits of one standing through the other (grass through litter, stones
+// through mud). Each is laid on twice, one turned, and the two traded in patches, so its square never shows.
+const GROUND_GLSL = `
+  uniform highp sampler2DArray dTexG, dTexGN;
+  vec2 dGN = vec2(0.0); float dGNk = 0.0;
+  const mat2 dGR = mat2(0.788, 0.616, -0.616, 0.788);
+  vec4 dGLay(int L, vec2 p, float n, vec2 gx, vec2 gy, out float k) {
+    float l = float(L);
+    vec4 A = textureGrad(dTexG, vec3(p * 0.4, l), gx * 0.4, gy * 0.4), B = textureGrad(dTexG, vec3(dGR * p * 0.31 + 0.37, l), dGR * gx * 0.31, dGR * gy * 0.31);
+    k = smoothstep(0.42, 0.58, n + (B.a - A.a) * 0.22); return mix(A, B, k);
+  }
+  vec2 dGNrm(int L, vec2 p, float k, vec2 gx, vec2 gy) {
+    float l = float(L);
+    vec2 A = textureGrad(dTexGN, vec3(p * 0.4, l), gx * 0.4, gy * 0.4).rg * 2.0 - 1.0, B = textureGrad(dTexGN, vec3(dGR * p * 0.31 + 0.37, l), dGR * gx * 0.31, dGR * gy * 0.31).rg * 2.0 - 1.0;
+    return mix(A, B * dGR, k);
+  }
+  vec3 dGroundNew(vec3 lin, vec3 nrm, vec3 p, float far, float relief, out float hgt) {
+    vec3 c = pow(max(lin, vec3(0.0)), vec3(1.0 / 2.2));
+    float mx = max(c.r, max(c.g, c.b)), mn = min(c.r, min(c.g, c.b)), sat = (mx - mn) / max(mx, 1e-3), lum = dot(c, vec3(0.3, 0.59, 0.11));
+    vec2 gx = dFdx(p.xz), gy = dFdy(p.xz);
+    float n1 = textureGrad(dTexA, p.xz * 0.037, gx * 0.037, gy * 0.037).g, n2 = textureGrad(dTexB, p.xz * 0.19 + 0.31, gx * 0.19, gy * 0.19).g, n3 = textureGrad(dTexA, p.zx * 0.0083 + 0.17, gx * 0.0083, gy * 0.0083).g;
+    float j = (n1 - 0.5) * 1.1 + (n2 - 0.5) * 0.5;
+    float grn = smoothstep(-0.05, 0.05, c.g - c.r * 0.98 + j * 0.07), gry = smoothstep(0.24, 0.13, sat + j * 0.05) * smoothstep(0.8, 0.7, lum);
+    float lit = smoothstep(0.33, 0.42, lum + j * 0.1), pale = smoothstep(0.31, 0.42, lum + j * 0.08) * smoothstep(0.62, 0.5, sat), dark = smoothstep(0.23, 0.16, lum + j * 0.05);
+    float w[6];
+    w[5] = gry; w[2] = (1.0 - gry) * grn * lit; w[1] = (1.0 - gry) * grn * (1.0 - lit);
+    w[3] = (1.0 - gry) * (1.0 - grn) * pale; w[4] = (1.0 - gry) * (1.0 - grn) * (1.0 - pale) * dark; w[0] = (1.0 - gry) * (1.0 - grn) * (1.0 - pale) * (1.0 - dark);
+    int a = 0, b = 1; float wa = -1.0, wb = -1.0;
+    for (int i = 0; i < 6; i++) { if (w[i] > wa) { b = a; wb = wa; a = i; wa = w[i]; } else if (w[i] > wb) { b = i; wb = w[i]; } }
+    float pk = clamp(n2 * 0.65 + n1 * 0.35 + 0.0, 0.0, 1.0), ka, kb = 0.0; pk = clamp((pk - 0.5) * 2.2 + 0.5, 0.0, 1.0);
+    vec4 A = dGLay(a, p.xz, pk, gx, gy, ka), B = A; float m = 0.0;
+    if (wb > 0.03) { B = dGLay(b, p.xz, 1.0 - pk, gx, gy, kb); m = smoothstep(-0.12, 0.12, (wb - wa) * 0.9 + (B.a - A.a) * 0.55 + 0.22 * wb); }
+    vec4 q = mix(A, B, m); hgt = q.a;
+    float fade = 1.0 - smoothstep(60.0, 170.0, far) * 0.8;
+    if (relief > 0.0 && far < 40.0) { dGN = mix(dGNrm(a, p.xz, ka, gx, gy), m > 0.0 ? dGNrm(b, p.xz, kb, gx, gy) : vec2(0.0), m); dGNk = 1.0 - smoothstep(16.0, 40.0, far); }
+    vec3 rel = pow(max(q.rgb * 2.0, vec3(0.02)), vec3(1.45));
+    // (and broad drifts of lighter and darker, warmer and cooler, so no field is one colour)
+    float big = (n3 - 0.5) * 2.2 + (n1 - 0.5) * 0.9;
+    return mix(vec3(1.0), rel, fade) * (1.0 + big * 0.22) * mix(vec3(1.0), vec3(1.05, 1.0, 0.9), clamp(big, -1.0, 1.0));
   }
 `;
 const SURF_STRENGTH = "float dStrength[9] = float[9](0.75, 0.3, 0.85, 0.8, 0.95, 0.55, 0.8, 0.85, 0.7);";
@@ -328,6 +393,7 @@ export function addDetail(material, { scale = 1, amount = 0.22, grain = 0.5, gro
       //  the wood lay in full sun, pale as a field — so it's dimmed by how thick the wood stands, as the shadows would)
       reflectedLight.directDiffuse *= 1.0 - 0.75 * dDens * smoothstep(dCanopyFar.x, dCanopyFar.y, distance(vDReal, cameraPosition));
       reflectedLight.directSpecular *= 1.0 - 0.75 * dDens * smoothstep(dCanopyFar.x, dCanopyFar.y, distance(vDReal, cameraPosition));`);
+    if (surface === "ground") { sh.uniforms.dTexG = { value: groundTex }; sh.uniforms.dTexGN = { value: groundNrm }; }
     if (surface === "bark") { sh.uniforms.dNotchM = NOTCH_M; sh.uniforms.dNotchP = NOTCH_P; }
     sh.uniforms.dTexA = { value: detailTex[0] }; sh.uniforms.dTexB = { value: detailTex[1] }; sh.uniforms.dTexC = { value: detailTex[2] }; sh.uniforms.dTexCol = { value: colourTex };
     sh.vertexShader = sh.vertexShader
@@ -345,11 +411,11 @@ export function addDetail(material, { scale = 1, amount = 0.22, grain = 0.5, gro
         #ifdef USE_INSTANCING
           dOne = true;
         #endif
-        vDTrunk = vec3((modelMatrix * dTr).xz, dOne ? dTs : 0.0);
+        vDTrunk = vec3((modelMatrix * dTr).xz, dOne ? dTs${cards && !limbs && surface === "none" ? " * 0.13" : ""} : 0.0);
         vDReal = (modelMatrix * dwp).xyz;
         ${local ? "vDWorld = dwp.xyz * 2.0; vDNormal = normalize(dn);" : "vDWorld = vDReal; vDNormal = normalize(mat3(modelMatrix) * dn);"}`);
     sh.fragmentShader = sh.fragmentShader
-      .replace("#include <common>", "#include <common>\nvarying vec3 vDWorld; varying vec3 vDNormal; varying vec3 vDReal; varying vec3 vDTrunk; uniform vec3 dRim; uniform sampler2D dCanopy; uniform vec4 dCanopyBox; uniform float dCanopyOn, dCanopyK; uniform vec2 dCanopyFar; uniform float dScale, dAmount, dGrain, dGround, dSnow, dAutoFull, dNear, dWet, dIndoor; uniform vec4 dRoof; uniform vec3 dRoofSize; uniform float dRelief, dWeather, dSnowK;" + (surface === "bark" ? "uniform mat4 dNotchM[4]; uniform vec4 dNotchP[4];" : "") + DETAIL_GLSL + SURF_GLSL + RELIEF_GLSL)
+      .replace("#include <common>", "#include <common>\nvarying vec3 vDWorld; varying vec3 vDNormal; varying vec3 vDReal; varying vec3 vDTrunk; uniform vec3 dRim; uniform sampler2D dCanopy; uniform vec4 dCanopyBox; uniform float dCanopyOn, dCanopyK; uniform vec2 dCanopyFar; uniform float dScale, dAmount, dGrain, dGround, dSnow, dAutoFull, dNear, dWet, dIndoor; uniform vec4 dRoof; uniform vec3 dRoofSize; uniform float dRelief, dWeather, dSnowK;" + (surface === "bark" ? "uniform mat4 dNotchM[4]; uniform vec4 dNotchP[4];" : "") + DETAIL_GLSL + SURF_GLSL + RELIEF_GLSL + (surface === "ground" ? GROUND_GLSL : ""))
       .replace("#include <color_fragment>", `#include <color_fragment>
         float dHgt = 0.0, dHk = 0.0, dWetK = 0.0;
         ${surface === "bark" ? `for (int i = 0; i < 4; i++) if (dNotchP[i].w > 0.5) {
@@ -384,9 +450,14 @@ export function addDetail(material, { scale = 1, amount = 0.22, grain = 0.5, gro
           if (s == -1) s = dAutoFull > 0.5 ? dClassify(diffuseColor.rgb, vDNormal) : dClassifySimple(diffuseColor.rgb);
           if (s == 10) { dRot = true; s = 0; }
           if (s == 9) {
-            float gk; int L = dGroundL(diffuseColor.rgb, vDNormal, vDReal, gk);
-            if (L < 0) s = 8;
+            if (vDNormal.y < 0.6) s = 8;
+            ${surface === "ground" ? `else if (true) {
+              float gd = distance(vDReal, cameraPosition), gh;
+              diffuseColor.rgb *= dGroundNew(diffuseColor.rgb, vDNormal, vDReal, gd, dRelief, gh);
+              dHgt = gh; dHk = 0.0; s = -2;
+            }` : ""}
             else {
+              float gk; int L = max(dGroundL(diffuseColor.rgb, vDNormal, vDReal, gk), 8);
               vec3 gc = dGroundCol(L, gk, vDWorld, vDNormal, distance(vDReal, cameraPosition));
               diffuseColor.rgb *= gc;
               // (subtle relief on turf and leaf litter so low morning/evening sun catches the ground)
@@ -485,7 +556,8 @@ export function addDetail(material, { scale = 1, amount = 0.22, grain = 0.5, gro
         // (where the grain is finer than the pixels that show it — bark on a bough seen edge-on, say — its slope from one
         //  pixel to the next is noise, not relief, and lit it is a glitter of white specks: there it fades out)
         { vec2 dhh = vec2(dFdx(dHgt), dFdy(dHgt)); float fw = abs(dhh.x) + abs(dhh.y);
-          if (dHk > 0.0) normal = dPerturb(-vViewPosition, normal, dhh * dHk * (1.0 - smoothstep(0.04, 0.16, fw)), faceDirection); }`)
+          if (dHk > 0.0) normal = dPerturb(-vViewPosition, normal, dhh * dHk * (1.0 - smoothstep(0.04, 0.16, fw)), faceDirection); }
+        ${surface === "ground" ? "if (dGNk > 0.0) normal = normalize(normal + mat3(viewMatrix) * vec3(dGN.x, 0.0, dGN.y) * dGNk * 1.15);" : ""}`)
       .replace("#include <roughnessmap_fragment>", `#include <roughnessmap_fragment>
         roughnessFactor = clamp(roughnessFactor + (dNoise(vDWorld * dScale * 2.0) - 0.5) * 0.25, 0.04, 1.0);
         roughnessFactor = mix(roughnessFactor, 0.32, dWetK);`);
