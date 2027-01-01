@@ -2663,11 +2663,21 @@ export function makeScroll(read = false) {
 // (held as a guard holds it: grounded and upright at his side, its point to the sky — kept so whatever the hand that
 //  holds it is doing, its blade turned the way he faces)
 const _hq = new THREE.Quaternion(), _hf = new THREE.Vector3(), _hy = new THREE.Vector3(0, 1, 0);
+let HALBERD = null;
 export function makeHalberd() {
   const g = new THREE.Group(), s = new THREE.Group(); g.add(s);
-  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 2.1, 6), mat(0x5a4030)); shaft.position.y = 0.6; s.add(shaft);
-  const blade = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.2, 0.22), mat(0x9a9ea4, { metalness: 0.8, roughness: 0.4 })); blade.position.set(0, 1.5, 0.09); s.add(blade);
-  const tip = new THREE.Mesh(new THREE.ConeGeometry(0.03, 0.28, 4), mat(0x9a9ea4, { metalness: 0.8, roughness: 0.4 })); tip.position.y = 1.78; s.add(tip);
+  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.017, 0.021, 2.14, 10), mat(0x5a4030)); shaft.position.y = 0.6; s.add(shaft);
+  // (the head, forged in one: an axe's blade hollowed above and below its edge, a beak behind it, a long four-sided
+  //  spike over them, and two straps nailed down the staff to hold it)
+  if (!HALBERD) {
+    const sh = new THREE.Shape(); sh.moveTo(0.012, 0.09); sh.quadraticCurveTo(0.09, 0.07, 0.19, 0.15); sh.quadraticCurveTo(0.235, 0.02, 0.175, -0.13); sh.quadraticCurveTo(0.09, -0.05, 0.012, -0.07);
+    sh.lineTo(-0.012, -0.05); sh.quadraticCurveTo(-0.07, -0.03, -0.15, -0.085); sh.quadraticCurveTo(-0.1, 0.03, -0.012, 0.06); sh.closePath();
+    const head = new THREE.ExtrudeGeometry(sh, { depth: 0.006, bevelEnabled: true, bevelThickness: 0.005, bevelSize: 0.006, bevelSegments: 1, curveSegments: 8 }); head.translate(0, 0, -0.003); head.rotateY(-Math.PI / 2);
+    const spike = new THREE.CylinderGeometry(0.0015, 0.017, 0.42, 4); spike.translate(0, 0.29, 0); const sock = new THREE.CylinderGeometry(0.021, 0.025, 0.2, 10); sock.translate(0, 0, 0);
+    const straps = [-1, 1].map(k => new THREE.BoxGeometry(0.005, 0.42, 0.018).translate(k * 0.021, -0.29, 0)), butt = new THREE.ConeGeometry(0.022, 0.09, 8).rotateX(Math.PI).translate(0, -2.03, 0);
+    HALBERD = [head, spike, sock, ...straps, butt];
+  }
+  const steel = mat(0x8f949a, { metalness: 0.75, roughness: 0.38 }); for (const q of HALBERD) { const m = new THREE.Mesh(q, steel); m.position.y = 1.56; s.add(m); }
   shaft.onBeforeRender = () => {
     g.getWorldQuaternion(_hq);
     // (the way the holder faces: the hand's own forward, laid flat)

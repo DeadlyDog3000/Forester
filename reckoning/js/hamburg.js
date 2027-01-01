@@ -839,8 +839,9 @@ export class Hamburg extends WorldBase {
     const leaf = new THREE.Mesh(new THREE.BoxGeometry(1.2, 2.28, 0.1), mat(0x5a2c24, { roughness: 0.85, surface: "wood" }));
     for (const [y, h] of [[0.45, 0.08], [1.14, 0.08], [1.85, 0.08]]) { const band = new THREE.Mesh(new THREE.BoxGeometry(1.1, h, 0.12), mat(0x2a2622, { metalness: 0.6, roughness: 0.5 })); band.position.set(0, y - 1.14, 0); leaf.add(band); }
     leaf.position.set(0.6, 1.14, 0); leaf.castShadow = true;
-    const knob = new THREE.Mesh(new THREE.SphereGeometry(0.04, 6, 4), mat(0x2a2a2a, { metalness: 0.8 }));
-    knob.position.set(1.05, 1.05, 0.07); leaf.add(knob.clone()); leaf.add(knob);
+    // (an iron ring on its plate, on either side, at the height of a hand: it had been set off the door's corner, in the air)
+    for (const sd of [-1, 1]) { const iron = mat(0x2e2a28, { metalness: 0.7, roughness: 0.5 }), plate = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.04, 0.012, 16).rotateX(Math.PI / 2), iron), boss = new THREE.Mesh(new THREE.SphereGeometry(0.016, 10, 8), iron), ring = new THREE.Mesh(new THREE.TorusGeometry(0.042, 0.0065, 8, 20), iron);
+      plate.position.set(0.5, -0.1, sd * 0.056); boss.position.set(0.5, -0.1, sd * 0.07); ring.position.set(0.5, -0.142, sd * 0.072); ring.rotation.x = sd * -0.1; leaf.add(plate, boss, ring); }
     door.add(leaf); door.position.set(12.4, 0, H.z1 - 0.15);
     this.root.add(door);
     this.door = door; this.doorOpen = false; this.doorAngle = 0;
