@@ -324,11 +324,11 @@ const WALL_MAIN = `
       pl *= 1.0 - st * vec3(0.8, 0.92, 1.1) * outK;
       float worst = smoothstep(0.45, 0.68, dFbm(vec3(q * 0.1, 7.7))), low = exp(-max(hy, 0.0) * 0.55);
       float gone = dFbm(vec3(q * 0.62, 4.4)) * 0.72 + dFbm(vec3(q * 2.7, 9.1)) * 0.28 + low * 0.13 + worst * 0.07 - (1.0 - L.a) * 0.06;
-      float e = smoothstep(0.69, 0.704, gone) * outK;
+      float e = smoothstep(0.73, 0.744, gone) * outK;
       if (e > 0.0) {
         vec4 Bk = dWLay(0.0, q, gx, gy, 0.455); vec3 bc = vec3(0.235, 0.12, 0.085) * dRel(Bk.rgb, 1.8) * (0.8 + big * 0.4);
         bc = mix(bc, pl * 0.8, smoothstep(0.55, 0.2, Bk.a) * 0.4);
-        pl = mix(pl, bc, e) * (1.0 - 0.45 * smoothstep(0.69, 0.704, gone) * (1.0 - smoothstep(0.704, 0.72, gone)) * outK); nr = mix(nr, dWNr(0.0, q, gx, gy, 0.455), e);
+        pl = mix(pl, bc, e) * (1.0 - 0.45 * smoothstep(0.73, 0.744, gone) * (1.0 - smoothstep(0.744, 0.76, gone)) * outK); nr = mix(nr, dWNr(0.0, q, gx, gy, 0.455), e);
       } else pl *= 1.0 + 0.07 * smoothstep(0.63, 0.655, gone) * outK;
     }
     diffuseColor.rgb = pl;
