@@ -583,6 +583,8 @@ export class Wilds extends WorldBase {
         const furn = fb.build(MAT.rough); if (!fb.cloth.empty) furn.add(fb.cloth.build(MAT.rough)); furn.position.y = 0.07; g.add(furn);
         for (const lz of [-2.4, -1.1, -0.3, 1.0]) circle(1.7, lz, 0.42);
         circle(-1.55, -0.3, 0.42); circle(-1.55, 0.7, 0.42);
+        // (and its hearth, under the chimney)
+        { const h = modelCopy("cabin_hearth"); if (h) { h.scene.traverse(o => { o.castShadow = false; }); g.add(h.scene); for (const lx of [-1.75, -1.2, -0.65]) circle(lx, -2.35, 0.34); } }
         // the door, while it's shut (F at it opens it, as the cabin's in the clearing)
         g.userData.doorCols = [-0.45, 0, 0.45].map(lx => { circle(lx, 3.05, 0.26); return cols[cols.length - 1]; });
         g.userData.doorAt = { lx: 0, lz: 3.05 }; g.userData.doorOpenA = 1.45;

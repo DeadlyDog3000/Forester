@@ -10,7 +10,7 @@ import { THREE } from "./core.js";
 
 // where each model's chimney comes out, in the model's own frame: [x, top, z] (measured from the models)
 export const CHIMNEY = {
-  "cabin": [-1.2, 5.78, -3.3],
+  "cabin": [-1.2, 5.72, -3.41], "cabin_town": [-1.2, 5.72, -3.41],
   "town/house_2": [1.25, 9.67, -1.5], "town/house_3": [-1.25, 13.07, -1.5], "town/house_4": [-1.25, 13.87, -1.5],
   "town/bakery_1": [-1.4, 5.73, -2.4], "town/bakery_2": [1.25, 9.67, -1.3], "town/bakery_3": [-1.25, 10.07, -1.3], "town/bakery_4": [-1.25, 10.77, -1.3],
   "town/forge_1": [-1.6, 5.91, -2.3], "town/forge_2": [1.35, 7.14, -1.25], "town/forge_3": [-1.35, 10.34, -1.25], "town/forge_4": [-1.35, 10.77, -1.25],

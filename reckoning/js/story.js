@@ -2306,7 +2306,7 @@ async function ch9(w, opts = {}) {
   const inPile = new THREE.Group(); w.root.add(inPile);
   const setInPile = n => {
     inPile.clear(); if (!n) return;
-    const b = new Builder(), [px, pz] = w.cabinToWorld(-2.0, -1.2);
+    const b = new Builder(), [px, pz] = w.cabinToWorld(0.3, -2.46);   // (along the back wall, beside the hearth)
     for (let i = 0; i < n; i++) { const row = Math.floor(i / 4), col = i % 4; addBillet(b, 0.1, 0.66 + (i * 37 % 11) * 0.007, px + (col - 1.5) * 0.21 * Math.cos(CABIN.ry), w.cabinY + 0.17 + row * 0.19, pz - (col - 1.5) * 0.21 * Math.sin(CABIN.ry), Math.PI / 2, CABIN.ry, 0, i * 5 + row); }
     inPile.add(b.build(BILLET_MAT));
   };

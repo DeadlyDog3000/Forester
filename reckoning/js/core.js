@@ -675,7 +675,7 @@ export function addDetail(material, { scale = 1, amount = 0.22, grain = 0.5, gro
           //  cabin's roof)
           if (dWet > 0.0 && dWeather > 0.5) {
             float roofed = 0.0;
-            if (dRoof.w > 0.5 && vDWorld.y < dRoofSize.z) { vec2 wd = vDWorld.xz - dRoof.xy; float wc = cos(dRoof.z), ws = sin(dRoof.z); vec2 wl = vec2(wd.x * wc - wd.y * ws, wd.x * ws + wd.y * wc); if (abs(wl.x) < dRoofSize.x && abs(wl.y) < dRoofSize.y) roofed = 1.0; }
+            if (dRoof.w > 0.5 && vDWorld.y < dRoofSize.z + 2.2) { vec2 wd = vDWorld.xz - dRoof.xy; float wc = cos(dRoof.z), ws = sin(dRoof.z); vec2 wl = vec2(wd.x * wc - wd.y * ws, wd.x * ws + wd.y * wc); if (abs(wl.x) < dRoofSize.x && abs(wl.y) < dRoofSize.y && vDWorld.y < dRoofSize.z + (dRoof.w < 1.5 ? 2.19 - 0.843 * abs(wl.x) : 0.0)) roofed = 1.0; }
             float wk = dWet * (1.0 - roofed);
             diffuseColor.rgb *= 1.0 - 0.24 * wk;
             dWetK = wk * smoothstep(0.35, 0.9, vDNormal.y) * (0.55 + 0.45 * dNoise(vDWorld * 0.7));
@@ -690,10 +690,10 @@ export function addDetail(material, { scale = 1, amount = 0.22, grain = 0.5, gro
             //  in clumps along the boughs' tops, the green showing under and between, not a tree turned to sugar)
             lie = smoothstep(0.5, 0.75, dNoise(vDWorld * 2.3 + 4.0) + vDNormal.y * 0.35 - 0.12) * 0.82 * dSnow * dSnowK;` : ""}
             if (wasTile) lie = smoothstep(0.1, 0.34, vDNormal.y + (dNoise(vDWorld * 0.9) - 0.5) * 0.16) * dSnow * dSnowK * 0.96;
-            if (dRoof.w > 0.5 && vDWorld.y < dRoofSize.z) {
+            if (dRoof.w > 0.5 && vDWorld.y < dRoofSize.z + 2.2) {   // (up under the log cabin's rafters, too)
               vec2 dd = vDWorld.xz - dRoof.xy; float rc = cos(dRoof.z), rs = sin(dRoof.z);
               vec2 lp = vec2(dd.x * rc - dd.y * rs, dd.x * rs + dd.y * rc);
-              if (abs(lp.x) < dRoofSize.x && abs(lp.y) < dRoofSize.y) lie = 0.0;
+              if (abs(lp.x) < dRoofSize.x && abs(lp.y) < dRoofSize.y && vDWorld.y < dRoofSize.z + (dRoof.w < 1.5 ? 2.19 - 0.843 * abs(lp.x) : 0.0)) lie = 0.0;
             }
             ${surface === "ground" ? `// (drifted by the wind, its crust a little broken, never a flat white)
             { vec2 q = vDReal.xz, gx = dFdx(q), gy = dFdy(q); vec2 sn = dWNr(2.0, q, gx, gy, 0.21) * 0.9 + dWNr(2.0, q.yx + 3.7, gx.yx, gy.yx, 0.057) * 1.1; float dr = dFbm(vec3(q * 0.35, 1.0)), dr2 = dFbm(vec3(q * vec2(0.9, 0.3), 5.0));
@@ -970,8 +970,9 @@ export class Builder {
     const c = new Float32Array(n * 3);
     _col.set(color);
     if (jitter) _col.offsetHSL(0, 0, (Math.random() - 0.5) * jitter);
-    const shade = g.attributes.shade;
+    const shade = g.attributes.shade, own = geo.userData.ownColor && geo.attributes.color ? g.attributes.color : null;   // (a thing of more than one colour brings its own)
     for (let i = 0; i < n; i++) { const k = shade ? shade.getX(i) : 1; c[i * 3] = _col.r * k; c[i * 3 + 1] = _col.g * k; c[i * 3 + 2] = _col.b * k; }
+    if (own) for (let i = 0; i < n; i++) { c[i * 3] *= own.getX(i); c[i * 3 + 1] *= own.getY(i); c[i * 3 + 2] *= own.getZ(i); }
     g.setAttribute("color", new THREE.BufferAttribute(c, 3));
     if (!g.attributes.uv) g.setAttribute("uv", new THREE.BufferAttribute(new Float32Array(n * 2), 2));
     this.parts.push(g);

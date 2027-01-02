@@ -22,6 +22,7 @@ export const CHANGELOG = [
       "They stand like people too: weight on one leg, a knee let go, each their own way. Heads turn on their necks.",
       "A brick town's paving follows its streets from door to door, with grass between the houses, instead of one round patch of cobbles under everything.",
       "The gulls, crows, buzzards and finches have proper bodies and long bent wings, and the firewood by your hearth is split logs, no two the same.",
+      "Your cabin is built like one: round notched logs with clay packed between them, a field stone hearth with an oak beam, a boarded floor, a shingled roof, and blankets that hang in folds. The settlers' cabins and the burned one are made the same way.",
       "Snow drifts on the open ground and lies thick on the roofs. Your coat sleeves are woven cloth when you look down at them.",
       "If your computer finds it heavy, Settings has Balanced and Performance, and the game still steps down by itself when it runs slowly.",
     ],

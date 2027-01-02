@@ -181,7 +181,7 @@ export function ryeStrip(b, o, stage, up, Y) {
 // the model a building wears: a tiered one by its tier (1 the log original, 4 a city street), the cabin as the first house
 export function modelKey(b) {
   const def = BUILDINGS[b.type];
-  if (b.type === "cabin") return (b.tier || 1) > 1 ? `town/house_${b.tier}` : "cabin";
+  if (b.type === "cabin") return (b.tier || 1) > 1 ? `town/house_${b.tier}` : "cabin_town";
   // the well grows into a fountain in the square
   if (b.type === "well") return (b.tier || 1) >= 3 ? `town/fountain_${b.tier}` : "well";
   return def.tiers ? `${def.model}_${b.tier || 1}` : def.model;

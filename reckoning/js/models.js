@@ -5,6 +5,8 @@
 // People, trees, and the furniture of a life: all built from primitives at
 // load, the way the first Forester built its sounds instead of loading them.
 
+import { buildCabin, buildRuin, buildHearth } from "./logcabin.js";
+import { layPallet, layBed } from "./bedding.js";
 import { loadPose, rodEnds, ROD_GEO } from "./reload.js";
 import { THREE, mat, MAT, Builder, prismGeo, makeFlame, rng, TAU, addDetail, addHook, noSnow, ownGrainAll, shine, inheritHooks } from "./core.js";
 import { translucent } from "./aaa.js";
@@ -1154,13 +1156,17 @@ export function shipSails(scene, full = false) {
 // a model that is only fetched when first wanted (the town's buildings, in every style):
 // resolves once it is there; until then modelCopy(key) is null
 export function ensureModel(key) {
-  if (MODELS[key]) return Promise.resolve(true);
+  if (MODELS[key] || key === "cabin" || key === "cabin_town") return Promise.resolve(true);
   return _loading[key] || (_loading[key] = loaderReady().then(() => fetchModel(key, `models/${key}.glb`)).then(() => !!MODELS[key]));
 }
 let _clone = null;
 // a fresh copy of a loaded model, shadows on, or null if there is none
 let SACK = null, SACK_CORD = null;
 export function modelCopy(key) {
+  // (the log cabins are built, not loaded: see logcabin.js — the settlers' plainer than your own, there being a street of them)
+  if ((key === "cabin" || key === "cabin_town") && !(MODELS[key] && MODELS[key].made)) MODELS[key] = { scene: buildCabin(key === "cabin"), animations: [], made: true };
+  if (key === "cabin_hearth" && !MODELS[key]) MODELS[key] = { scene: buildHearth(-1.2, -2.62, false), animations: [], made: true };
+  if (key === "cabin_burned" && !(MODELS[key] && MODELS[key].made)) MODELS[key] = { scene: buildRuin(), animations: [], made: true };
   const g = MODELS[key]; if (!g) return null;
   const scene = _clone ? _clone(g.scene) : g.scene.clone(true);
   scene.traverse(m => { if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; } });
@@ -3295,26 +3301,11 @@ export const P = {
     side(-0.47, 0.3); side(0.47, 0.3);
     // (slats under the tick)
     { const [px, pz] = at(0, 0); b.box(0.86, 0.04, 1.86, px, 0.31, pz, 0x6a4a2c, ry); }
-    // the straw tick, rounded at its edges
-    { const [px, pz] = at(0, 0.02); cl.add(RBOX, 0xcbb683, px, 0.42, pz, 0, ry, 0, 0.9, 0.2, 1.86); }
-    // the quilt over the lower part, hanging down the sides, a band at its top turned back, and a darker check woven in
-    { const [px, pz] = at(0, 0.36); cl.add(RBOX, 0x8e3d32, px, 0.47, pz, 0, ry, 0, 0.98, 0.2, 1.22); }
-    for (const lz of [0.06, 0.46, 0.86]) { const [px, pz] = at(0, lz); cl.box(0.86, 0.203, 0.07, px, 0.47, pz, 0x6e2c24, ry); }
-    { const [px, pz] = at(0, -0.24); cl.add(CYL8, 0xb4aa94, px, 0.56, pz, 0, ry, Math.PI / 2, 0.11, 0.97, 0.09); }
-    // the pillow, plump, against the headboard
-    { const [px, pz] = at(0, -0.72); cl.add(BALL, 0xb8ae98, px, 0.58, pz, 0, ry, 0, 0.62, 0.17, 0.34); }
+    // (the tick, the quilt and the pillow: see bedding.js)
+    layBed(cl, x, 0.33, z, ry);
   },
-  // a straw pallet on the floor: a fat tick of straw, a grey-brown wool blanket with a stripe at its ends, a sack of a pillow
-  // (the linen greyed and yellowed, slept in a winter: bright white, it glowed in a dark cabin)
-  pallet(b, x, z, ry = 0) {
-    const c = Math.cos(ry), s = Math.sin(ry), at = (lx, lz) => [x + lx * c + lz * s, z - lx * s + lz * c], cl = b.cloth || b;
-    { const [px, pz] = at(0, 0); cl.add(RBOX, 0xa8925e, px, 0.09, pz, 0, ry, 0, 0.9, 0.18, 1.9); }
-    // (a few straws sticking out of the ticking at the foot)
-    for (const lx of [-0.3, -0.05, 0.22]) { const [px, pz] = at(lx, 0.94); b.add(CYL8, 0xd8c07a, px, 0.1, pz, 1.2, ry + lx, 0, 0.012, 0.16, 0.012); }
-    { const [px, pz] = at(0, 0.32); cl.add(RBOX, 0x6e5e4c, px, 0.15, pz, 0, ry, 0, 0.94, 0.14, 1.22); }
-    for (const lz of [-0.22, 0.86]) { const [px, pz] = at(0, lz); cl.box(0.86, 0.143, 0.08, px, 0.15, pz, 0x9a3a2c, ry); }
-    { const [px, pz] = at(0, -0.68); cl.add(BALL, 0xa89e88, px, 0.22, pz, 0, ry, 0, 0.56, 0.14, 0.32); }
-  },
+  // a straw pallet on the floor: a lumpy tick, a wool blanket with a band woven at its ends, a pillow (see bedding.js)
+  pallet(b, x, z, ry = 0) { layPallet(b.cloth || b, x, 0, z, ry, Math.round(Math.abs(x * 7 + z * 3)) % 2); },
   shelf(b, x, z, w = 1.6, ry = 0) {
     // an open case: sides, a back, four boards, and on them books, ledgers and boxes, each its own size and colour
     const c = Math.cos(ry), s = Math.sin(ry), at = (lx, lz) => [x + lx * c + lz * s, z - lx * s + lz * c];

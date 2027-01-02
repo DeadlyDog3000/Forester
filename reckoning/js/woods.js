@@ -12,6 +12,7 @@ import { BOUGHS, bushGeo } from "./trees.js";
 import { P, forestInstances, makeSpruce, TREE, FOL, modelCopy, ensureModel, SWAY, swayGeo, addSway, realPart, realMany, makeLogs, brackenPart } from "./models.js";
 import { grassTexture } from "./hamburg.js";
 import { INK, TREEC, TOWN, tree, road, label, seen, oreIcon, caveIcon, relief } from "./map.js";
+import { buildHearth, WINDOW } from "./logcabin.js";
 import { FURNITURE, DEFAULT_HOME, DEFAULT_CHEST, ROOM, furnishClear, fitsRoom } from "./furnish.js";
 // the house your cabin becomes: its windows (wall, where along it, the height of the middle — as home.py builds them),
 // the stair in the corner by the door, and the height of the loft floor above the room
@@ -86,21 +87,6 @@ function smoothNormals(geo) {
   const nor = geo.attributes.normal && geo.attributes.normal.count === n ? geo.attributes.normal : new THREE.BufferAttribute(new Float32Array(n * 3), 3);
   for (let i = 0; i < n; i++) { const v = acc.get(key(i)), l = Math.hypot(v[0], v[1], v[2]) || 1; nor.setXYZ(i, v[0] / l, v[1] / l, v[2] / l); }
   geo.setAttribute("normal", nor); nor.needsUpdate = true;
-}
-
-// the model's chimney: the inner face of its stack was laid in the line of the back wall, so above the firebox the logs
-//  ran straight through the stones. Those stones are brought forward into the room, a breast standing proud of the logs.
-//  (cabin frame: back-wall logs' inner face at z -2.85; the stack's in-wall course -2.97..-2.70; the firebox under 1.05 m)
-function chimneyOutOfLogs(scene) {
-  const st = scene.getObjectByName("cabin_stone"); if (!st || st.geometry.userData.outOfLogs) return;
-  scene.updateMatrixWorld(true);
-  const toScene = new THREE.Matrix4().copy(scene.matrixWorld).invert().multiply(st.matrixWorld), back = toScene.clone().invert();
-  const pos = st.geometry.attributes.position, v = new THREE.Vector3();
-  for (let i = 0; i < pos.count; i++) {
-    v.fromBufferAttribute(pos, i).applyMatrix4(toScene);
-    if (v.y > 1.08 && v.x > -2.2 && v.x < -0.1 && v.z > -2.99 && v.z < -2.69) { v.z += 0.17; v.applyMatrix4(back); pos.setXYZ(i, v.x, v.y, v.z); }
-  }
-  pos.needsUpdate = true; st.geometry.computeBoundingBox(); st.geometry.computeBoundingSphere(); st.geometry.userData.outOfLogs = true;
 }
 
 export class Woods extends WorldBase {
@@ -1101,7 +1087,7 @@ export class Woods extends WorldBase {
     const cm = cb.build(); cm.position.y = y0; this.cabin.add(cm);
     // a cabin made in Blender, if there is one, stands in for this one
     const cabinModel = modelCopy("cabin");
-    if (cabinModel) { cm.visible = false; cabinModel.scene.position.set(CABIN.x, y0, CABIN.z); cabinModel.scene.rotation.y = CABIN.ry; this.cabin.add(cabinModel.scene); cabinModel.scene.add(chinking()); chimneyOutOfLogs(cabinModel.scene); this.cabinChimney = new THREE.Object3D(); this.cabinChimney.position.set(-1.2, 5.88, -3.3); cabinModel.scene.add(this.cabinChimney); }
+    if (cabinModel) { cm.visible = false; cabinModel.scene.position.set(CABIN.x, y0, CABIN.z); cabinModel.scene.rotation.y = CABIN.ry; this.cabin.add(cabinModel.scene); cabinModel.scene.add(chinking()); this.cabinChimney = new THREE.Object3D(); this.cabinChimney.position.set(-1.2, 5.8, -3.41); cabinModel.scene.add(this.cabinChimney); }
     // the door hangs on its own hinge in the model, so it can be swung
     this.cabinY = y0;
     this.doorNode = cabinModel ? cabinModel.scene.getObjectByName("door") : null; this.cabinModelOn = !!cabinModel;
@@ -1113,7 +1099,7 @@ export class Woods extends WorldBase {
     this.cabin.add(win);
     // (the model has its own window, in the right-hand wall: the candlelight is set back in that, and only seen from
     // outside after dark — from inside, or by day, it is an open window)
-    if (cabinModel) { win.geometry = new THREE.BoxGeometry(0.66, 0.86, 0.02); const [x2, z2] = place(2.36, -0.5); win.position.set(x2, y0 + 1.65, z2); this.winPane = win; }
+    if (cabinModel) { win.geometry = new THREE.BoxGeometry(WINDOW.w, WINDOW.y1 - WINDOW.y0, 0.02); const [x2, z2] = place(2.42, WINDOW.z); win.position.set(x2, y0 + (WINDOW.y0 + WINDOW.y1) / 2, z2); this.winPane = win; }
     this.cabin.visible = false;
     root.add(this.cabin);
 
@@ -1799,7 +1785,7 @@ export class Woods extends WorldBase {
     wall(-2.55, -3.05, 2.55, -3.05); wall(-2.55, -3.05, -2.55, 3.05); wall(2.55, -3.05, 2.55, 3.05);
     wall(-2.55, 3.05, -0.95, 3.05); wall(0.95, 3.05, 2.55, 3.05);
     circle(-1.2, -3.6, 0.6);                                                  // the chimney, outside
-    for (const lx of [-1.65, -1.2, -0.75]) circle(lx, -2.6, 0.32, 1.3);        // the hearth, in
+    for (const lx of [-1.65, -1.2, -0.75]) circle(lx, -2.35, 0.34, 1.3);        // the hearth, in
     // the door itself, when it is shut
     this.doorCols = [-0.45, 0, 0.45].map(lx => circle(lx, 3.05, 0.26));
     const [dx, dz] = this.cabinToWorld(0, 3.05);
@@ -1808,6 +1794,7 @@ export class Woods extends WorldBase {
     const [lx, lz] = this.cabinToWorld(0.3, -0.2);
     this.homeLight = new THREE.PointLight(0xffc48a, 0, 7.5, 1.4); this.homeLight.position.set(lx, this.cabinY + 2.3, lz); this.root.add(this.homeLight);
     this.setFurniture(null);
+    this.buildFireplace();   // (the hearth is there from the first, lit or not)
   }
   setCabinDoor(open, silent = false) {
     if (open === this.doorOpen) return;
@@ -1820,15 +1807,21 @@ export class Woods extends WorldBase {
   // going up into the chimney; iron dogs with the logs across them, and a crane with the kettle swung over the fire
   // (in the log cabin it stands against the back wall, under the stone chimney outside; in the house, against the
   //  front of the brick stack that comes up through the floor, between the kitchen range and the door)
-  // (in the Blender cabin, the firebox stands out from the face of its stone chimney — set back in it, the fire burned
-  //  inside the stones, and the hearth looked black and cold)
-  fireSpot() { return (this.homeTier || 1) >= 2 && this.cabinUp ? { CX: -1.0, ZB: -2.06, W: 0.7 } : { CX: -1.2, ZB: this.cabinModelOn ? -2.3 : -2.78, W: 0.95 }; }
+  fireSpot() { return (this.homeTier || 1) >= 2 && this.cabinUp ? { CX: -1.0, ZB: -2.06, W: 0.7 } : { CX: -1.2, ZB: -2.62, W: 0.95 }; }
   buildFireplace(again = false) {
     if (!this.cabinFrame) return;
     const spot = this.fireSpot(), key = JSON.stringify(spot);
     if (this.fireplace && !again && this.fireKey === key) return;
     if (this.fireplace) { this.root.remove(this.fireplace); this.fireplace = null; }
     this.fireKey = key;
+    // (in the log cabin, field stone and an oak beam: see logcabin.js)
+    if ((this.homeTier || 1) < 2) {
+      const g = buildHearth(spot.CX, spot.ZB); g.position.set(CABIN.x, this.cabinY, CABIN.z); g.rotation.y = CABIN.ry; this.fireplace = g; this.root.add(g);
+      // (on the beam over it, and about it: a candlestick, a pewter plate stood up against the stones, a goblet and a bowl; a
+      //  pail and a basket by the wall, the copper pan on its nail — scanned, CC0: Poly Haven)
+      const put = (k, x, y, z, ry = 0, s = 1, rx = 0) => { const m = modelCopy(k); if (!m) return; m.scene.position.set(x, y, z); m.scene.rotation.set(rx, ry, 0, "YXZ"); m.scene.scale.setScalar(s); g.add(m.scene); };
+      const X = spot.CX, Z = spot.ZB, M = 1.2; put("prop_candlestick", X - 0.74, M, Z + 0.68); put("prop_plate", X + 0.5, M + 0.12, Z + 0.66, 0.1, 1, 1.25); put("prop_goblet", X + 0.78, M, Z + 0.7, 0.6); put("prop_bowl", X - 0.38, M, Z + 0.7, 0.3);
+      put("prop_pan", X + 1.32, 1.55, -2.8, 0, 1, Math.PI / 2); put("prop_bucket", -2.02, 0.07, -1.05, 0.7); return; }
     const b = new Builder(), Y = this.cabinY, ry = CABIN.ry;
     const box = (w, h, d, lx, y, lz, col) => { const [x, z] = this.cabinToWorld(lx, lz); b.box(w, h, d, x, Y + y, z, col, ry); };
     const { CX, ZB, W } = spot;                        // (the fire's middle, the wall behind it, and half its width)
@@ -1870,35 +1863,38 @@ export class Woods extends WorldBase {
     this.buildFireplace();
     if (!on && this.hearth) { this.root.remove(this.hearth, this.hearthLogs); this.flames.splice(this.flames.indexOf(this.hearth), 1); this.hearth = null; return; }
     if (on && !this.hearth) {
-      const L = new THREE.PointLight(0xff8a3a, 5, 9, 1.6);
+      const L = new THREE.PointLight(0xffa560, 5, 9.5, 1.5);
       this.hearth = makeFlame(2.6, L);
       const [x, z] = this.cabinToWorld(-1.2, -2.2);                 // in the mouth of the firebox
       const sp = this.fireSpot(), [fx, fz] = this.cabinToWorld(sp.CX, sp.ZB + 0.36);
-      this.hearth.position.set(fx, this.cabinY + 0.2, fz);
+      this.hearth.position.set(fx, this.cabinY + ((this.homeTier || 1) < 2 ? 0.29 : 0.2), fz);
       // three split logs laid across the dogs, and one fallen in front
       const b = new Builder();
-      for (const [ox, oy, a] of [[-0.05, 0.2, 0], [0, 0.3, 0.14], [0.07, 0.2, -0.1]]) addBillet(b, 0.065, 0.62, fx, this.cabinY + oy, fz + ox, 0, CABIN.ry + Math.PI / 2 + a, Math.PI / 2, Math.round(oy * 30 + ox * 40), 0.72);
+      const log = (this.homeTier || 1) < 2 ? [[-0.1, 0.27, 0.03], [0.06, 0.27, -0.06], [-0.02, 0.375, 0.12]] : [[-0.05, 0.2, 0], [0.07, 0.2, -0.1], [0, 0.3, 0.14]];
+      for (const [oz, oy, a] of log) { const [lx, lz] = this.cabinToWorld(sp.CX + a * 0.3, sp.ZB + 0.36 + oz); addBillet(b, 0.066, 0.68, lx, this.cabinY + oy, lz, 0, CABIN.ry + a, Math.PI / 2, Math.round(oy * 30 + oz * 40), 0.72); }
       void x; void z;
       this.hearthLogs = b.build(BILLET_MAT); this.root.add(this.hearthLogs);
-      this.hearth.userData.flame.base = 5;
+      this.hearth.userData.flame.base = 5.5;
+      // (its light a little out from the fire, in the mouth of the hearth: it falls on the stones round it and the floor before it)
+      if ((this.homeTier || 1) < 2) L.position.set(Math.sin(CABIN.ry) * 0.62, 0.42, Math.cos(CABIN.ry) * 0.62);
       this.root.add(this.hearth); this.flames.push(this.hearth);
     }
   }
   setHearth(k) {
     if (!this.hearth) return;
     this.hearth.scale.setScalar(0.3 + k * 0.8);
-    this.hearth.userData.flame.base = 5 * k;
+    this.hearth.userData.flame.base = 5.5 * k;
     this.hearth.visible = k > 0.02;
   }
   // the cabin rebuilt as a house, inside: whitewashed plaster between dark timbers, a boarded floor, a beam overhead
   setHomeTier(tier) {
     if (this.homeRemodel) { this.root.remove(this.homeRemodel); this.homeRemodel = null; }
     this.homeTier = tier || 1;
-    if (this.fireplace) { this.buildFireplace(true); if (this.hearth) { const k = this.hearth.userData.flame.base / 5; this.lightHearth(false); this.lightHearth(true); this.setHearth(k || 1); } }
+    if (this.fireplace) { this.buildFireplace(true); if (this.hearth) { const k = this.hearth.userData.flame.base / 5.5; this.lightHearth(false); this.lightHearth(true); this.setHearth(k || 1); } }
     if (!this.cabinUp || (tier || 1) < 2) return;
     this.homeTier = tier;
     // (no snow anywhere under the roof: the loft as well as the room below)
-    ROOFSIZE.value.z = this.cabinY + 5.5;
+    ROOFED.value.w = 2; ROOFSIZE.value.z = this.cabinY + 5.5;
     const b = new Builder(), PL = 0xe8e0cc, TB = 0x3e2a1a, FL = 0x8a6440;
     const box = (w, h, d, lx, y, lz, col) => { const [x, z] = this.cabinToWorld(lx, lz); b.box(w, h, d, x, y, z, col, CABIN.ry); };
     const H = 2.35, X = 2.28, Zb = -2.82, Zf = 2.82;
