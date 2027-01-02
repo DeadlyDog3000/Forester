@@ -181,6 +181,27 @@ function trimHat(P, scene, trims) {
 // hanging, and a gorget at the throat — made to the coat as it's cut on this model, and skinned to the hips and the
 // chest, so they move with him
 const RANK_GEO = new Map();
+// (men whose dress has a sash about the waist already: an officer's is that one, in his colour)
+const OWN_SASH = /^(haiduk|janissary)/;
+// how far out the man's dressed trunk reaches, by height and by the way round him: measured off the coat as it is cut
+// (and what's worn over it), its sleeves left out. Steel and silk are laid on this, so they're never inside the cloth
+function trunkOf(meshes, y0, y1) {
+  const NA = 36, NY = 24, R = new Float32Array(NA * NY), v = new THREE.Vector3(); let zc = 0;
+  for (const m of meshes) {
+    const P = m.geometry.attributes.position, SI = m.geometry.attributes.skinIndex, SW = m.geometry.attributes.skinWeight, arm = m.skeleton.bones.map(b => /arm|hand|shoulder/i.test(b.name));
+    for (let i = 0; i < P.count; i++) {
+      v.fromBufferAttribute(P, i); const fy = (v.y - y0) / (y1 - y0) * (NY - 1); if (fy < -0.5 || fy > NY - 0.5) continue;
+      let k = 0; for (let q = 0; q < 4; q++) if (arm[SI.getComponent(i, q)]) k += SW.getComponent(i, q); if (k > 0.45) continue;
+      const r = Math.hypot(v.x, v.z - zc), a = Math.round(((Math.atan2(v.x, v.z - zc) / (Math.PI * 2)) % 1 + 1) % 1 * NA) % NA, j = Math.round(fy);
+      if (r > R[j * NA + a]) R[j * NA + a] = r;
+    }
+  }
+  // (the gaps filled from round about, and the folds evened out)
+  for (let it = 0; it < 8; it++) { const S = R.slice(); for (let j = 0; j < NY; j++) for (let a = 0; a < NA; a++) if (!S[j * NA + a]) { const n = [S[j * NA + (a + 1) % NA], S[j * NA + (a + NA - 1) % NA], j ? S[(j - 1) * NA + a] : 0, j < NY - 1 ? S[(j + 1) * NA + a] : 0].filter(x => x > 0); if (n.length) R[j * NA + a] = n.reduce((x, y) => x + y) / n.length; } }
+  for (let it = 0; it < 2; it++) { const S = R.slice(), g = (j, a) => S[Math.min(NY - 1, Math.max(0, j)) * NA + (a + NA) % NA]; for (let j = 0; j < NY; j++) for (let a = 0; a < NA; a++) R[j * NA + a] = Math.max(g(j, a) * 0.985, (g(j, a) * 2 + g(j, a + 1) + g(j, a - 1) + g(j + 1, a) + g(j - 1, a)) / 6); }
+  return (y, t) => { const fy = Math.min(NY - 1.001, Math.max(0, (y - y0) / (y1 - y0) * (NY - 1))), j = Math.floor(fy), u = fy - j, fa = ((t / (Math.PI * 2)) % 1 + 1) % 1 * NA, a = Math.floor(fa) % NA, w = fa - Math.floor(fa), b = (a + 1) % NA;
+    return (R[j * NA + a] * (1 - w) + R[j * NA + b] * w) * (1 - u) + (R[(j + 1) * NA + a] * (1 - w) + R[(j + 1) * NA + b] * w) * u; };
+}
 function dressRank(P, scene, o) {
   let coat = null, belt = null;
   scene.traverse(m => { if (!m.isSkinnedMesh) return; if (/_coat$/i.test(m.name)) coat = m; if (/_belt$/i.test(m.name)) belt = m; });
@@ -192,45 +213,53 @@ function dressRank(P, scene, o) {
   const skin = (g, bone) => { const n = g.attributes.position.count, si = new Uint16Array(n * 4), sw = new Float32Array(n * 4); for (let i = 0; i < n; i++) { si[i * 4] = bone; sw[i * 4] = 1; } g.setAttribute("skinIndex", new THREE.BufferAttribute(si, 4)); g.setAttribute("skinWeight", new THREE.BufferAttribute(sw, 4)); return g; };
   const flat = g => { const n = g.index ? g.toNonIndexed() : g; if (n.attributes.uv) n.deleteAttribute("uv"); return n; };
   const pieces = [];
-  if (o.waistSash != null) {
-    const key = `${CG.uuid}|sash`; let g = RANK_GEO.get(key);
-    if (!g) {
-      // (round the waist over the coat, just above the sword belt)
-      const wy = B ? B.max.y + 0.035 : C.max.y - 0.44, rx = (B ? B.max.x : C.max.x * 0.66) * 1.06, rz = (B ? B.max.z : C.max.z * 0.5) * 1.12, H = 0.075, N = 40, pos = [], idx = [];
-      for (let i = 0; i <= N; i++) { const a = i / N * Math.PI * 2, x = Math.sin(a) * rx, z = Math.cos(a) * rz, bul = 1 + 0.05; for (const [yy, k] of [[-H / 2, 1], [0, bul], [H / 2, 1]]) pos.push(x * k, wy + yy, z * k); }
-      for (let i = 0; i < N; i++) for (let j = 0; j < 2; j++) { const a = i * 3 + j, b = a + 3; idx.push(a, b, a + 1, a + 1, b, b + 1); }
-      const ring = new THREE.BufferGeometry(); ring.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); ring.setIndex(idx); ring.computeVertexNormals();
+  const over = []; scene.traverse(m => { if (m.isSkinnedMesh && /_(sash|belt|leather_b|vest|linen|linen2)$/i.test(m.name)) over.push(m); });
+  let trunk = null; const T = () => trunk ||= trunkOf([coat, ...over], 0.95, C.max.y - 0.03);
+  // (the sash lies just over the sword belt, at the small of the back)
+  const waist = () => (B ? Math.max(B.max.y, 1.065) : 1.065) + 0.032;
+  const sheet = (NA, NY, at, shut = true) => { const pos = [], idx = []; for (let j = 0; j <= NY; j++) for (let i = 0; i <= NA; i++) pos.push(...at(i / NA, j / NY)); for (let j = 0; j < NY; j++) for (let i = 0; i < NA; i++) { const a = j * (NA + 1) + i, b = a + 1, c = a + NA + 1, d = c + 1; idx.push(a, b, c, c, b, d); }
+    const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
+    if (shut) { const n = g.attributes.normal; for (let j = 0; j <= NY; j++) { const a = j * (NA + 1), b = a + NA, x = n.getX(a) + n.getX(b), y = n.getY(a) + n.getY(b), z = n.getZ(a) + n.getZ(b), l = Math.hypot(x, y, z) || 1; n.setXYZ(a, x / l, y / l, z / l); n.setXYZ(b, x / l, y / l, z / l); } } return g; };
+  const ss = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+  const geoOf = (key, bone, make) => { for (const f of ["", "|far"]) if (!RANK_GEO.has(key + f)) RANK_GEO.set(key + f, skin(flat(make(!!f)), bone)); return [RANK_GEO.get(key), RANK_GEO.get(key + "|far")]; };
+  if (o.waistSash != null && !OWN_SASH.test(P.root.userData.modelKey || "")) {
+    const gs = geoOf(`${CG.uuid}|sash`, hips, far => {
+      // (silk wound round the waist over the coat, in soft folds)
+      const wy = waist(), H = 0.085, t = T();
+      const ring = sheet(far ? 14 : 44, far ? 2 : 7, (u, v) => { const a = u * Math.PI * 2, y = wy + (v - 0.5) * H + Math.sin(a) * 0.008, r = Math.max(t(y, a), t(wy, a)) + 0.004 + 0.011 * Math.sin(v * Math.PI) + (far ? 0 : 0.0028 * Math.sin(v * 15 + a * 3)); return [Math.sin(a) * r, y, Math.cos(a) * r]; });
       // (the knot on the left hip, and its two ends hanging to the thigh, fringed)
-      const knot = new THREE.SphereGeometry(0.038, 10, 8); knot.scale(0.7, 1, 0.8); knot.translate(rx * 1.02, wy - 0.01, 0.02);
-      const ends = [-0.07, 0.07].map((sp, j) => { const e = new THREE.BoxGeometry(0.055, 0.3 - j * 0.05, 0.012); e.translate(0, -0.15 + j * 0.025, 0); e.rotateZ(sp); e.translate(rx * 1.04, wy - 0.03, 0.03 + j * 0.012); return e; });
-      const fringe = [-0.07, 0.07].map((sp, j) => { const f = new THREE.BoxGeometry(0.06, 0.045, 0.014); f.translate(0, -0.32 + j * 0.05, 0); f.rotateZ(sp); f.translate(rx * 1.04, wy - 0.03, 0.03 + j * 0.012); return f; });
-      g = skin(mergeGeometries([ring, knot, ...ends, ...fringe].map(flat)), hips); RANK_GEO.set(key, g);
-    }
-    const m = mat(o.waistSash, { roughness: 0.75, surface: "cloth", side: THREE.DoubleSide }); pieces.push([g, m, "sash"]);
+      const a0 = 1.25, r0 = t(wy, a0) + 0.014, kx = Math.sin(a0) * r0, kz = Math.cos(a0) * r0;
+      const knot = new THREE.SphereGeometry(0.034, far ? 6 : 12, far ? 4 : 9); knot.scale(0.65, 1, 0.9); knot.rotateY(a0 - Math.PI / 2); knot.translate(kx, wy, kz);
+      const ends = [-0.09, 0.1].map((sp, j) => sheet(far ? 2 : 6, far ? 2 : 9, (u, v) => { const w = 0.018 + 0.024 * Math.sqrt(v), L = 0.3 - j * 0.06, y = wy - 0.015 - v * L, a = a0 + sp * (0.5 + v) + (u - 0.5) * w * 2 / r0, r = Math.max(t(Math.max(0.97, y), a), r0 - 0.01) + 0.012 + j * 0.006 + 0.005 * Math.cos(u * 12) * v; return [Math.sin(a) * r, y - (u - 0.5) * sp * 0.1, Math.cos(a) * r]; }, false));
+      return mergeGeometries([ring, knot, ...ends].map(flat)); });
+    const m = mat(o.waistSash, { roughness: 0.75, surface: "cloth", side: THREE.DoubleSide }); pieces.push([...gs, m, "sash"]);
   }
   if (o.cuirass != null) {
-    const key = `${CG.uuid}|cuirass`; let g = RANK_GEO.get(key);
-    if (!g) {
-      // (breast and back: a steel shell round the body from the waist to under the arms, over the coat)
-      const wy = B ? B.max.y : C.max.y - 0.47, rx = (B ? B.max.x : C.max.x * 0.66) * 1.14, rz = (B ? B.max.z : C.max.z * 0.5) * 1.3;
-      const c = new THREE.SphereGeometry(1, 22, 10, 0, Math.PI * 2, Math.PI * 0.2, Math.PI * 0.42); c.scale(rx, 0.3, rz); c.translate(0, wy + 0.17, 0.008);
-      g = skin(flat(c), chest); g.computeVertexNormals(); RANK_GEO.set(key, g);
-    }
-    const m = mat(o.cuirass, { metalness: 0.8, roughness: 0.38, side: THREE.DoubleSide }); pieces.push([g, m, "cuirass"]);
+    const gs = geoOf(`${CG.uuid}|cuirass${o.waistSash != null ? "s" : ""}`, chest, far => {
+      // (breast and back: two plates meeting under the arms, cut low at the throat and round the arm holes, the breast
+      //  with its ridge down the middle, the rim turned out at the waist; two straps over the shoulders hold them)
+      const t = T(), y0 = waist() + (o.waistSash != null ? 0.03 : -0.012), top = C.max.y, NA = far ? 20 : 64, NY = far ? 5 : 16;
+      const topY = a => { const c = Math.cos(a), side = Math.abs(Math.sin(a)); const fr = c > 0 ? top - 0.085 : top - 0.06; return fr - (fr - (top - 0.225)) * ss(0.62, 0.97, side) - (c > 0 ? 0.018 : 0) * (1 - ss(0, 0.45, side)); };
+      const rad = (y, a) => { let r = 0; for (const d of [-0.02, 0, 0.02]) r = Math.max(r, t(y + d, a), t(y, a + d * 3)); return r; };
+      const shell = sheet(NA, NY, (u, v) => { const a = u * Math.PI * 2, y = y0 + (topY(a) - y0) * v, fr = Math.max(0, Math.cos(a)); let r = rad(y, a) + 0.013; r += 0.016 * Math.pow(fr, 14) * (1 - ss(0.55, 1, v)) + 0.012 * fr * Math.sin(Math.min(1, v * 1.4) * Math.PI); r += 0.016 * (1 - ss(0, 0.09, v)) + 0.005 * ss(0.94, 1, v); return [Math.sin(a) * r, y, Math.cos(a) * r]; });
+      // (the straps lie on the shoulders: how high the coat is there, from front to back)
+      const top2 = e => { const P = CG.attributes.position, N = 17, h = new Float32Array(N), Z = k => -0.12 + k * 0.015; for (let i = 0; i < P.count; i++) { const x = P.getX(i) * e, y = P.getY(i); if (x < 0.06 || x > 0.115 || y < top - 0.2) continue; const k = Math.round((P.getZ(i) + 0.12) / 0.015); if (k >= 0 && k < N && y > h[k]) h[k] = y; }
+        return z => { let y = 0, w = 0; for (let k = 0; k < N; k++) if (h[k]) { const d = Math.exp(-Math.pow((Z(k) - z) / 0.014, 2)); y += h[k] * d; w += d; } return w > 1e-3 ? y / w : top - 0.1; }; };
+      const straps = [-1, 1].map(e => { const hy = top2(e); let zf = 0.13, zb = -0.13; const lim = top - 0.105; while (zf > 0.02 && hy(zf) < lim) zf -= 0.004; while (zb < -0.02 && hy(zb) < lim) zb += 0.004;
+        return sheet(far ? 1 : 4, far ? 5 : 18, (u, v) => { const x = e * (0.088 + (u - 0.5) * 0.034), z = zf + 0.014 + (zb - zf - 0.028) * v, end = Math.max(0, 1 - Math.min(v, 1 - v) / 0.12); return [x, hy(Math.min(zf, Math.max(zb, z))) + 0.009 - end * end * 0.035, z + (v < 0.5 ? 1 : -1) * end * 0.006]; }, false); });
+      return mergeGeometries([shell, ...straps].map(flat)); });
+    const m = mat(o.cuirass, { metalness: 0.8, roughness: 0.38, side: THREE.DoubleSide }); pieces.push([...gs, m, "cuirass"]);
   }
   if (o.gorget != null) {
-    const key = `${CG.uuid}|gorget`; let g = RANK_GEO.get(key);
-    if (!g) {
-      // (a crescent of plate hung at the throat, over the cravat's ends, tipped forward a little)
-      const r = 0.072, gy = C.max.y - 0.1, gz = C.max.z * 0.5 - r + 0.07;
-      const c = new THREE.CylinderGeometry(r, r * 1.08, 0.048, 18, 1, true, -1.05, 2.1); c.rotateX(-0.32); c.translate(0, gy, gz);
-      g = skin(flat(c), chest); g.computeVertexNormals(); RANK_GEO.set(key, g);
-    }
-    const m = mat(o.gorget, { metalness: 0.85, roughness: 0.3, side: THREE.DoubleSide }); pieces.push([g, m, "gorget"]);
+    const gs = geoOf(`${CG.uuid}|gorget${o.cuirass != null ? "c" : ""}`, chest, far => {
+      // (a crescent of plate hung at the throat, over the cravat's ends, lying on the breast)
+      const t = T(), cy = C.max.y - 0.085, lift = o.cuirass != null ? 0.03 : 0.012;
+      return sheet(far ? 6 : 20, far ? 1 : 4, (u, v) => { const e = (u - 0.5) * 2, w = 0.052 * Math.sqrt(Math.max(0, 1 - e * e * 0.92)), x = e * 0.066, y = cy + e * e * 0.046 - v * w, a = Math.atan2(x, t(y, 0)); return [x, y, Math.cos(a) * (Math.max(t(y, 0), t(y, a)) + lift + 0.006 * Math.sin(v * Math.PI))]; }, false); });
+    const m = mat(o.gorget, { metalness: 0.85, roughness: 0.3, side: THREE.DoubleSide }); pieces.push([...gs, m, "gorget"]);
   }
-  for (const [g, m, n] of pieces) {
+  for (const [g, gf, m, n] of pieces) {
     m.userData.part = "trim";
-    const sk = new THREE.SkinnedMesh(g, m); sk.name = `rank_${n}`; sk.userData.farGeo = g;
+    const sk = new THREE.SkinnedMesh(g, m); sk.name = `rank_${n}`; sk.userData.farGeo = gf;
     coat.parent.add(sk); sk.position.copy(coat.position); sk.quaternion.copy(coat.quaternion); sk.scale.copy(coat.scale);
     sk.bind(coat.skeleton, coat.bindMatrix.clone()); sk.castShadow = true; sk.frustumCulled = false;
   }
@@ -878,7 +907,7 @@ export function makePerson(o = {}) {
     // a child's head is big for the body; it evens out as they grow
     setHeadScale(k) { this.headK = k; neck.scale.setScalar(k); if (this.headBone) this.headBone.scale.setScalar(k); },
   };
-  if (o.model && MODELS[o.model]) useModel(P, o.model, { coat, legs, vest: o.vest, cuff: o.cuff ?? o.vest, skirt: skirt ? (o.skirtColor ?? coat) : undefined, apron: o.apron, hat: o.hatColor, sash: o.sash, hide: o.hide, stance: ((o.seed ?? (o.name ? o.name.length * 7 : 3)) * 0.7548777 + (coat >>> 0) * 0.0091) % 1, neck: ((o.seed ?? 0) * 0.6180339 + (coat >>> 0) * 0.0137) % 1, skin: o.skinColor, hair: o.hairColor, iris: o.eyeColor, stockings: o.stockingsColor, linen: o.linenColor });
+  if (o.model && MODELS[o.model]) useModel(P, o.model, { coat, legs, vest: o.vest, cuff: o.cuff ?? o.vest, skirt: skirt ? (o.skirtColor ?? coat) : undefined, apron: o.apron, hat: o.hatColor, sash: o.waistSash != null && OWN_SASH.test(o.model) ? o.waistSash : o.sash, hide: o.hide, stance: ((o.seed ?? (o.name ? o.name.length * 7 : 3)) * 0.7548777 + (coat >>> 0) * 0.0091) % 1, neck: ((o.seed ?? 0) * 0.6180339 + (coat >>> 0) * 0.0137) % 1, skin: o.skinColor, hair: o.hairColor, iris: o.eyeColor, stockings: o.stockingsColor, linen: o.linenColor });
   // (a real face, where one's been made for them: see face.js
   //  — or, for anyone else, one of the crowd's, made when they first come near: see face.js crowdFaces)
   if (o.model && MODELS[o.model] && FACE.person) FACE.person(P, o);

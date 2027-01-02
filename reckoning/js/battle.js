@@ -422,13 +422,13 @@ export function rankDress(look, rank, u) {
 //     with a worsted lace on the hat, so they were found in the smoke;
 //   the King's Musketeers: the blue casaque over the red coat, laced in silver, the plume white.
 export function armDress(look, kind, u) {
-  // (the winged hussar: his wings on his back, whatever coat he's in — see models.js dressWings; any other man is given
+  // (the winged hussar: his half armour, and his wings on his back, whatever coat he's in — see models.js dressWings; any other man is given
   //  them by setting wings: true on his look)
-  if (look && kind === "hussar") look = { ...look, wings: true };
+  if (look && kind === "hussar") look = { ...look, wings: true, cuirass: look.cuirass ?? 0x6e7176 };
   if (!look || !u || !kind || /^(janissary|haiduk|strelets|warrior)/.test(look.body || "")) return look;
   const key = Object.keys(UNIFORMS).find(k => UNIFORMS[k] === u) || "", out = { ...look }, buff = 0xb89c6c, boots = 0x231810;
   if (kind === "grenadier") { out.hat = "raider"; out.hatColor = 0x3a2a1c; out.trim = [{ k: "bag", c: [u.vest, 0xd8c8a0] }]; }
-  else if (kind === "pike" || kind === "tercio") out.cuirass = 0x8a8d92;
+  else if (kind === "pike" || kind === "tercio") out.cuirass = 0x63666b;
   else if (kind === "cuirassier") { out.coat = buff; out.cuff = buff; out.cuirass = 0x2a2a2e; out.waistSash = OFFICER_SASH[key] ?? u.sash ?? u.vest; out.stockings = boots; }
   else if (kind === "cavalry") { out.vest = buff; out.stockings = boots; }
   else if (kind === "band") { out.coat = look.vest ?? u.vest; out.vest = look.coat ?? u.coat; out.cuff = look.coat ?? u.coat; out.trim = [...(look.trim || []), { k: "lace", c: [0xd6ccb0] }]; }

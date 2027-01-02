@@ -472,7 +472,10 @@ export function addDetail(material, { scale = 1, amount = 0.22, grain = 0.5, gro
     //  frosted blue-white at noon)
     // (nor on the ground: seen along it, as you always see it, it caught it all and paled to a dusty pink)
     if (lit && rim && surface !== "ground") sh.fragmentShader = sh.fragmentShader.replace("#include <opaque_fragment>", `{
-        float rk = 1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0);
+        vec3 rv = normalize(vViewPosition), rf = normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition)));
+        // (an edge is where the thing itself turns away, not only its shading: cloth bent hard at an elbow or over a
+        //  saddle has normals that point anywhere, and the whole bend lit up white)
+        float rk = 1.0 - clamp(max(dot(normal, rv), abs(dot(rf, rv)) - 0.2), 0.0, 1.0);
         outgoingLight += dRim * mix(diffuseColor.rgb, vec3(0.6), 0.35) * rk * rk * rk;
       }
       #include <opaque_fragment>`);
