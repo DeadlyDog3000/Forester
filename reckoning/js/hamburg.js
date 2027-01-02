@@ -468,14 +468,24 @@ export class Hamburg extends WorldBase {
     scb.box(6, 1.8, 6, 0, 0.9, 45, 0x5a4432, 0, 0.05);
     scb.box(6.3, 0.14, 6.3, 0, 1.85, 45, 0x6a5038);
     for (const [px, pz] of [[-3, -3], [3, -3], [-3, 3], [3, 3]]) scb.box(0.14, 1.1, 0.14, px, 2.4, 45 + pz, TIMBER);
-    scb.box(6, 0.1, 0.1, 0, 2.9, 42, TIMBER); scb.box(6, 0.1, 0.1, 0, 2.9, 48, TIMBER);
+    scb.box(6, 0.1, 0.1, 0, 2.9, 48, TIMBER);
     scb.box(0.1, 0.1, 6, -3, 2.9, 45, TIMBER); scb.box(0.1, 0.1, 6, 3, 2.9, 45, TIMBER);
-    for (let i = 0; i < 6; i++) scb.box(1.6, 0.14, 0.4, 0, 0.15 + i * 0.3, 41.6 - (5 - i) * 0.4, 0x6a5038);
+    // (the steps: each tread on a boarded riser down to the ground, held between two sloping side boards, a rail either
+    //  side, and the platform's own rail open at the head of them)
+    for (let i = 0; i < 6; i++) { const z = 41.6 - (5 - i) * 0.4, y = 0.15 + i * 0.3; scb.box(1.58, y - 0.04, 0.4, 0, (y - 0.04) / 2, z + 0.01, 0x4e3a2a); scb.box(1.6, 0.09, 0.46, 0, y, z, 0x6a5038); }
+    for (const e of [-1, 1]) {
+      const X = e * 0.83, sl = -Math.atan2(0.3, 0.4);
+      scb.add(new THREE.BoxGeometry(0.07, 0.34, 2.72), 0x5a4432, X, 0.8, 40.62, sl);
+      for (const [z, h] of [[39.66, 1.15], [41.72, 2.72]]) scb.box(0.09, h, 0.09, X, h / 2, z, TIMBER);
+      scb.add(new THREE.BoxGeometry(0.08, 0.07, 2.72), TIMBER, X, 1.96, 40.69, sl);
+      scb.box(0.1, 1.1, 0.1, e * 0.85, 2.4, 42, TIMBER); scb.box(2.15, 0.1, 0.1, e * 1.925, 2.9, 42, TIMBER);
+    }
     scb.box(0.1, 3.2, 0.1, 2.2, 3.4, 47.2, TIMBER);
     this.scaffold.add(scb.build());
     this.scaffold.visible = false;
     root.add(this.scaffold);
     this.scaffoldCol = this.col.addRect(0, 45, 6.2, 6.2, 2); this.scaffoldCol.disabled = true;
+    this.stepsCol = this.col.addRect(0, 40.65, 1.8, 2.5, 1.6); this.stepsCol.disabled = true;
 
     // ---- street lamps: a post, an arm, a lantern, and a pool of light under it ----
     const lampB = new Builder(), headB = new Builder();
@@ -1067,7 +1077,7 @@ export class Hamburg extends WorldBase {
     this.stalls.visible = market;
     for (const c of this.stallCols) c.disabled = !market;
     this.scaffold.visible = ch >= 3;
-    this.scaffoldCol.disabled = ch < 3;
+    this.scaffoldCol.disabled = ch < 3; this.stepsCol.disabled = ch < 3;
     this.brazier.visible = ch >= 2;
     this.posternGlow.visible = ch === 4;
     // the fire and the candles burn in the evening and the night; by dawn they are out
