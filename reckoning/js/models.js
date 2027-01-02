@@ -1169,7 +1169,7 @@ export function modelCopy(key) {
   if (key === "cabin_burned" && !(MODELS[key] && MODELS[key].made)) MODELS[key] = { scene: buildRuin(), animations: [], made: true };
   const g = MODELS[key]; if (!g) return null;
   const scene = _clone ? _clone(g.scene) : g.scene.clone(true);
-  scene.traverse(m => { if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; } });
+  scene.traverse(m => { if (m.isMesh) { m.castShadow = !m.userData.noShadow; m.receiveShadow = true; } });
   shareSkeletons(scene);
   return { scene, animations: g.animations || [] };
 }

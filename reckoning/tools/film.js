@@ -237,8 +237,9 @@ export const SHOTS = {
   },
   snowcabin: {
     secs: 4.5,
-    async stage() { await chapter(9, { night: true }, { winter: { stack: 6, wood: 12, moss: [0, 1, 2, 3, 4, 5], chinked: true } }, 5); G.player.place(CLEARING.x, CLEARING.z + 12, 0); },
-    cam: (t, c) => rig.look(c, L(cab(5, 1.6, 13), cab(3.5, 1.7, 11), E(t)), cab(0, 2.2, 0), 50),
+    async stage() { await chapter(9, { night: true }, { winter: { stack: 6, wood: 12, moss: [0, 1, 2, 3, 4, 5], chinked: true } }, 5); },
+    tick: () => G.player.place(CLEARING.x, CLEARING.z + 12, 0),   // (out of doors, whatever the chapter does: with you inside, the window's dark)
+    cam: (t, c) => rig.look(c, L(cab(8.6, 1.9, 8.4), cab(7.6, 1.8, 7.4), E(t)), cab(0.3, 2.0, 0), 50),
   },
   town1: {
     secs: 5,

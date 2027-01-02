@@ -1010,7 +1010,7 @@ export class Woods extends WorldBase {
     // a patch of ash where the cabin burned
     const ash = new THREE.Mesh(new THREE.CircleGeometry(5.5, 20), mat(0x3a3530, { surface: "none" }));
     ash.rotation.x = -Math.PI / 2; ash.position.set(CABIN.x, y0 + 0.03, CABIN.z); ash.receiveShadow = true;
-    root.add(ash); this.ash = ash;
+    root.add(ash); this.ash = ash; ash.visible = false;   // (the burned cabin brings its own: see logcabin.js)
 
     // ---- the burned cabin ----
     this.burned = new THREE.Group();
@@ -1099,7 +1099,7 @@ export class Woods extends WorldBase {
     this.cabin.add(win);
     // (the model has its own window, in the right-hand wall: the candlelight is set back in that, and only seen from
     // outside after dark — from inside, or by day, it is an open window)
-    if (cabinModel) { win.geometry = new THREE.BoxGeometry(WINDOW.w, WINDOW.y1 - WINDOW.y0, 0.02); const [x2, z2] = place(2.42, WINDOW.z); win.position.set(x2, y0 + (WINDOW.y0 + WINDOW.y1) / 2, z2); this.winPane = win; }
+    if (cabinModel) { win.geometry = new THREE.BoxGeometry(WINDOW.w, WINDOW.y1 - WINDOW.y0, 0.02); const [x2, z2] = place(2.55, WINDOW.z); win.position.set(x2, y0 + (WINDOW.y0 + WINDOW.y1) / 2, z2); this.winPane = win; }
     this.cabin.visible = false;
     root.add(this.cabin);
 
