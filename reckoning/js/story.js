@@ -18,7 +18,7 @@ import { BUILD_GATES } from "./gov.js";
 import { dishOffers, isRawMeat } from "./cook.js";
 import { restoreBody, bodyToSave, skillK, axeBonus, TOOL_RECIPES, ITEM, TIER_NAME, SELL_PRICE } from "./body.js";
 import { THREE, rockGeo, clamp, mat, Builder, MAT, TAU } from "./core.js";
-import { addBillet, BILLET_MAT } from "./firewood.js";
+import { addBillet, stackOf, BILLET_MAT } from "./firewood.js";
 import { G, Actor, setWorld, setAtmo, blendAtmo, input } from "./engine.js";
 import { UI } from "./ui.js";
 import { AUDIO } from "./audio.js";
@@ -2224,8 +2224,8 @@ async function ch9(w, opts = {}) {
   const setPile = n => {
     pile.clear(); if (!n) return;
     const b = new Builder(), c = Math.cos(CABIN.ry), sn = Math.sin(CABIN.ry);
-    const px = CABIN.x + 3.3 * c, pz = CABIN.z - 3.3 * sn;
-    for (let i = 0; i < n; i++) { const row = Math.floor(i / 4), col = i % 4; addBillet(b, 0.1, 0.84 + (i * 37 % 11) * 0.008, px + (col - 1.5) * 0.22 * sn, w.cy + 0.1 + row * 0.19, pz + (col - 1.5) * 0.22 * c, Math.PI / 2, CABIN.ry, 0, i * 5 + row); }
+    const px = CABIN.x + 3.06 * c + 0.55 * sn, pz = CABIN.z - 3.06 * sn + 0.55 * c;
+    stackOf(n, 1.0, 0.1).forEach(([u, y, spin, k], i) => addBillet(b, 0.1, 0.6 + (i * 37 % 11) * 0.008, px + u * sn, w.cy + 0.01 + y, pz + u * c, Math.PI / 2, CABIN.ry + Math.PI / 2, 0, k, 0, spin));
     pile.add(b.build(BILLET_MAT));
   };
   setPile(S.wood);
@@ -2306,8 +2306,8 @@ async function ch9(w, opts = {}) {
   const inPile = new THREE.Group(); w.root.add(inPile);
   const setInPile = n => {
     inPile.clear(); if (!n) return;
-    const b = new Builder(), [px, pz] = w.cabinToWorld(0.3, -2.46);   // (along the back wall, beside the hearth)
-    for (let i = 0; i < n; i++) { const row = Math.floor(i / 4), col = i % 4; addBillet(b, 0.1, 0.66 + (i * 37 % 11) * 0.007, px + (col - 1.5) * 0.21 * Math.cos(CABIN.ry), w.cabinY + 0.17 + row * 0.19, pz - (col - 1.5) * 0.21 * Math.sin(CABIN.ry), Math.PI / 2, CABIN.ry, 0, i * 5 + row); }
+    const b = new Builder(), [px, pz] = w.cabinToWorld(0.32, -2.5);   // (along the back wall, beside the hearth)
+    stackOf(n, 0.98, 0.1).forEach(([u, y, spin, k], i) => addBillet(b, 0.1, 0.56 + (i * 37 % 11) * 0.007, px + u * Math.cos(CABIN.ry), w.cabinY + 0.07 + y, pz - u * Math.sin(CABIN.ry), Math.PI / 2, CABIN.ry, 0, k, 0, spin));
     inPile.add(b.build(BILLET_MAT));
   };
   setInPile(wood);

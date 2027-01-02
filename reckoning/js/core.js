@@ -1302,7 +1302,10 @@ export function makeFlame(size = 1, light = null) {
     const map = F.film.clone(); map.repeat.set(0.25, 0.25);
     // (many flames over a big fire add up where they overlap: each fainter, or their roots burn out to a white blot)
     const m = new THREE.SpriteMaterial({ map, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, fog: true, opacity: n > 4 ? 0.55 : n > 3 ? 0.8 : 1 });
-    const sp = new THREE.Sprite(m); sp.center.set(0.5, 0.04); sp.renderOrder = 2;
+    // (each face of it let in softly at its foot and its sides: cut off square at the picture's edge, a flame stood up off its
+    //  logs as a hard-edged block)
+    addHook(m, sh => { sh.fragmentShader = sh.fragmentShader.replace("#include <map_fragment>", "#include <map_fragment>\n{ vec2 fq = fract(vMapUv * 4.0); diffuseColor.a *= smoothstep(0.015, 0.34, fq.y) * smoothstep(0.0, 0.14, fq.x) * smoothstep(1.0, 0.86, fq.x); diffuseColor.rgb *= mix(vec3(0.85, 0.36, 0.09), vec3(1.0, 0.94, 0.8), smoothstep(0.1, 0.6, fq.y)); }"); }, "flamesoft");
+    const sp = new THREE.Sprite(m); sp.center.set(0.5, 0.13); sp.renderOrder = 2;
     const main = i === 0, a = i / n * Math.PI * 2 + Math.random();
     const w = (main ? 0.24 : 0.12 + Math.random() * 0.08) * size, h = (main ? 0.5 : 0.24 + Math.random() * 0.2) * size;
     // (a big fire burns along its wood, not from one point: its flames spread over the bed, lower toward the edge)

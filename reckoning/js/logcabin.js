@@ -237,7 +237,7 @@ export function buildHearth(CX, ZB, fine = true) {
   masonry(M, 0.05, IH + 0.02, () => [x0, i0, ZB, ZF], "flr", R, o); masonry(M, 0.05, IH + 0.02, () => [i1, x1, ZB, ZF], "flr", R, o);
   // the firebox's back, leaning forward as it goes up to throw the heat out
   const black = k => (c => c.map(x => x * k));
-  masonry(M, 0.05, 1.3, y => [i0 - 0.02, i1 + 0.02, ZB - 0.3, ZB + 0.02 + 0.3 * ss(0.5, 1.3, y)], "f", R, { n, big: 1.1, tone: [0.24, 0.22, 0.2], clay: [0.1, 0.09, 0.08], d: 0.03 }); void black;
+  masonry(M, 0.05, 1.3, y => [i0 - 0.02, i1 + 0.02, ZB - 0.3, ZB + 0.02 + 0.12 * ss(0.5, 1.3, y)], "f", R, { n, big: 1.1, tone: [0.24, 0.22, 0.2], clay: [0.1, 0.09, 0.08], d: 0.03 }); void black;
   // the breast above, drawing in to the roof
   const half = y => lerp(OW / 2 - 0.05, 0.5, ss(1.15, 2.9, y)), front = y => lerp(ZF - 0.02, -2.42, ss(1.2, 3.0, y)); masonry(M, 1.12, 3.9, y => [CX - half(y), CX + half(y), -2.95, front(y)], "flr", R, { ...o, n });
   { const P = M.rock.p; for (let i = 0; i < P.length; i += 3) P[i + 1] = Math.min(P[i + 1], roofY(P[i]) - 0.09); }   // (no higher than the boards of the roof)

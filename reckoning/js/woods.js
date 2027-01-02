@@ -1864,19 +1864,22 @@ export class Woods extends WorldBase {
     if (!on && this.hearth) { this.root.remove(this.hearth, this.hearthLogs); this.flames.splice(this.flames.indexOf(this.hearth), 1); this.hearth = null; return; }
     if (on && !this.hearth) {
       const L = new THREE.PointLight(0xffa560, 5, 9.5, 1.5);
-      this.hearth = makeFlame(2.6, L);
+      const own = (this.homeTier || 1) < 2;
+      this.hearth = makeFlame(own ? 2.05 : 2.6, L);
+      // (a fire along its logs, and not one white blaze: each flame of it fainter, spread to either side, and coming up among the logs)
+      if (own) { const F = this.hearth.userData.flame, c = Math.cos(CABIN.ry), s = Math.sin(CABIN.ry); F.faces.forEach((sp, i) => { const u = i ? ((i % 2 ? 1 : -1) * (0.07 + 0.045 * i)) : 0, v = 0.01 + (i % 3 - 1) * 0.06; sp.position.set(u * c + v * s, 0, -u * s + v * c); sp.material.opacity = i ? 0.5 : 0.62; sp.userData.h *= 1.18; }); F.glow.material = F.glow.material.clone(); F.glow.material.opacity *= 0.55; }
       const [x, z] = this.cabinToWorld(-1.2, -2.2);                 // in the mouth of the firebox
       const sp = this.fireSpot(), [fx, fz] = this.cabinToWorld(sp.CX, sp.ZB + 0.36);
       this.hearth.position.set(fx, this.cabinY + ((this.homeTier || 1) < 2 ? 0.29 : 0.2), fz);
       // three split logs laid across the dogs, and one fallen in front
       const b = new Builder();
       const log = (this.homeTier || 1) < 2 ? [[-0.1, 0.27, 0.03], [0.06, 0.27, -0.06], [-0.02, 0.375, 0.12]] : [[-0.05, 0.2, 0], [0.07, 0.2, -0.1], [0, 0.3, 0.14]];
-      for (const [oz, oy, a] of log) { const [lx, lz] = this.cabinToWorld(sp.CX + a * 0.3, sp.ZB + 0.36 + oz); addBillet(b, 0.066, 0.68, lx, this.cabinY + oy, lz, 0, CABIN.ry + a, Math.PI / 2, Math.round(oy * 30 + oz * 40), 0.72); }
+      for (const [oz, oy, a] of log) { const [lx, lz] = this.cabinToWorld(sp.CX + a * 0.3, sp.ZB + 0.36 + oz); addBillet(b, 0.066, 0.68, lx, this.cabinY + oy, lz, 0, CABIN.ry + a, Math.PI / 2, Math.round(oy * 30 + oz * 40), 1); }
       void x; void z;
       this.hearthLogs = b.build(BILLET_MAT); this.root.add(this.hearthLogs);
       this.hearth.userData.flame.base = 5.5;
       // (its light a little out from the fire, in the mouth of the hearth: it falls on the stones round it and the floor before it)
-      if ((this.homeTier || 1) < 2) L.position.set(Math.sin(CABIN.ry) * 0.62, 0.42, Math.cos(CABIN.ry) * 0.62);
+      if ((this.homeTier || 1) < 2) L.position.set(Math.sin(CABIN.ry) * 0.78, 0.46, Math.cos(CABIN.ry) * 0.78);
       this.root.add(this.hearth); this.flames.push(this.hearth);
     }
   }

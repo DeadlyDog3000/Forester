@@ -11,7 +11,8 @@ export const BILLET_MAT = new THREE.MeshStandardMaterial({ vertexColors: true, r
 const rand = s => { let a = (s * 7919 + 13) | 0; return () => { a = (a * 1664525 + 1013904223) | 0; return (a >>> 0) / 4294967296; }; };
 const GEO = new Map();
 // its two stuffs, bark and wood, lying along y, its middle at nought, r the log's half-thickness
-function billet(r, len, k) {
+function billet(r, len, k, spin = 0) {
+  if (spin) { const key = `${r}|${len}|${k}|${spin}`; if (!GEO.has(key)) GEO.set(key, billet(r, len, k).map(g => g.clone().rotateY(spin))); return GEO.get(key); }   // (turned about its own length)
   const key = `${r}|${len}|${k}`; if (GEO.has(key)) return GEO.get(key);
   const R = rand(k + 1), span = k % 3 ? Math.PI * (0.52 + R() * 0.16) : Math.PI * 0.95, turn = R() * 6.28, B = [[], []], Sh = [[], []], NL = 7, NA = 7, NF = 9;
   const q = r * (k % 3 ? 1.5 : 1.25), cx = (k % 3 ? 0.55 : 0.42) * q, bend = (R() - 0.5) * r * 0.25;
@@ -33,7 +34,24 @@ function billet(r, len, k) {
   GEO.set(key, out); return out;
 }
 // one added to a builder, as a cylinder would be: r, length, place and turn; char 0 fresh to 1 burnt black
-export function addBillet(b, r, len, x, y, z, rx = 0, ry = 0, rz = 0, k = 0, char = 0) {
-  const [bark, wood] = billet(r, len, ((k % 9) + 9) % 9), c = (hex, to) => new THREE.Color(hex).lerp(new THREE.Color(to), char);
+export function addBillet(b, r, len, x, y, z, rx = 0, ry = 0, rz = 0, k = 0, char = 0, spin = 0) {
+  const [bark, wood] = billet(r, len, ((k % 9) + 9) % 9, spin), c = (hex, to) => new THREE.Color(hex).lerp(new THREE.Color(to), char);
   b.add(bark, c(0x57442f, 0x120d0a), x, y, z, rx, ry, rz); b.add(wood, c([0xb58e5e, 0xa67e50, 0xbf9b6c][((k % 3) + 3) % 3], 0x1e1510), x, y, z, rx, ry, rz);
+}
+
+// A STACK of it, w wide, laid as you'd lay it: each billet turned and set down where it fits snuggest on those below, so
+// every one of them rests on something and none goes through another. The n-th is always in the same place, so a stack
+// that's used from the top keeps the rest as they were. Ends toward +z: [across, up, turn about its length, which billet]
+const LAID = new Map();
+export function stackOf(n, w, r) {
+  const key = w + "|" + r; if (!LAID.has(key)) LAID.set(key, { P: [], H: null, k: 0 }); const S = LAID.get(key), D = 0.01, NC = Math.round(w / D), TURNS = 24; if (!S.H) S.H = new Float32Array(NC);
+  // (a billet's outline seen from its end, at each turn: how far down and up it reaches over each centimetre across)
+  const shape = (k, t) => { const q = `${r}#${k}#${t}`; if (GEO.has(q)) return GEO.get(q); const pts = [], a = t / TURNS * Math.PI * 2, c = Math.cos(a), s = Math.sin(a); for (const g of billet(r, 1, k)) { const p = g.attributes.position; for (let i = 0; i < p.count; i += 2) if (p.getY(i) < -0.49) { const x = p.getX(i), z = p.getZ(i); pts.push([x * c + z * s, -(z * c - x * s)]); } }
+    // (its hull, and the hull's floor and roof)
+    pts.sort((p, u) => p[0] - u[0] || p[1] - u[1]); const half = L => { const h = []; for (const p of L) { while (h.length > 1 && (h[h.length - 1][0] - h[h.length - 2][0]) * (p[1] - h[h.length - 2][1]) - (h[h.length - 1][1] - h[h.length - 2][1]) * (p[0] - h[h.length - 2][0]) <= 0) h.pop(); h.push(p); } return h; }, lo = half(pts), hi = half([...pts].reverse()).reverse(), x0 = lo[0][0], x1 = lo[lo.length - 1][0], m = Math.max(1, Math.round((x1 - x0) / D));
+    const at = (h, x) => { for (let i = 1; i < h.length; i++) if (x <= h[i][0] + 1e-6) { const u = h[i - 1], v = h[i], d = v[0] - u[0]; return d < 1e-6 ? v[1] : u[1] + (v[1] - u[1]) * (x - u[0]) / d; } return h[h.length - 1][1]; }; const out = { x0, m, lo: [], hi: [] }; for (let i = 0; i < m; i++) { const x = x0 + (i + 0.5) * D; out.lo.push(at(lo, x)); out.hi.push(at(hi, x)); } GEO.set(q, out); return out; };
+  while (S.P.length < n) { const k = (S.k * 5 + (S.k >> 2)) % 9; S.k++; let best = null;
+    for (let t = 0; t < TURNS; t++) { const g = shape(k, t); for (let c = 0; c + g.m <= NC; c += 2) { let y = -9; for (let i = 0; i < g.m; i++) y = Math.max(y, S.H[c + i] - g.lo[i]); let gap = 0, top = -9; for (let i = 0; i < g.m; i++) { gap += y + g.lo[i] - S.H[c + i]; top = Math.max(top, y + g.hi[i]); } const score = top * 1.0 + gap * 0.055 + (c === 0 || c + g.m >= NC - 1 ? -0.01 : 0); if (!best || score < best.score) best = { score, t, c, y, g }; } }
+    const { g, c, y, t } = best; for (let i = 0; i < g.m; i++) S.H[c + i] = y + g.hi[i]; S.P.push([(c * D - g.x0) - w / 2, y, t / TURNS * Math.PI * 2, k]); }
+  return S.P.slice(0, n);
 }

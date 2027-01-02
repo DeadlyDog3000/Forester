@@ -16,7 +16,7 @@ const sstep = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a)
 const CAST = {
   sister: { hair: 0x6e4c30 }, brother: { hair: 0x654428 }, father: { hair: 0x5a4a3c, beard: 0x5e5248, lines: 0.4 },
   jakob: { lines: 0.55, hair: 0xa69c90, beard: 0xb0a89c, drop: ["hair"], skin: [0.8, 0.8, 0.88], brows: 0x8a8070 },
-  magistrate: { lines: 0.5, hair: 0xd8d4cc, beard: 0xb8b4ac, drop: ["beard"], skin: [0.84, 0.82, 0.84] },
+  magistrate: { lines: 0.5, hair: 0xb4aea2, beard: 0xa8a296, drop: ["beard"], skin: [0.84, 0.82, 0.84] },
   watchman: { hair: 0x3a2a1e, beard: 0x3a2a1e }, albers: { lines: 0.45, hair: 0x8a8078, hatTrim: true },
 };
 // ---- the hair. MakeHuman's was a cap of a few hundred wide flat strips: a wig from any distance, a helmet near. In its
@@ -37,6 +37,8 @@ function styleOf(c) {
 }
 let STRANDS = null; const strandsTex = () => STRANDS || (STRANDS = new THREE.TextureLoader().load(FDIR + "hair_strands.png", t => { t.anisotropy = 4; }), STRANDS.flipY = false, STRANDS.wrapS = THREE.RepeatWrapping, STRANDS);
 function strandShade(hex) {
+  // (white hair's never paper: held down, or in the sun it burned out to one flat white)
+  { const c = new THREE.Color(hex), m = Math.max(c.r, c.g, c.b); if (m > 0.42) hex = c.multiplyScalar((0.42 + (m - 0.42) * 0.25) / m).getHex(); }
   const m = new THREE.MeshStandardMaterial({ map: strandsTex(), alphaTest: 0.3, alphaToCoverage: true, side: THREE.DoubleSide, roughness: 0.5 });
   m.color.set(hex ?? 0x5a3d25);
   m.onBeforeCompile = sh => {
