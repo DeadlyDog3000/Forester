@@ -232,12 +232,15 @@ const finalM = new THREE.ShaderMaterial({
         vec3 vd = normalize(vec3((vUv * 2.0 - 1.0) * tanF, -1.0));
         float mu = max(dot(vd, sunV), 0.0);
         float ph = pow(mu, 5.0) * 0.55 + pow(mu, 32.0) * 0.9 + 0.06;
-        float fk = smoothstep(fogN * 0.6, fogF * 1.1, zz) * (zd >= 0.99999 ? 0.45 : 1.0);
+        // (the sky has its own glow already, so it takes less; but down at its edge it is the same thick air that hides the
+        //  hills, and takes as much as they do, or their tops show as a cut line through smoke and haze)
+        float edge2 = zd >= 0.99999 ? exp(-max(normalize((camWorld * vec4(vd, 0.0)).xyz).y, 0.0) * 9.0) : 1.0;
+        float fk = smoothstep(fogN * 0.6, fogF * 1.1, zz) * mix(0.45, 1.0, edge2);
         c += scatCol * ph * fk * scatK;
         // (and the air lit through the gaps: beams, brighter the nearer you look toward the sun)
         // (never more lit air than there is air between you and the thing: the blur at a quarter size would otherwise
         //  spill the bright air round a trunk over the trunk itself, a near tree haloed in glow)
-        if (shaftK > 0.0) c += scatCol * min(texture2D(tShaft, vUv).r, (zd >= 0.99999 ? 64.0 : lin(zd)) / 64.0) * (0.07 + pow(mu, 4.0) * 0.8 + pow(mu, 24.0) * 0.7) * shaftK * (zd >= 0.99999 ? 0.25 : 1.0);
+        if (shaftK > 0.0) c += scatCol * min(texture2D(tShaft, vUv).r, (zd >= 0.99999 ? 64.0 : lin(zd)) / 64.0) * (0.07 + pow(mu, 4.0) * 0.8 + pow(mu, 24.0) * 0.7) * shaftK * mix(0.25, 1.0, edge2);
       }
       c += texture2D(tBloom, vUv).rgb * bloom + texture2D(tWide, vUv).rgb * wide + texture2D(tRays, vUv).rgb * rayCol * rays;
       // (the eye's adjustment, before the film takes it: a dim view brought up, a bright one down, part of the way)

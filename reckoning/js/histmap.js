@@ -994,7 +994,7 @@ export function buildThings(w, C, b, flip) {
     // their windmills, the sea of gabled roofs, the five green spires, the masts in the harbour — or Vienna under siege
     // (vienna_skyline.py), St. Stephen's over the roofs and the Turks' tents before the walls — facing the field. drop:
     // how far below the eye its foot sits (lower for a city seen from a hill)
-    skyline(u, v, s = 1.4, city = "hamburg", drop = 13) {
+    skyline(u, v, s = 1.4, city = "hamburg", drop = 13, rise = null) {
       const m = modelCopy(city + "_skyline"); if (!m) return;
       const p = at(u, v), haze = new THREE.Color(0xc0c6cc);
       // (kilometres off, past where the battle's haze lets anything be drawn: hung on the sky like a painted backdrop, so
@@ -1005,10 +1005,12 @@ export function buildThings(w, C, b, flip) {
         // (and the air between: everything a little into the haze's own colour, its foot most of all — the city rising
         //  out of the haze over the plain, not an island floating on it)
         o.material.onBeforeCompile = sh => {
-          sh.uniforms.hazeC = { value: haze };
-          sh.vertexShader = sh.vertexShader.replace("void main() {", "varying float vSkyH;\nvoid main() {\n vSkyH = position.y;");
-          sh.fragmentShader = sh.fragmentShader.replace("void main() {", "uniform vec3 hazeC; varying float vSkyH;\nvoid main() {")
-            .replace("#include <opaque_fragment>", "outgoingLight = mix(outgoingLight, hazeC, 0.3 + 0.62 * (1.0 - smoothstep(0.0, 11.0, vSkyH)));\n#include <opaque_fragment>");
+          sh.uniforms.hazeC = { value: haze }; sh.uniforms.rise = { value: new THREE.Vector2(...(rise || [-9, -8])) };
+          sh.vertexShader = sh.vertexShader.replace("void main() {", "varying float vSkyH; varying vec3 vSkyD;\nvoid main() {\n vSkyH = position.y; vSkyD = (modelMatrix * vec4(position, 1.0)).xyz - cameraPosition;");
+          // (rise: how high over the eye's level the haze is still solid, and where it has thinned: the suburbs and trees
+          //  out there are lost in it, and the roofs must come up out of it softly, not be cut off along their tops)
+          sh.fragmentShader = sh.fragmentShader.replace("void main() {", "uniform vec3 hazeC; uniform vec2 rise; varying float vSkyH; varying vec3 vSkyD;\nvoid main() {")
+            .replace("#include <opaque_fragment>", "outgoingLight = mix(outgoingLight, hazeC, max(0.3 + 0.62 * (1.0 - smoothstep(0.0, 11.0, vSkyH)), 1.0 - 0.7 * smoothstep(rise.x, rise.y, vSkyD.y / length(vSkyD.xz))));\n#include <opaque_fragment>");
         };
         o.onBeforeRender = (r, sc) => { if (sc.fog) haze.copy(sc.fog.color); }; } });
       const back = new THREE.Group(); back.add(m.scene);
